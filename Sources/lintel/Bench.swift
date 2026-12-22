@@ -26,7 +26,7 @@ enum Bench {
         var misses: [String] = [], extras: [String] = []
     }
 
-    static func kind(_ d: Door) -> Int { d.kind == .single ? 3 : d.kind == .sliding ? 5 : 4 }
+    static func kind(_ d: Door) -> Int { d.kind == .single ? 3 : d.swings ? 4 : 5 }
 
     /// Greedy one-to-one matching at more than half overlap. Above half, a match is always unique.
     static func compare(_ doors: [Door], _ truths: [LabelledDrawing.Truth], _ l: LabelledDrawing, note: ((String, Bool) -> Void)? = nil) -> Tally {
@@ -44,7 +44,7 @@ enum Bench {
             else {
                 t.wrong += 1
                 let c = d.opening.midpoint
-                note?(String(format: "%@ %.1f %.1f %@ p=%.2f", l.name, c.x, c.y, d.kind.rawValue, d.confidence), true)
+                note?(String(format: "%@ %.1f %.1f %@ p=%.2f w=%.0f", l.name, c.x, c.y, d.kind.rawValue, d.confidence, d.width * l.millimetresPerUnit), true)
             }
         }
         for (k, g) in truths.enumerated() where !taken.contains(k) {

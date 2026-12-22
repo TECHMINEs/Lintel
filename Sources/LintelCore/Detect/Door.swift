@@ -38,7 +38,7 @@ public struct Leaf: Hashable, Codable, Sendable {
 
 public struct Door: Identifiable, Codable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case single, double, unequal, sliding
+        case single, double, unequal, sliding, lift
 
         public var title: String {
             switch self {
@@ -46,6 +46,7 @@ public struct Door: Identifiable, Codable, Sendable {
             case .double: "Double"
             case .unequal: "Unequal double"
             case .sliding: "Sliding"
+            case .lift: "Lift door"
             }
         }
     }
@@ -89,9 +90,11 @@ public struct Door: Identifiable, Codable, Sendable {
         kind == .single && !doubleAction ? leaves.first?.closing : nil
     }
 
+    public var swings: Bool { kind != .sliding && kind != .lift }
+
     /// The side of the wall the leaves open into, as a unit vector.
     public var opensToward: Point? {
-        guard let leaf = leaves.first else { return nil }
+        guard swings, let leaf = leaves.first else { return nil }
         let across = opening.direction.perpendicular
         return across.dot(leaf.tip - leaf.hinge) >= 0 ? across : across * -1
     }

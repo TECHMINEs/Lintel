@@ -69,6 +69,9 @@ public struct DoorDetector: Sendable {
                 doubleAction: s.features.sweep > 150
             ))
         }
+        let taken = Set(doors.flatMap(\.sources))
+        let usedLines = Set(finder.lines.indices.filter { k in drawing.strokes[finder.lineStroke[k]].sources.contains { taken.contains($0) } })
+        doors += finder.slidingDoors(ignoring: usedLines, drawing: drawing).filter { $0.confidence > cutoff }
         return Self.numbered(doors, bounds: drawing.bounds)
     }
 
