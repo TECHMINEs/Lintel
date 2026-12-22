@@ -112,11 +112,13 @@ public enum ScaleReader {
 
         var best: (texts: Int, scale: Double)?
         for unit in Dimension.Unit.allCases {
-            let logs = votes.map { (log($0.value.millimetres(assuming: unit) / $0.length), $0.text) }.sorted { $0.0 < $1.0 }
+            let logs = votes.map { (log($0.value.millimetres(assuming: unit) / $0.length), $0.text, $0.length) }.sorted { $0.0 < $1.0 }
             var lo = 0
             for hi in logs.indices {
                 while logs[hi].0 - logs[lo].0 > 0.03 { lo += 1 }
-                let mid = exp(logs[(lo + hi) / 2].0)
+                // Long dimensions fix the scale better than short ones, where a pixel or a rounded inch counts for more.
+                let group = logs[lo...hi], weight = group.reduce(0) { $0 + $1.2 * $1.2 }
+                let mid = exp(group.reduce(0) { $0 + $1.0 * $1.2 * $1.2 } / weight)
                 guard fits(mid) else { continue }
                 let texts = Set(logs[lo...hi].map(\.1)).count
                 if texts > best?.texts ?? 0 { best = (texts, mid) }

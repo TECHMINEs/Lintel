@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import LintelCore
 
 func value(_ name: String) -> String? {
@@ -34,10 +36,24 @@ case "read":
     for f in Checker.findings(plan) { print("[\(f.weight)] \(f.title). \(f.detail)") }
     if arguments.contains("--features") {
         for s in SwingFinder(drawing, millimetresPerUnit: plan.scale.millimetresPerUnit).swings() where s.score > 0.2 {
-            print(String(format: "r %.0f score %.3f", s.radius * plan.scale.millimetresPerUnit, s.score), zip(SwingFeatures.names, s.features.vector).map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "))
+            print(String(format: "r %.0f score %.3f", s.radius * plan.scale.millimetresPerUnit, s.score), "h \(Int(s.leaf.hinge.x)),\(Int(s.leaf.hinge.y)) latch \(Int(s.leaf.latch.x)),\(Int(s.leaf.latch.y)) tip \(Int(s.leaf.tip.x)),\(Int(s.leaf.tip.y))", zip(SwingFeatures.names, s.features.vector).map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "))
         }
     }
     if arguments.contains("--texts") { for t in drawing.texts { print(t.text, t.angle, t.height) } }
+case "print":
+    // Saves a plan as a picture.
+    let d = try DrawingFile.read(URL(fileURLWithPath: folder)), b = d.bounds.insetBy(-0.015 * d.bounds.width)
+    let w = value("--width").flatMap(Int.init) ?? 3000, k = Double(w) / b.width, h = Int(b.height * k)
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+    c.setFillColor(gray: 1, alpha: 1); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    c.scaleBy(x: k, y: k); c.translateBy(x: -b.minX, y: -b.minY)
+    PlanRenderer(drawing: d).draw(in: c, hairline: 1.5 / k)
+    let file = CGImageDestinationCreateWithURL(URL(fileURLWithPath: value("--out") ?? "plan.png") as CFURL, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(file, c.makeImage()!, nil); CGImageDestinationFinalize(file)
+case "trace":
+    // Draws the rebuilt lines and arcs around a spot, to see what a scan turned into.
+    let d = try DrawingFile.read(URL(fileURLWithPath: folder)), spot = Point(Double(arguments[3])!, Double(arguments[4])!), span = value("--span").flatMap(Double.init) ?? 300
+    try ContactSheet.trace(d, at: spot, span: span, to: URL(fileURLWithPath: value("--out") ?? "trace.png"))
 case "sheet":
     // Reads "drawing x y" lines from standard input.
     var spots: [(file: URL, at: Point)] = []

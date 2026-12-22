@@ -39,37 +39,50 @@ public enum ImageReader {
 
     /// Reads words in overlapping tiles, because small lettering is lost when a whole sheet is read at once.
     static func text(in image: CGImage, width: Double, height: Double) -> [TextRun] {
-        let tile = 1500, step = 1250
+        let tile = 1100, step = 850
         var out: [TextRun] = []
         let columns = max(1, Int((Double(max(0, image.width - tile)) / Double(step)).rounded(.up)) + 1)
         let rows = max(1, Int((Double(max(0, image.height - tile)) / Double(step)).rounded(.up)) + 1)
         let kx = width / Double(image.width), ky = height / Double(image.height)
-        for turned in [false, true] {
-            for r in 0..<rows {
-                for c in 0..<columns {
-                    let area = CGRect(x: c * step, y: r * step, width: min(tile, image.width - c * step), height: min(tile, image.height - r * step))
-                    guard area.width > 20, area.height > 20, let piece = image.cropping(to: area) else { continue }
-                    let request = VNRecognizeTextRequest()
-                    request.recognitionLevel = .accurate
-                    request.usesLanguageCorrection = false
-                    request.minimumTextHeight = 0.006
-                    // Dimensions up the side of a plan read bottom to top, so read the tile again turned on its side.
-                    try? VNImageRequestHandler(cgImage: piece, orientation: turned ? .right : .up).perform([request])
-                    for o in request.results ?? [] {
-                        guard let best = o.topCandidates(1).first, best.confidence > 0.3 else { continue }
-                        var b = o.boundingBox
-                        if turned {
-                            guard b.width * area.height > b.height * area.width * 0.8, best.string.count > 1 else { continue }
-                            b = CGRect(x: 1 - b.maxY, y: b.minX, width: b.height, height: b.width)
-                        }
-                        let x0 = (area.minX + b.minX * area.width) * kx, x1 = (area.minX + b.maxX * area.width) * kx
-                        let y0 = height - (area.minY + (1 - b.minY) * area.height) * ky, y1 = height - (area.minY + (1 - b.maxY) * area.height) * ky
-                        let box = Box(minX: x0, minY: y0, maxX: x1, maxY: y1)
-                        if out.contains(where: { $0.box.overlap(box) > 0.3 }) { continue }
-                        out.append(TextRun(best.string, box: box, height: (turned ? box.width : box.height) * 0.72, angle: turned ? .pi / 2 : 0))
-                    }
-                }
+        // Every tile is read on its own, so they can go side by side.
+        struct Job { var turned: Bool, area: CGRect }
+        var jobs: [Job] = []
+        for turned in [false, true] { for r in 0..<rows { for c in 0..<columns {
+            let area = CGRect(x: c * step, y: r * step, width: min(tile, image.width - c * step), height: min(tile, image.height - r * step))
+            if area.width > 20, area.height > 20 { jobs.append(Job(turned: turned, area: area)) }
+        } } }
+        nonisolated(unsafe) let picture = image
+        nonisolated(unsafe) var results = [[TextRun]](repeating: [], count: jobs.count)
+        let lock = NSLock(), list = jobs
+        DispatchQueue.concurrentPerform(iterations: list.count) { n in
+            let found = autoreleasepool { read(picture, list[n].area, turned: list[n].turned, kx: kx, ky: ky, height: height) }
+            lock.withLock { results[n] = found }
+        }
+        // Tiles overlap, so the same words can turn up twice, sometimes cut short by the edge. Keep the longer reading.
+        for t in results.flatMap({ $0 }).sorted(by: { $0.text.count > $1.text.count }) where !out.contains(where: { $0.box.overlap(t.box) > 0.2 || $0.box.insetBy(-0.2 * t.height).contains(t.center) }) { out.append(t) }
+        return out
+    }
+
+    private static func read(_ image: CGImage, _ area: CGRect, turned: Bool, kx: Double, ky: Double, height: Double) -> [TextRun] {
+        guard let piece = image.cropping(to: area) else { return [] }
+        var out: [TextRun] = []
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        request.minimumTextHeight = 0.008
+        // Dimensions up the side of a plan read bottom to top, so read the tile again turned on its side.
+        try? VNImageRequestHandler(cgImage: piece, orientation: turned ? .right : .up).perform([request])
+        for o in request.results ?? [] {
+            guard let best = o.topCandidates(1).first, best.confidence > 0.3 else { continue }
+            var b = o.boundingBox
+            if turned {
+                guard b.width * area.height > b.height * area.width * 0.8, best.string.count > 1 else { continue }
+                b = CGRect(x: 1 - b.maxY, y: b.minX, width: b.height, height: b.width)
             }
+            let x0 = (area.minX + b.minX * area.width) * kx, x1 = (area.minX + b.maxX * area.width) * kx
+            let y0 = height - (area.minY + (1 - b.minY) * area.height) * ky, y1 = height - (area.minY + (1 - b.maxY) * area.height) * ky
+            let box = Box(minX: x0, minY: y0, maxX: x1, maxY: y1)
+            out.append(TextRun(best.string, box: box, height: (turned ? box.width : box.height) * 0.72, angle: turned ? .pi / 2 : 0))
         }
         return out
     }

@@ -90,6 +90,27 @@ enum ContactSheet {
         CGImageDestinationFinalize(dest)
     }
 
+    static func trace(_ d: Drawing, at spot: Point, span: Double, to out: URL) throws {
+        let px = 1000, k = Double(px) / span
+        let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.setFillColor(gray: 1, alpha: 1); c.fill(CGRect(x: 0, y: 0, width: px, height: px))
+        func at(_ p: Point) -> CGPoint { CGPoint(x: (p.x - spot.x) * k + Double(px) / 2, y: (p.y - spot.y) * k + Double(px) / 2) }
+        for s in d.strokes {
+            switch s.shape {
+            case .line(let l):
+                c.setStrokeColor(red: 0.1, green: 0.2, blue: 1, alpha: 1); c.move(to: at(l.a)); c.addLine(to: at(l.b)); c.strokePath()
+                for p in [l.a, l.b] { c.setFillColor(gray: 0, alpha: 1); c.fill(CGRect(x: at(p).x - 2, y: at(p).y - 2, width: 4, height: 4)) }
+            case .arc(let a):
+                c.setStrokeColor(red: 1, green: 0, blue: 0, alpha: 1); c.setLineWidth(2)
+                c.addArc(center: at(a.center), radius: a.radius * k, startAngle: a.start, endAngle: a.end, clockwise: a.sweep < 0); c.strokePath(); c.setLineWidth(1)
+            case .curve: break
+            }
+        }
+        let dest = CGImageDestinationCreateWithURL(out as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, c.makeImage()!, nil)
+        CGImageDestinationFinalize(dest)
+    }
+
     private static func label(_ s: String, _ p: CGPoint, _ size: Double, _ ctx: CGContext) {
         let font = CTFontCreateWithName("Menlo-Bold" as CFString, size, nil)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [

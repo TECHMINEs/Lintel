@@ -39,12 +39,13 @@ public struct RasterTracer {
         // White lines on black read just as well once inverted.
         let mean = g.reduce(0) { $0 + Int($1) } / g.count
         let flip = mean < 110
-        var sum = [Int32](repeating: 0, count: (w + 1) * (h + 1))
+        // Running totals. They wrap round on big scans, which is harmless: differences between them still come out right.
+        var sum = [UInt32](repeating: 0, count: (w + 1) * (h + 1))
         for y in 0..<h {
-            var row: Int32 = 0
+            var row: UInt32 = 0
             for x in 0..<w {
-                row += Int32(flip ? 255 - g[y * w + x] : g[y * w + x])
-                sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row
+                row &+= UInt32(flip ? 255 - g[y * w + x] : g[y * w + x])
+                sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] &+ row
             }
         }
         let r = max(12, max(w, h) / 90)
@@ -55,7 +56,7 @@ public struct RasterTracer {
                     let y0 = max(0, y - r), y1 = min(h, y + r + 1)
                     for x in 1..<(w - 1) {
                         let x0 = max(0, x - r), x1 = min(w, x + r + 1)
-                        let total = Int(sum[y1 * (w + 1) + x1]) - Int(sum[y0 * (w + 1) + x1]) - Int(sum[y1 * (w + 1) + x0]) + Int(sum[y0 * (w + 1) + x0])
+                        let total = Int(sum[y1 * (w + 1) + x1] &- sum[y0 * (w + 1) + x1] &- sum[y1 * (w + 1) + x0] &+ sum[y0 * (w + 1) + x0])
                         let area = (y1 - y0) * (x1 - x0), v = Int(flip ? 255 - g[y * w + x] : g[y * w + x])
                         // At least a tenth darker than its surroundings, and not nearly white.
                         if v * area * 100 < total * 88, v < 215 { out[y * w + x] = 1 }
@@ -202,10 +203,10 @@ public struct RasterTracer {
 
     /// Finds arcs two ways: by trying every straight line as a door leaf, then by growing each curved piece round its circle.
     private static func arcs(from seeds: [[Point]], leaves: [Segment], skeleton s: [UInt8], _ w: Int, _ h: Int) -> [Arc] {
-        func isInk(_ q: Point) -> Bool {
+        func isInk(_ q: Point, _ reach: Int = 1) -> Bool {
             let x = Int(q.x.rounded()), y = h - 1 - Int(q.y.rounded())
-            guard x > 1, y > 1, x < w - 2, y < h - 2 else { return false }
-            for dy in -1...1 { for dx in -1...1 where s[(y + dy) * w + x + dx] == 1 { return true } }
+            guard x > reach, y > reach, x < w - reach - 1, y < h - reach - 1 else { return false }
+            for dy in -reach...reach { for dx in -reach...reach where s[(y + dy) * w + x + dx] == 1 { return true } }
             return false
         }
         var out: [Arc] = []
@@ -213,22 +214,36 @@ public struct RasterTracer {
         // A leaf's tip sweeps a circle round its hinge. If ink follows that circle, this is a swing, however many
         // lines cross it on the way.
         for l in leaves where l.length > 22 && l.length < Double(max(w, h)) / 5 {
-            for (hinge, tip) in [(l.a, l.b), (l.b, l.a)] {
-                let at = (tip - hinge).angle
+            for (end, tip) in [(l.a, l.b), (l.b, l.a)] {
+                let at = (tip - end).angle
+                // The line may stop at the face of the wall, short of the hinge, or run on through the wall behind it.
+                let radii = stride(from: l.length * 0.88 - 1, through: l.length * 1.15 + 3, by: 1)
                 for way in [1.0, -1.0] {
                     var best: (sweep: Double, radius: Double)?
-                    for d in [0.0, -1, 1, -2, 2, 3] {
-                        let r = l.length + d, step = 0.9 / r, gap = max(3 / r, Angle.radians(2.5))
+                    for r in radii {
+                        let hinge = tip - .polar(r, at), step = 0.9 / r, gap = max(3 / r, Angle.radians(2.5))
+                        // Three quick looks rule out nearly every line.
+                        let quick = [0.2, 0.32, 0.44].reduce(0) { $0 + (isInk(hinge + .polar(r, at + way * $1)) ? 1 : 0) }
+                        guard quick >= 2 else { continue }
                         // Skip the first few degrees, where the end of the panel would count as arc.
                         var a = Angle.radians(6), last = a, hits = 0.0, tried = 0.0
                         while a < Angle.radians(100), a - last <= gap {
                             tried += 1
-                            if isInk(hinge + .polar(r, at + way * a)) { last = a; hits += 1 }
+                            // Where two leaves meet, their arcs run together and the thinned ink sits a little off both circles.
+                            if isInk(hinge + .polar(r, at + way * a), a > 0.7 ? 2 : 1) { last = a; hits += 1 }
                             a += step
                         }
-                        if last > best?.sweep ?? 0, hits > 0.9 * tried { best = (last, r) }
+                        // Equal sweeps go to the radius nearest the line's own length.
+                        if last > (best?.sweep ?? 0) + 0.02, hits > 0.9 * tried { best = (last, r) }
                     }
-                    guard let best, best.sweep > Angle.radians(30) else { continue }
+                    guard var best, best.sweep > Angle.radians(30) else { continue }
+                    let hinge = tip - .polar(best.radius, at)
+                    // A smudge or a crossing can stop the trail early. If the rest of the quarter turn is mostly there too, take it.
+                    if best.sweep < Angle.radians(84) {
+                        var hits = 0.0, tried = 0.0
+                        for a in stride(from: best.sweep, through: .pi / 2, by: 1 / best.radius) { tried += 1; if isInk(hinge + .polar(best.radius, at + way * a), 2) { hits += 1 } }
+                        if hits > 0.7 * tried { best.sweep = .pi / 2 }
+                    }
                     // Ink on the circle but not beside it. In dense hatching there is ink everywhere, which proves nothing.
                     var beside = 0.0, tried = 0.0
                     for a in stride(from: 0.12, through: best.sweep, by: 2.5 / best.radius) {
@@ -247,9 +262,16 @@ public struct RasterTracer {
                         } }
                         if let near { pts.append(near.1) }
                     }
-                    guard let fit = Arc.fitCircle(pts), fit.center.distance(to: hinge) < 0.1 * best.radius + 2, abs(fit.radius - best.radius) < 0.08 * best.radius + 2, fit.worst < 2.6 else { continue }
-                    let a0 = (arc.startPoint - fit.center).angle, a1 = a0 + Angle.wrap((arc.endPoint - fit.center).angle - a0)
-                    let found = Arc(center: fit.center, radius: fit.radius, start: min(a0, a1), sweep: abs(a1 - a0))
+                    guard let fit = steadyCircle(pts), fit.center.distance(to: hinge) < 0.1 * best.radius + 2, abs(fit.radius - best.radius) < 0.08 * best.radius + 2, fit.worst < 2.6 else { continue }
+                    // Now that the circle is known exactly, follow it again to see how far the swing really goes.
+                    let from = (tip - fit.center).angle
+                    var a = Angle.radians(5), last = a
+                    while a < Angle.radians(97), a - last <= max(4 / fit.radius, Angle.radians(3)) {
+                        if isInk(fit.center + .polar(fit.radius, from + way * a), a > 0.7 ? 2 : 1) { last = a }
+                        a += 0.9 / fit.radius
+                    }
+                    let turn = max(last, best.sweep)
+                    let found = Arc(center: fit.center, radius: fit.radius, start: way > 0 ? from : from - turn, sweep: turn)
                     if !out.contains(where: { same($0, found) }) { out.append(found) }
                 }
             }
@@ -301,6 +323,18 @@ public struct RasterTracer {
             if !out.contains(where: { same($0, arc) }), arc.sweep > Angle.radians(13) { out.append(arc) }
         }
         return out
+    }
+
+    /// A circle through most of the points, leaving out the few that belong to something else.
+    private static func steadyCircle(_ pts: [Point]) -> (center: Point, radius: Double, worst: Double)? {
+        guard var fit = Arc.fitCircle(pts) else { return nil }
+        var kept = pts
+        for limit in [2.4, 1.6] where fit.worst > limit {
+            kept = kept.filter { abs($0.distance(to: fit.center) - fit.radius) < limit }
+            guard Double(kept.count) > 0.75 * Double(pts.count), let next = Arc.fitCircle(kept) else { return nil }
+            fit = next
+        }
+        return fit
     }
 
     /// Puts the ends of each arc back where they belong.

@@ -48,6 +48,13 @@ enum Snapshots {
         project.compareWithSample()
         await wait(1.8); shot("9-compare", folder)
         for e in ProjectModel.Export.allCases { try? project.contents(of: e).write(to: folder.appendingPathComponent("export-\(e.rawValue).\(e.ext)")) }
+        // A photograph of a plan, when one is given.
+        if let path = ProcessInfo.processInfo.environment["LINTEL_PICTURE"] {
+            CanvasView.still = false
+            project.open(URL(fileURLWithPath: path))
+            for _ in 0..<60 where project.sheet?.state != .ready { await wait(0.25) }
+            await wait(3.5); shot("10-picture", folder)
+        }
         print("done")
     }
 

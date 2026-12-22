@@ -23,7 +23,7 @@ enum Bench {
     struct Report {
         var any = Tally(), whole = Tally()
         var byKind: [Int: Tally] = [:]
-        var misses: [String] = [], extras: [String] = []
+        var misses: [String] = [], extras: [String] = [], hands: [String] = []
     }
 
     static func kind(_ d: Door) -> Int { d.kind == .single ? 3 : d.swings ? 4 : 5 }
@@ -62,6 +62,7 @@ enum Bench {
             guard let l = try? LabelledDrawing(url) else { return r }
             let doors = detector.doors(in: l.drawing, millimetresPerUnit: l.millimetresPerUnit)
             var misses: [String] = [], extras: [String] = []
+            r.hands = doors.filter { $0.closing != nil && $0.confidence >= Opening.sureness }.map { String(format: "%@ %.1f %.1f %d", l.name, $0.opening.midpoint.x, $0.opening.midpoint.y, $0.closing!.symbol) }
             r.any = compare(doors, l.truths, l) { s, extra in if extra { extras.append(s) } else { misses.append(s) } }
             r.misses = misses; r.extras = extras
             // Doors cut in half by the edge of the tile are not fair game for a whole-door count.
@@ -87,6 +88,7 @@ enum Bench {
         print(whole.row("  not cut by the edge"))
         for (k, n) in [(3, "Single"), (4, "Double"), (5, "Sliding")] { print((byKind[k] ?? Tally()).row(n)) }
         if list {
+            for r in reports { r.hands.forEach { print("HAND", $0) } }
             for r in reports { r.misses.forEach { print("MISS", $0) }; r.extras.forEach { print("EXTRA", $0) } }
         }
     }

@@ -32,7 +32,7 @@ public struct DoorDetector: Sendable {
                 guard trust > cutoff, min(all[i].score, all[j].score) > 0.02 else { continue }
                 for a in [all[i]] + all[i].others {
                     for b in [all[j]] + all[j].others {
-                        guard let cost = pairCost(a, b, mm: mm), cost < best?.cost ?? .infinity else { continue }
+                        guard let cost = pairCost(a, b, mm: mm, loose: finder.traced), cost < best?.cost ?? .infinity else { continue }
                         best = Pairing(a: i, b: j, left: a, right: b, cost: cost)
                     }
                 }
@@ -51,7 +51,7 @@ public struct DoorDetector: Sendable {
             used.insert(c.a); used.insert(c.b)
             let sills = finder.sills(from: a.leaf.hinge, to: b.leaf.hinge).map { finder.lineStroke[$0] }
             usedStrokes.formUnion(a.strokes + b.strokes + sills)
-            let equal = abs(a.radius - b.radius) < 0.06 * max(a.radius, b.radius)
+            let equal = abs(a.radius - b.radius) < (finder.traced ? 0.14 : 0.06) * max(a.radius, b.radius)
             doors.append(Door(
                 id: 0, kind: equal ? .double : .unequal, leaves: [a.leaf, b.leaf],
                 opening: finder.opening(from: a.leaf.hinge, to: b.leaf.hinge, ignoring: ownLines(a.strokes + b.strokes)), confidence: joint,
@@ -76,6 +76,10 @@ public struct DoorDetector: Sendable {
                 doors[twin].sources = Array(Set(other.sources + Self.sources(s.strokes, drawing))).sorted()
                 continue
             }
+            // A scan can yield two circles for one swing. The better one is already in.
+            if finder.traced, doors.contains(where: { d in d.leaves.contains { l in
+                l.hinge.distance(to: s.leaf.hinge) < 0.3 * s.radius && l.tip.distance(to: s.leaf.tip) < 0.35 * s.radius && l.latch.distance(to: s.leaf.latch) < 0.35 * s.radius
+            } }) { continue }
             doors.append(Door(
                 id: 0, kind: .single, leaves: [s.leaf], opening: finder.opening(from: s.leaf.hinge, to: s.leaf.latch, ignoring: ownLines(s.strokes)), confidence: s.score,
                 evidence: Self.explain(s.features), sources: Self.sources(s.strokes, drawing),
@@ -92,13 +96,13 @@ public struct DoorDetector: Sendable {
     }
 
     /// Nil unless the two swings can be one pair of leaves; otherwise lower is better.
-    func pairCost(_ a: Swing, _ b: Swing, mm: Double) -> Double? {
+    func pairCost(_ a: Swing, _ b: Swing, mm: Double, loose: Bool = false) -> Double? {
         let big = max(a.radius, b.radius), small = min(a.radius, b.radius)
         guard small > 0.25 * big else { return nil }
         let meet = a.leaf.latch.distance(to: b.leaf.latch)
-        guard meet < min(120 * mm, 0.3 * small) else { return nil }
+        guard meet < min((loose ? 170 : 120) * mm, 0.3 * small) else { return nil }
         let span = a.leaf.hinge.distance(to: b.leaf.hinge)
-        guard abs(span - (a.radius + b.radius)) < 0.1 * (a.radius + b.radius) else { return nil }
+        guard abs(span - (a.radius + b.radius)) < (loose ? 0.17 : 0.1) * (a.radius + b.radius) else { return nil }
         // Both leaves open to the same side.
         let u = (b.leaf.hinge - a.leaf.hinge).unit
         guard u.cross(a.leaf.tip - a.leaf.hinge) * u.cross(b.leaf.tip - b.leaf.hinge) > 0 else { return nil }
