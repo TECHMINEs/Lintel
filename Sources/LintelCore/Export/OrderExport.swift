@@ -7,6 +7,7 @@ public struct OrderDetails: Sendable {
     public var date: Date
     public var naming: HandNaming
     public var warnings: [String]
+    public var locks = LockRule.usual
 
     public init(project: String, sheet: String, date: Date = .now, naming: HandNaming = .indian, warnings: [String] = []) {
         self.project = project; self.sheet = sheet; self.date = date; self.naming = naming; self.warnings = warnings
@@ -18,7 +19,7 @@ public enum OrderExport {
 
     static func leafText(_ l: OrderLine, _ r: ShopRules) -> String {
         let leaves = l.leaves(r)
-        guard l.kind != .sliding else { return "By supplier" }
+        guard !l.isBoughtIn else { return "By supplier" }
         return leaves.count == 2 && l.kind == .double ? "2 of \(size(leaves[0]))" : leaves.map(size).joined(separator: " + ")
     }
 
@@ -72,6 +73,12 @@ public enum OrderExport {
             Workbook.Sheet(name: "Order", widths: [10, 16, 11, 11, 24, 15, 18, 9, 10, 11, 10, 9, 13], rows: rows, frozen: 5),
             Workbook.Sheet(name: "Every door", widths: [7, 9, 16, 9, 10, 18, 46, 20, 20, 9, 10], rows: list, frozen: 1),
         ]
+        let fittings = FittingList.list(openings, order: order, locks: details.locks)
+        if !fittings.isEmpty {
+            sheets.append(Workbook.Sheet(name: "Fittings", widths: [24, 10, 60], rows: [["Fitting", "Quantity", "For doors"].map { .heading($0) }] + fittings.map { f in
+                [.text(f.name), .number(Double(f.quantity)), .text(f.openings.map(String.init).joined(separator: ", "))]
+            }, frozen: 1))
+        }
         let cut = order.cutList
         if !cut.patterns.isEmpty {
             var plan: [[Workbook.Cell]] = [["Bars", "Stock length", "Cut into", "Offcut"].map { .heading($0) }]

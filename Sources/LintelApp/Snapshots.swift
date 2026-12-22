@@ -21,7 +21,7 @@ enum Snapshots {
         let size = NSSize(width: 1440, height: 900)
         window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: size.width, height: size.height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
-        let host = NSHostingView(rootView: RootView(project: project, control: control).frame(width: size.width, height: size.height).preferredColorScheme(.dark).tint(Ink.red))
+        let host = NSHostingView(rootView: RootView(project: project, control: control).preferredColorScheme(.dark).tint(Ink.red))
         host.frame = NSRect(origin: .zero, size: size)
         window.contentView = host
 
@@ -43,7 +43,12 @@ enum Snapshots {
         await interactions(sheet)
         project.mode = .order
         await wait(1.0); shot("7-order", folder)
+        project.rules.leafRate = 420; project.rules.frameRate = 135; project.rules.hingeRate = 90
+        project.terms.firm = "Example Doors"; project.terms.address = "Faridabad, Haryana"; project.terms.client = "Sample client"
+        window.setContentSize(NSSize(width: 1440, height: 2100))
+        await wait(0.8); shot("7-order-tall", folder)
         project.mode = .compare
+        window.setContentSize(size)
         await wait(0.8); shot("8-compare-empty", folder)
         project.compareWithSample()
         await wait(1.8); shot("9-compare", folder)

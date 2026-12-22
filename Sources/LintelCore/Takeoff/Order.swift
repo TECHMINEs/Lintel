@@ -91,15 +91,22 @@ public struct OrderLine: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
-    public func leafArea(_ r: ShopRules) -> Double { leaves(r).reduce(0) { $0 + $1.width * $1.height } * Double(quantity) / 1e6 }
-    /// Running metres of frame: two posts and a head.
-    public func frameLength(_ r: ShopRules) -> Double { (2 * height + width) * Double(quantity) / 1000 }
-    /// Three hinges to a leaf, four above 2.4 m.
-    public func hinges() -> Int { kind == .sliding || kind == .lift ? 0 : quantity * (kind == .single ? 1 : 2) * (height > 2400 ? 4 : 3) }
+    /// Sliding and lift doors are bought in, frame and all, so they add nothing to the workshop's own work or price.
+    public var isBoughtIn: Bool { kind == .sliding || kind == .lift }
 
-    public func price(_ r: ShopRules) -> Double {
-        leafArea(r) * 10.7639 * r.leafRate + frameLength(r) * 3.28084 * r.frameRate + Double(hinges()) * r.hingeRate
+    public func leafArea(_ r: ShopRules) -> Double { isBoughtIn ? 0 : leaves(r).reduce(0) { $0 + $1.width * $1.height } * Double(quantity) / 1e6 }
+    /// Running metres of frame: two posts and a head.
+    public func frameLength(_ r: ShopRules) -> Double { isBoughtIn ? 0 : (2 * height + width) * Double(quantity) / 1000 }
+    /// Three hinges to a leaf, four above 2.4 m.
+    public func hinges() -> Int { isBoughtIn ? 0 : quantity * (kind == .single ? 1 : 2) * (height > 2400 ? 4 : 3) }
+
+    /// The price of one door to the rupee. Rounding the unit and not the total means quantity times rate is always the amount.
+    public func rate(_ r: ShopRules) -> Double {
+        guard quantity > 0 else { return 0 }
+        return ((leafArea(r) * 10.7639 * r.leafRate + frameLength(r) * 3.28084 * r.frameRate + Double(hinges()) * r.hingeRate) / Double(quantity)).rounded()
     }
+
+    public func price(_ r: ShopRules) -> Double { rate(r) * Double(quantity) }
 }
 
 public struct Order: Sendable {

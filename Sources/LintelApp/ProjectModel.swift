@@ -25,6 +25,8 @@ final class ProjectModel {
     var naming = HandNaming(rawValue: UserDefaults.standard.string(forKey: "naming") ?? "") ?? .indian { didSet { Self.settings?.set(naming.rawValue, forKey: "naming") } }
     var rules: ShopRules = ProjectModel.load("rules") ?? ShopRules() { didSet { Self.store(rules, "rules") } }
     var widthRules: [WidthRule] = ProjectModel.load("widthRules") ?? WidthRule.usual { didSet { Self.store(widthRules, "widthRules"); sheets.forEach { $0.check() } } }
+    var locks: [LockRule] = ProjectModel.load("locks") ?? LockRule.usual { didSet { Self.store(locks, "locks") } }
+    var terms: QuoteTerms = ProjectModel.load("terms") ?? QuoteTerms() { didSet { Self.store(terms, "terms") } }
     var wholeSet = false
     var problem: String?
     private(set) var recents: [URL] = ProjectModel.loadRecents()
@@ -75,6 +77,8 @@ final class ProjectModel {
             }
             other = nil; otherName = nil; comparison = nil
             mode = .plan; tool = .select; wholeSet = false
+            // The firm's details carry over from plan to plan. The client's must not.
+            terms.client = ""; terms.number = ""
             current = 0
             readCurrent()
             if !isSample { remember(u) }
@@ -130,16 +134,21 @@ final class ProjectModel {
     }
 
     var details: OrderDetails {
-        OrderDetails(project: name, sheet: wholeSet ? "All \(sheets.count) sheets" : sheets.count > 1 ? "Sheet \(sheet?.label ?? "")" : "One sheet", naming: naming, warnings: warnings)
+        var d = OrderDetails(project: name, sheet: wholeSet ? "All \(sheets.count) sheets" : sheets.count > 1 ? "Sheet \(sheet?.label ?? "")" : "One sheet", naming: naming, warnings: warnings)
+        d.locks = locks
+        return d
     }
 
+    var fittings: [Fitting] { FittingList.list(ordered, order: order, locks: locks) }
+
     enum Export: String, CaseIterable, Identifiable {
-        case workbook, print, labels, marked, csv
+        case workbook, print, quote, labels, marked, csv
         var id: String { rawValue }
         var title: String {
             switch self {
             case .workbook: "Excel workbook"
             case .print: "Printable order"
+            case .quote: "Quotation"
             case .labels: "Door labels"
             case .csv: "CSV file"
             case .marked: "Marked-up plan"
@@ -147,8 +156,9 @@ final class ProjectModel {
         }
         var detail: String {
             switch self {
-            case .workbook: "Order, every door, cutting list and open points"
+            case .workbook: "Order, every door, fittings and cutting list"
             case .print: "PDF for the workshop, with hand diagrams"
+            case .quote: "Prices, GST and the amount in words"
             case .labels: "A sticker for every door, twelve to an A4 sheet"
             case .csv: "Plain rows for any other program"
             case .marked: "This sheet as a PDF with doors in red"
@@ -158,6 +168,7 @@ final class ProjectModel {
             switch self {
             case .workbook: "tablecells"
             case .print: "doc.text"
+            case .quote: "indianrupeesign.square"
             case .labels: "tag"
             case .csv: "list.bullet.rectangle"
             case .marked: "map"
@@ -172,6 +183,7 @@ final class ProjectModel {
         switch e {
         case .workbook: OrderExport.workbook(order, openings: ordered, details: details).data()
         case .print: OrderSheet.pdf(order, details: details, fonts: Self.fonts)
+        case .quote: Quotation.pdf(order, terms: terms, details: details, fonts: Self.fonts)
         case .labels: DoorLabels.pdf(ordered, order: order, details: details, fonts: Self.fonts)
         case .csv: Data(OrderExport.csv(order, naming: naming).utf8)
         case .marked: sheet?.renderer?.markedPDF(openings: sheet?.openings ?? [], naming: naming, title: name) ?? Data()
@@ -179,8 +191,13 @@ final class ProjectModel {
     }
 
     func export(_ e: Export) {
+        if e == .quote, order.price == 0 {
+            mode = .order
+            problem = "A quotation needs prices. Fill in your rates on the right of the Order page first."
+            return
+        }
         let p = NSSavePanel()
-        p.nameFieldStringValue = "\(name) \(e == .marked ? "marked" : e == .labels ? "door labels" : "door order").\(e.ext)"
+        p.nameFieldStringValue = "\(name) \(e == .marked ? "marked" : e == .labels ? "door labels" : e == .quote ? "quotation" : "door order").\(e.ext)"
         p.allowedContentTypes = [UTType(filenameExtension: e.ext) ?? .data]
         guard p.runModal() == .OK, let u = p.url else { return }
         do { try contents(of: e).write(to: u, options: .atomic); NSWorkspace.shared.activateFileViewerSelecting([u]) }

@@ -119,7 +119,7 @@ import Testing
         let said = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
         #expect(p.terminationStatus == 0, "\(said)")
-        #expect(said.contains("xl/worksheets/sheet4.xml"))
+        #expect(said.contains("xl/worksheets/sheet5.xml"))
         #expect(Zip.crc(Data("123456789".utf8)) == 0xCBF4_3926)
     }
 

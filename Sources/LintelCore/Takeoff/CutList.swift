@@ -30,7 +30,7 @@ public struct CutList: Sendable {
 
     /// Two posts and a head for every hinged door. Sliders come with their own frames.
     public static func pieces(_ order: Order, extra: Double) -> [Piece] {
-        order.lines.filter { $0.kind != .sliding && $0.kind != .lift }.flatMap { l -> [Piece] in
+        order.lines.filter { !$0.isBoughtIn }.flatMap { l -> [Piece] in
             let posts = Piece(length: l.height + extra, name: "post"), head = Piece(length: l.width, name: "head")
             return Array(repeating: posts, count: 2 * l.quantity) + Array(repeating: head, count: l.quantity)
         }

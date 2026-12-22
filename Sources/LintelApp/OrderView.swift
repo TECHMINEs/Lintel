@@ -24,6 +24,7 @@ struct OrderView: View {
                     } else {
                         table(order).padding(.top, 28)
                     }
+                    if !order.lines.isEmpty { fittings.padding(.top, 38) }
                     let cut = order.cutList
                     if !cut.patterns.isEmpty { CutPlan(cut: cut, naming: project.rules).padding(.top, 38) }
                     if !project.warnings.isEmpty {
@@ -44,6 +45,23 @@ struct OrderView: View {
         .onChange(of: project.wholeSet) { _, all in
             guard all else { return }
             Task { reading = true; await project.readAll(); reading = false }
+        }
+    }
+
+    private var fittings: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle("Fittings")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 10) {
+                ForEach(project.fittings) { f in
+                    HStack(spacing: 10) {
+                        Text(verbatim: "\(f.quantity)").font(.display(22)).foregroundStyle(Ink.white)
+                        Text(f.name).foregroundStyle(Ink.dim)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8).background(Ink.panel).overlay(Rectangle().strokeBorder(Ink.line))
+                    .help("For doors " + f.openings.map(String.init).joined(separator: ", ")).accessibilityElement(children: .combine)
+                }
+            }
         }
     }
 
@@ -92,7 +110,7 @@ struct OrderView: View {
                         count(l.clockwise); count(l.anticlockwise)
                     } else { Text("no hand").foregroundStyle(Ink.dim).gridCellColumns(2) }
                     Text("\(l.quantity)").font(.display(20)).foregroundStyle(Ink.white)
-                    if o.price > 0 { Text(l.price(o.rules).formatted(.currency(code: "INR").precision(.fractionLength(0)).locale(Locale(identifier: "en_IN")))).font(.figure(13)) }
+                    if o.price > 0 { l.isBoughtIn ? Text("separate").foregroundStyle(Ink.dim) : Text(l.price(o.rules).formatted(.currency(code: "INR").precision(.fractionLength(0)).locale(Locale(identifier: "en_IN")))).font(.figure(13)) }
                 }
                 .frame(minHeight: 52)
             }
@@ -104,7 +122,7 @@ struct OrderView: View {
     private func count(_ n: Int) -> some View { Text(n == 0 ? "–" : "\(n)").font(.figure(14, .medium)).foregroundStyle(n == 0 ? Ink.stroke : Ink.white) }
 
     private func leaf(_ l: OrderLine, _ r: ShopRules) -> String {
-        guard l.kind != .sliding else { return "by supplier" }
+        guard !l.isBoughtIn else { return "by supplier" }
         let v = l.leaves(r).map { "\(Int($0.width.rounded())) × \(Int($0.height.rounded()))" }
         return v.count == 2 && l.kind == .double ? "2 of \(v[0])" : v.joined(separator: " + ")
     }
@@ -195,12 +213,28 @@ struct RulesPanel: View {
                 group("Rates", [("Leaf", \.leafRate, "₹ / sq ft", 0...100_000), ("Frame", \.frameRate, "₹ / ft", 0...100_000), ("Hinge", \.hingeRate, "₹ each", 0...100_000)])
                 Text("Leave rates at 0 to keep prices off the order.").font(.text(12)).foregroundStyle(Ink.dim)
 
+                SectionTitle("Quotation").padding(.top, 28).padding(.bottom, 8)
+                WordRow(name: "Your firm", prompt: "name", text: $project.terms.firm)
+                WordRow(name: "Address", prompt: "one line", text: $project.terms.address)
+                WordRow(name: "GSTIN", prompt: "optional", text: $project.terms.gstin)
+                WordRow(name: "For", prompt: "client", text: $project.terms.client)
+                WordRow(name: "Number", prompt: "optional", text: $project.terms.number)
+                WordRow(name: "Notes", prompt: "optional", text: $project.terms.notes)
+                NumberRow(name: "GST", unit: "%", range: 0...40, value: $project.terms.gst)
+                NumberRow(name: "Valid for", unit: "days", range: 1...365, value: $project.terms.validDays)
+
+                SectionTitle("Lock by room").padding(.top, 28).padding(.bottom, 4)
+                Text("The first match wins, on either side of the door.").font(.text(12)).foregroundStyle(Ink.dim).padding(.bottom, 8)
+                ForEach(project.locks.indices, id: \.self) { i in
+                    WordRow(name: project.locks[i].room.isEmpty ? "Others" : project.locks[i].room, prompt: "none", text: $project.locks[i].lock)
+                }
+
                 SectionTitle("Narrowest door by room").padding(.top, 28).padding(.bottom, 4)
                 Text("Your own limits, not a building code. Lintel points out anything narrower.").font(.text(12)).foregroundStyle(Ink.dim).padding(.bottom, 10).fixedSize(horizontal: false, vertical: true)
                 ForEach(project.widthRules.indices, id: \.self) { i in
                     NumberRow(name: project.widthRules[i].room, unit: "mm", range: 0...3000, value: $project.widthRules[i].least)
                 }
-                Button("Restore the starting values") { project.rules = ShopRules(); project.widthRules = WidthRule.usual }.buttonStyle(LineButton()).padding(.top, 20)
+                Button("Restore the starting values") { project.rules = ShopRules(); project.widthRules = WidthRule.usual; project.locks = LockRule.usual }.buttonStyle(LineButton()).padding(.top, 20)
             }
             .padding(20)
         }
@@ -215,6 +249,24 @@ struct RulesPanel: View {
             }
         }
         .padding(.bottom, 16)
+    }
+}
+
+struct WordRow: View {
+    var name: String
+    var prompt: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(name).foregroundStyle(Ink.dim)
+            Spacer()
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Ink.stroke)).textFieldStyle(.plain).foregroundStyle(Ink.white)
+                .padding(.horizontal, 8).frame(width: 168, height: 26).background(Ink.black).overlay(Rectangle().strokeBorder(focused ? Ink.white : Ink.line))
+                .focused($focused).accessibilityLabel(name)
+        }
+        .padding(.vertical, 3)
     }
 }
 
