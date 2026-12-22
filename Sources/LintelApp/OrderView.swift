@@ -24,6 +24,8 @@ struct OrderView: View {
                     } else {
                         table(order).padding(.top, 28)
                     }
+                    let cut = order.cutList
+                    if !cut.patterns.isEmpty { CutPlan(cut: cut, naming: project.rules).padding(.top, 38) }
                     if !project.warnings.isEmpty {
                         SectionTitle("Settle these before ordering").padding(.top, 34).padding(.bottom, 10)
                         ForEach(project.warnings, id: \.self) { w in
@@ -96,6 +98,7 @@ struct OrderView: View {
             }
             Rule().gridCellUnsizedAxes(.horizontal)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func count(_ n: Int) -> some View { Text(n == 0 ? "–" : "\(n)").font(.figure(14, .medium)).foregroundStyle(n == 0 ? Ink.stroke : Ink.white) }
@@ -104,6 +107,55 @@ struct OrderView: View {
         guard l.kind != .sliding else { return "by supplier" }
         let v = l.leaves(r).map { "\(Int($0.width.rounded())) × \(Int($0.height.rounded()))" }
         return v.count == 2 && l.kind == .double ? "2 of \(v[0])" : v.joined(separator: " + ")
+    }
+}
+
+/// Each bar of frame timber drawn to scale, with what to cut from it.
+struct CutPlan: View {
+    var cut: CutList
+    var naming: ShopRules
+
+    var body: some View {
+        let longest = cut.patterns.map(\.stock).max() ?? 1
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle("Cutting the frames")
+                Spacer()
+                Text("\(cut.bars) lengths, \(cut.waste.formatted(.percent.precision(.fractionLength(1)))) left over").foregroundStyle(Ink.dim)
+            }
+            .padding(.bottom, 14)
+            ForEach(cut.patterns) { p in
+                HStack(spacing: 14) {
+                    Text(verbatim: "\(p.count) ×").font(.display(17)).foregroundStyle(Ink.white).frame(width: 44, alignment: .trailing)
+                    Text(verbatim: "\(Int((p.stock / 304.8).rounded())) ft").font(.figure(12)).foregroundStyle(Ink.dim).frame(width: 40, alignment: .leading)
+                    GeometryReader { g in
+                        let k = g.size.width / longest
+                        HStack(spacing: 2) {
+                            ForEach(Array(p.pieces.enumerated()), id: \.offset) { _, x in
+                                let head = x.name == "head"
+                                Text(verbatim: "\(Int(x.length.rounded()))").font(.figure(11, .medium)).lineLimit(1).minimumScaleFactor(0.7)
+                                    .foregroundStyle(head ? Color.black : Ink.white).padding(.horizontal, 4)
+                                    .frame(width: max(2, x.length * k - 2), height: 26).background(head ? Ink.red : Ink.line)
+                                    .help("\(x.name), \(Int(x.length.rounded())) mm")
+                            }
+                        }
+                        .frame(width: p.stock * k, height: 30, alignment: .leading).overlay(Rectangle().strokeBorder(Ink.stroke, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    }
+                    .frame(height: 30)
+                    Text(verbatim: "\(Int(p.offcut.rounded()))").font(.figure(12)).foregroundStyle(p.offcut > 600 ? Ink.red : Ink.dim).frame(width: 44, alignment: .trailing).help("Left over, in millimetres")
+                }
+                .padding(.vertical, 5)
+                .accessibilityElement(children: .combine)
+            }
+            HStack(spacing: 18) {
+                HStack(spacing: 6) { Rectangle().fill(Ink.line).frame(width: 14, height: 10); Text("Posts") }
+                HStack(spacing: 6) { Rectangle().fill(Ink.red).frame(width: 14, height: 10); Text("Heads") }
+                Spacer()
+                Text("Last column: millimetres left over")
+            }
+            .font(.text(12)).foregroundStyle(Ink.dim).padding(.top, 10)
+            if !cut.tooLong.isEmpty { Text("\(cut.tooLong.count) pieces are longer than any timber length you ticked.").foregroundStyle(Ink.red).padding(.top, 8) }
+        }
     }
 }
 
@@ -124,6 +176,22 @@ struct RulesPanel: View {
                 .padding(.bottom, 14)
                 group("Frame", [("Face", \.frameFace, "mm", 20...200), ("Depth", \.frameDepth, "mm", 40...400), ("Rebate", \.rebate, "mm", 0...40)])
                 group("Leaf", [("Gap around", \.gap, "mm", 0...15), ("Gap at floor", \.floorGap, "mm", 0...40), ("Usual height", \.usualHeight, "mm", 1500...4000), ("Round widths to", \.widthStep, "mm", 1...100)])
+                group("Cutting", [("Extra on posts", \.postExtra, "mm", 0...500), ("Saw cut", \.kerf, "mm", 0...12)])
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Timber").foregroundStyle(Ink.dim)
+                    Spacer()
+                    ForEach([8, 10, 12, 14, 16], id: \.self) { ft in
+                        let mm = (Double(ft) * 304.8 / 10).rounded() * 10, on = project.rules.stock.contains(mm)
+                        Button("\(ft)") {
+                            if on { project.rules.stock.removeAll { $0 == mm } } else { project.rules.stock = (project.rules.stock + [mm]).sorted() }
+                        }
+                        .buttonStyle(.plain).font(.figure(12, .medium)).foregroundStyle(on ? .black : Ink.dim)
+                        .frame(width: 27, height: 24).background(on ? Ink.red : Ink.black).overlay(Rectangle().strokeBorder(on ? Ink.red : Ink.line))
+                        .accessibilityLabel("\(ft) foot lengths").accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                    Text("ft").font(.text(11)).foregroundStyle(Ink.dim)
+                }
+                .padding(.top, -8).padding(.bottom, 18)
                 group("Rates", [("Leaf", \.leafRate, "₹ / sq ft", 0...100_000), ("Frame", \.frameRate, "₹ / ft", 0...100_000), ("Hinge", \.hingeRate, "₹ each", 0...100_000)])
                 Text("Leave rates at 0 to keep prices off the order.").font(.text(12)).foregroundStyle(Ink.dim)
 

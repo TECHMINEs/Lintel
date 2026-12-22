@@ -72,6 +72,19 @@ public enum OrderExport {
             Workbook.Sheet(name: "Order", widths: [10, 16, 11, 11, 24, 15, 18, 9, 10, 11, 10, 9, 13], rows: rows, frozen: 5),
             Workbook.Sheet(name: "Every door", widths: [7, 9, 16, 9, 10, 18, 46, 20, 20, 9, 10], rows: list, frozen: 1),
         ]
+        let cut = order.cutList
+        if !cut.patterns.isEmpty {
+            var plan: [[Workbook.Cell]] = [["Bars", "Stock length", "Cut into", "Offcut"].map { .heading($0) }]
+            for p in cut.patterns {
+                let parts = p.pieces.reduce(into: [(String, Int)]()) { a, x in
+                    let words = "\(Int(x.length.rounded())) (\(x.name))"
+                    if a.last?.0 == words { a[a.count - 1].1 += 1 } else { a.append((words, 1)) }
+                }.map { $0.1 > 1 ? "\($0.1) x \($0.0)" : $0.0 }.joined(separator: " + ")
+                plan.append([.number(Double(p.count)), .number(p.stock), .text(parts), .number(p.offcut.rounded())])
+            }
+            plan.append([.total(Double(cut.bars)), .total(cut.bought), .text("\(String(format: "%.1f", cut.waste * 100))% of the timber is left over. Each cut loses \(Int(r.kerf)) mm to the saw."), .empty])
+            sheets.append(Workbook.Sheet(name: "Frame cutting", widths: [8, 14, 80, 10], rows: plan, frozen: 1))
+        }
         if !details.warnings.isEmpty {
             sheets.append(Workbook.Sheet(name: "Check first", widths: [110], rows: [[.heading("Settle these before ordering")]] + details.warnings.map { [.text($0)] }, frozen: 1))
         }

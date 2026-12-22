@@ -122,7 +122,7 @@ final class ProjectModel {
 
     var warnings: [String] {
         let list = wholeSet ? sheets : [sheet].compactMap { $0 }
-        var out = list.flatMap { s in s.findings.filter { $0.weight == .wrong }.map { (list.count > 1 ? "Sheet \(s.label): " : "") + $0.title + ". " + $0.detail } }
+        var out = list.flatMap { s in s.findings.filter { $0.weight == .wrong }.map { (list.count > 1 ? "Sheet \(s.label): " : "") + $0.sentence } }
         let doubtful = ordered.filter(\.isUnsure).count
         if doubtful > 0 { out.insert(doubtful == 1 ? "One possible door is left out until you accept or reject it." : "\(doubtful) possible doors are left out until you accept or reject them.", at: 0) }
         if list.contains(where: { $0.plan?.scale.isTrusted == false }) { out.insert("The scale was not confirmed, so every width may be off.", at: 0) }
@@ -134,20 +134,22 @@ final class ProjectModel {
     }
 
     enum Export: String, CaseIterable, Identifiable {
-        case workbook, print, csv, marked
+        case workbook, print, labels, marked, csv
         var id: String { rawValue }
         var title: String {
             switch self {
             case .workbook: "Excel workbook"
             case .print: "Printable order"
+            case .labels: "Door labels"
             case .csv: "CSV file"
             case .marked: "Marked-up plan"
             }
         }
         var detail: String {
             switch self {
-            case .workbook: "Order, every door, and what to settle first"
+            case .workbook: "Order, every door, cutting list and open points"
             case .print: "PDF for the workshop, with hand diagrams"
+            case .labels: "A sticker for every door, twelve to an A4 sheet"
             case .csv: "Plain rows for any other program"
             case .marked: "This sheet as a PDF with doors in red"
             }
@@ -156,6 +158,7 @@ final class ProjectModel {
             switch self {
             case .workbook: "tablecells"
             case .print: "doc.text"
+            case .labels: "tag"
             case .csv: "list.bullet.rectangle"
             case .marked: "map"
             }
@@ -163,10 +166,13 @@ final class ProjectModel {
         var ext: String { self == .workbook ? "xlsx" : self == .csv ? "csv" : "pdf" }
     }
 
+    private static let fonts = OrderSheet.Fonts(display: "ChakraPetch-Bold", body: "IBMPlexSans-Regular", strong: "IBMPlexSans-SemiBold")
+
     func contents(of e: Export) -> Data {
         switch e {
         case .workbook: OrderExport.workbook(order, openings: ordered, details: details).data()
-        case .print: OrderSheet.pdf(order, details: details, fonts: .init(display: "ChakraPetch-Bold", body: "IBMPlexSans-Regular", strong: "IBMPlexSans-SemiBold"))
+        case .print: OrderSheet.pdf(order, details: details, fonts: Self.fonts)
+        case .labels: DoorLabels.pdf(ordered, order: order, details: details, fonts: Self.fonts)
         case .csv: Data(OrderExport.csv(order, naming: naming).utf8)
         case .marked: sheet?.renderer?.markedPDF(openings: sheet?.openings ?? [], naming: naming, title: name) ?? Data()
         }
@@ -174,7 +180,7 @@ final class ProjectModel {
 
     func export(_ e: Export) {
         let p = NSSavePanel()
-        p.nameFieldStringValue = "\(name) \(e == .marked ? "marked" : "door order").\(e.ext)"
+        p.nameFieldStringValue = "\(name) \(e == .marked ? "marked" : e == .labels ? "door labels" : "door order").\(e.ext)"
         p.allowedContentTypes = [UTType(filenameExtension: e.ext) ?? .data]
         guard p.runModal() == .OK, let u = p.url else { return }
         do { try contents(of: e).write(to: u, options: .atomic); NSWorkspace.shared.activateFileViewerSelecting([u]) }

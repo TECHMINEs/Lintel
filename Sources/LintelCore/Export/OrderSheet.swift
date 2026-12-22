@@ -6,8 +6,8 @@ import Foundation
 public enum OrderSheet {
     private static let page = CGSize(width: 595, height: 842)
     private static let margin = 40.0
-    private static let ink = CGColor(gray: 0.07, alpha: 1), soft = CGColor(gray: 0.42, alpha: 1), rule = CGColor(gray: 0.8, alpha: 1)
-    private static let red = CGColor(srgbRed: 0.85, green: 0, blue: 0.05, alpha: 1)
+    static let ink = CGColor(gray: 0.07, alpha: 1), soft = CGColor(gray: 0.42, alpha: 1), rule = CGColor(gray: 0.8, alpha: 1)
+    static let red = CGColor(srgbRed: 0.85, green: 0, blue: 0.05, alpha: 1)
 
     public struct Fonts: Sendable {
         public var display: String, body: String, strong: String
@@ -16,7 +16,7 @@ public enum OrderSheet {
         }
     }
 
-    private struct Pen {
+    struct Pen {
         let ctx: CGContext
         let fonts: Fonts
 

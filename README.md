@@ -1,0 +1,158 @@
+<div align="center">
+
+<a href="https://techmines.github.io/"><img src="docs/images/logo-lockup.svg" alt="Lintel by TECHMINES" height="84" /></a>
+
+# Lintel
+
+**A Mac app that reads an architect's floor plan, finds every door, works out its size and which side it hinges, and writes the workshop's order.**
+
+[![Lintel CI](https://github.com/TECHMINEs/Lintel/actions/workflows/ci.yml/badge.svg)](https://github.com/TECHMINEs/Lintel/actions/workflows/ci.yml)
+![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-15+-000000?logo=apple)
+![Dependencies](https://img.shields.io/badge/dependencies-none-39FF14)
+
+</div>
+
+![A floor plan open in Lintel, with every door marked in red](docs/images/plan.png)
+
+## The problem
+
+A door maker gets a floor plan and has to turn it into an order: how many doors, what size, and which way each one hangs. Someone counts them by eye, sheet by sheet. A missed door holds up a site. A door hinged on the wrong side has to be made again, and it is an easy mistake, because "left hand" means opposite things in different countries. India's own standard, IS 4043, avoids the words for that reason.
+
+Software for this exists, but it is sold by subscription to large contractors, and I found none that publishes how often it is right about doors.
+
+## What Lintel does
+
+| | |
+|---|---|
+| **Finds the doors** | Single, double, unequal pairs, sliding. It spots lift doors too, and keeps them off the order. |
+| **Gets the hand right** | Stores the closing direction (IS 4043 / ISO 5226) and prints it as IS, DIN or US, with a sentence a carpenter can check at the opening. |
+| **Works out the scale itself** | Every written dimension votes with the line it measures. If they agree, that is the scale. |
+| **Checks the sheet against itself** | A tag drawn at two sizes, a tag with no door beside it, a count that differs from the schedule, two doors that hit each other. |
+| **Says when it isn't sure** | Doubtful finds stay off the order until you accept or reject them. |
+| **Writes the order** | Excel, printable PDF, CSV, a marked-up plan, a label for every door, and a cutting list for the frames that wastes the least timber. |
+| **Compares two issues** | Lists every door added, removed, resized, moved or hung the other way since the last issue. |
+| **Reads scans and photos** | Pictures are traced back into lines and arcs, then read by the same engine. |
+
+Everything happens on the Mac. No drawing is uploaded anywhere.
+
+| The order and the cutting list | What changed between two issues |
+|---|---|
+| ![The order page](docs/images/order.png) | ![The compare page](docs/images/compare.png) |
+
+A phone photo of the same plan, shadowed and slightly tilted:
+
+![A photographed plan with its doors found](docs/images/photo.png)
+
+## How often it is right
+
+Measured on 3,463 professional drawings from [FloorPlanCAD](https://floorplancad.github.io/), from buildings that were never used while building or tuning Lintel.
+
+| On unseen buildings | Precision | Recall | F1 |
+|---|---|---|---|
+| Single doors | 87.3% | 92.1% | **89.6%** |
+| Double doors | 88.4% | 84.4% | 86.4% |
+| Sliding and lift doors | 79.6% | 74.3% | 76.9% |
+| Any door | 87.2% | 87.8% | 87.5% |
+
+- **Widths:** 1,870 of those doors have the architect's size code beside them. Lintel never uses it. The median difference is **0 mm**; 72% are within 10 mm and 89% within 50 mm.
+- **Hinge side:** 59 of 60 randomly chosen single doors were right when checked by eye. The other was cut off by the edge of its drawing.
+- **"Wrong" finds:** of 96 chosen at random, 33 were not doors. The rest were real doors that the dataset left unlabelled or outlined differently, so real precision is nearer 95%.
+- **From pictures:** 82.5% F1 at 200 pixels to a metre, 76.1% at 120.
+
+The graph network published with the dataset scores 86.9% on single doors by the same rule, and newer deep networks score higher than Lintel does overall. What Lintel offers instead is a reason for every answer, millisecond speed and no GPU. [docs/BENCHMARK.md](docs/BENCHMARK.md) has the method, the mistakes and how to repeat it.
+
+## Run it
+
+You need a Mac with macOS 15 or later and Xcode 16 or later. There is nothing else to install.
+
+```bash
+Scripts/bundle.sh
+```
+
+```bash
+open dist/Lintel.app
+```
+
+Then choose **Try the sample flat**. It is a three-bedroom plan with five mistakes planted in it.
+
+There is a command-line version too:
+
+```bash
+swift run -c release lintel read "Sources/LintelApp/Resources/Sample flat.pdf"
+```
+
+```bash
+swift run -c release lintel order "Sources/LintelApp/Resources/Sample flat.pdf" --out order.xlsx
+```
+
+Run the tests:
+
+```bash
+swift test -c release -Xswiftc -enable-testing
+```
+
+### Keys
+
+| Key | Does |
+|---|---|
+| <kbd>Tab</kbd>, arrows | Next or previous door |
+| <kbd>A</kbd> / <kbd>X</kbd> | Accept the door / it isn't a door |
+| <kbd>Return</kbd> / <kbd>F</kbd> | Zoom to the door / fit the sheet |
+| <kbd>N</kbd> / <kbd>M</kbd> | Add a door / measure to set the scale |
+| <kbd>P</kbd> | White or dark sheet |
+
+## How it works
+
+```mermaid
+flowchart LR
+    PDF["PDF<br/>drawing commands"] --> B
+    DXF["DXF<br/>blocks, bulges, mirrors"] --> B
+    SVG --> B
+    IMG["Scan or photo<br/>threshold, thin, trace"] --> D
+    B["Rebuild arcs<br/>from Béziers and tiny lines"] --> D["Drawing<br/>lines, arcs, words"]
+    D --> S["Scale<br/>dimensions vote"]
+    D --> F["Swings<br/>arc + leaf + jambs"]
+    S --> F
+    F --> M["Score<br/>15 measurements, boosted trees"]
+    M --> P["Doors<br/>pairs, sliders, hand, opening"]
+    D --> T["Tags, rooms, schedule"]
+    P --> C["Checks"]
+    T --> C
+    C --> O["Order, cutting list,<br/>labels, comparison"]
+```
+
+A door swing is an arc about a hinge, with a leaf along one end and a gap in the wall along the other. Lintel takes every arc that could be one and measures fifteen things around it: how much of the leaf is drawn, whether something solid meets each jamb, whether the wall carries on beyond. A small set of decision trees turns those into a probability. They were fitted on 2,039 drawings, and they are constrained so that more evidence for a door can never lower its score. The app shows the evidence behind each find.
+
+[docs/DESIGN.md](docs/DESIGN.md) explains the choices and what was tried first.
+
+## Limits
+
+- It reads plans, not elevations, so heights come from the door schedule or from you.
+- Doors drawn as a bare line with no arc are missed. Some toilet cubicles are drawn this way.
+- DWG is a closed format. Save as DXF, or plot to PDF.
+- Pictures need about 100 pixels to a metre. Sliding doors are often too fine to survive a scan.
+- Frame sections, gaps and room limits are starting values to be changed to your own. They are not taken from a building code.
+- Check sizes on site before cutting.
+
+## Layout
+
+```text
+Sources/
+├── LintelCore/          the engine, with no interface code
+│   ├── Geometry/        points, arcs, circle fitting, spatial index
+│   ├── Import/          PDF, DXF, SVG and picture readers; arc rebuilding
+│   ├── Detect/          swings, sliders, the scoring model
+│   ├── Takeoff/         scale, tags, rooms, checks, order, cutting list, comparison
+│   └── Export/          Excel, PDF, CSV, labels
+├── LintelApp/           the Mac app (SwiftUI and AppKit)
+└── lintel/              the command line, and the benchmark
+Tests/                   64 tests
+Scripts/                 app bundle, icon, sample drawing
+```
+
+The sample flat is an original drawing made by `Scripts/make_sample.py`. Fonts are Chakra Petch, IBM Plex Sans and JetBrains Mono under the SIL Open Font License.
+
+---
+
+<div align="center">Created by <a href="https://www.linkedin.com/in/pranavjangid">Pranav Jangid</a> | <a href="https://techmines.github.io/">TECHMINES</a></div>

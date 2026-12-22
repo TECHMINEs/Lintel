@@ -21,6 +21,8 @@ public struct Finding: Identifiable, Hashable, Codable, Sendable {
     public var openings: [Int]
     /// Where to look when no door is involved.
     public var spot: Point?
+    /// Title and detail as running text.
+    public var sentence: String { title + (title.hasSuffix("?") ? " " : ". ") + detail }
 }
 
 /// The narrowest opening a firm accepts for a kind of room. These are house rules, not quotations from a building code.

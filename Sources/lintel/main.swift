@@ -3,16 +3,42 @@ import Foundation
 import ImageIO
 import LintelCore
 
+let help = """
+Lintel finds the doors on a floor plan and writes the order for them.
+
+  lintel read <plan> [--page n] [--json]            list the doors and anything that looks wrong
+  lintel order <plan> [--page n] [--out file]       write the order as .xlsx, .csv or .pdf
+  lintel compare <earlier plan> <new plan>          list the doors that changed
+
+Plans can be PDF, DXF, SVG, PNG, JPEG, HEIC or TIFF.
+
+For work on Lintel itself, with a folder of FloorPlanCAD drawings (see docs/BENCHMARK.md):
+  lintel bench | sizes | scans | train <folder> [--part tune|final|all] [--limit n] [--list]
+"""
+
+func fail(_ why: String) -> Never {
+    FileHandle.standardError.write(Data((why + "\n").utf8))
+    exit(1)
+}
+
 func value(_ name: String) -> String? {
     let a = CommandLine.arguments
     guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
     return a[i + 1]
 }
 
+func open(_ path: String) throws -> Plan {
+    let drawing = try DrawingFile.read(URL(fileURLWithPath: path), page: max(0, (value("--page").flatMap(Int.init) ?? 1) - 1))
+    guard let plan = Plan.read(drawing) else { fail("No doors and no written sizes were found, so the scale can't be worked out.") }
+    return plan
+}
+
 let arguments = CommandLine.arguments
-let folder = arguments.count > 2 ? arguments[2] : "bench-data"
+let folder = arguments.count > 2 ? arguments[2] : ""
 let limit = value("--limit").flatMap(Int.init)
 
+do {
+guard arguments.count > 2 else { print(help); exit(arguments.count > 1 && !["help", "--help", "-h"].contains(arguments[1]) ? 1 : 0) }
 switch arguments.dropFirst().first {
 case "bench":
     try Bench.run(folder, part: value("--part").flatMap(LabelledDrawing.Part.init) ?? .tune, limit: limit,
@@ -25,21 +51,45 @@ case "scans":
 case "train":
     try Bench.train(folder, limit: limit, detector: DoorDetector(), out: value("--out"))
 case "read":
-    let drawing = try DrawingFile.read(URL(fileURLWithPath: folder), page: (value("--page").flatMap(Int.init) ?? 1) - 1)
-    print("\(drawing.lineCount) lines, \(drawing.arcCount) arcs, \(drawing.texts.count) texts, \(drawing.layers.count) layers")
-    guard let plan = Plan.read(drawing) else { print("No scale found."); exit(1) }
-    print(String(format: "scale %.4f mm per unit: ", plan.scale.millimetresPerUnit) + plan.scale.explanation)
-    for o in plan.openings {
-        print("\(o.id)\t\(o.tag ?? "-")\t\(o.door.kind.title)\t\(Int(o.width))\t\(o.closing.map(HandNaming.indian.label) ?? "-")\t\(o.from ?? "?") → \(o.into ?? "?")\t\(Int(o.door.confidence * 100))%")
+    let plan = try open(folder)
+    if arguments.contains("--json") {
+        struct Out: Encodable { var scale: Scale; var doors: [Opening]; var schedule: [ScheduleRow]; var findings: [Finding] }
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        print(String(decoding: try e.encode(Out(scale: plan.scale, doors: plan.openings, schedule: plan.schedule, findings: Checker.findings(plan))), as: UTF8.self))
+        break
     }
-    for r in plan.schedule { print("schedule", r.tag, Int(r.width), "x", Int(r.height), r.quantity.map(String.init) ?? "-") }
-    for f in Checker.findings(plan) { print("[\(f.weight)] \(f.title). \(f.detail)") }
+    print("Scale: \([plan.scale.ratio(onPaper: plan.drawing.isPaper), plan.scale.explanation].compactMap { $0 }.joined(separator: ". "))")
+    for o in plan.openings {
+        let hand = o.closing.map(HandNaming.indian.label) ?? "no hand", rooms = [o.from, o.into].map { $0 ?? "?" }.joined(separator: " → ")
+        print("\(o.id)\t\(o.tag ?? "-")\t\(o.door.kind.title)\t\(Int(o.width.rounded())) mm\t\(hand)\t\(rooms)\t\(Int(o.door.confidence * 100))%\(o.isUnsure ? " unsure" : "")")
+    }
+    for f in Checker.findings(plan) { print("\(f.weight == .wrong ? "WRONG" : "check")  \(f.sentence)") }
     if arguments.contains("--features") {
-        for s in SwingFinder(drawing, millimetresPerUnit: plan.scale.millimetresPerUnit).swings() where s.score > 0.2 {
-            print(String(format: "r %.0f score %.3f", s.radius * plan.scale.millimetresPerUnit, s.score), "h \(Int(s.leaf.hinge.x)),\(Int(s.leaf.hinge.y)) latch \(Int(s.leaf.latch.x)),\(Int(s.leaf.latch.y)) tip \(Int(s.leaf.tip.x)),\(Int(s.leaf.tip.y))", zip(SwingFeatures.names, s.features.vector).map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "))
+        let mm = plan.scale.millimetresPerUnit
+        for s in SwingFinder(plan.drawing, millimetresPerUnit: mm).swings() where s.score > 0.2 {
+            print(String(format: "r %.0f score %.3f", s.radius * mm, s.score), "h \(Int(s.leaf.hinge.x)),\(Int(s.leaf.hinge.y)) latch \(Int(s.leaf.latch.x)),\(Int(s.leaf.latch.y)) tip \(Int(s.leaf.tip.x)),\(Int(s.leaf.tip.y))",
+                  zip(SwingFeatures.names, s.features.vector).map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "))
         }
     }
-    if arguments.contains("--texts") { for t in drawing.texts { print(t.text, t.angle, t.height) } }
+case "order":
+    let plan = try open(folder), source = URL(fileURLWithPath: folder)
+    let order = Order(plan.openings, schedule: plan.schedule), name = source.deletingPathExtension().lastPathComponent
+    let out = URL(fileURLWithPath: value("--out") ?? "\(name) door order.xlsx")
+    let details = OrderDetails(project: name, sheet: "One sheet", warnings: Checker.findings(plan).filter { $0.weight == .wrong }.map(\.sentence))
+    let data: Data = switch out.pathExtension.lowercased() {
+    case "xlsx": OrderExport.workbook(order, openings: plan.openings, details: details).data()
+    case "csv": Data(OrderExport.csv(order, naming: .indian).utf8)
+    case "pdf": OrderSheet.pdf(order, details: details)
+    default: fail("Orders can be saved as .xlsx, .csv or .pdf.")
+    }
+    try data.write(to: out)
+    print("\(order.quantity) doors written to \(out.path)")
+case "compare":
+    guard arguments.count > 3 else { fail("Give the earlier issue, then the new one.") }
+    let c = Comparison.between(try open(arguments[2]), try open(arguments[3]))
+    for x in c.changes { print("\(x.kind.title)\t\(x.title)\t\(x.detail)") }
+    print("\(c.changes.count) changes, \(c.unchanged) doors the same")
 case "print":
     // Saves a plan as a picture.
     let d = try DrawingFile.read(URL(fileURLWithPath: folder)), b = d.bounds.insetBy(-0.015 * d.bounds.width)
@@ -87,5 +137,9 @@ case "probe":
     }
     for s in l.drawing.strokes where s.bounds.insetBy(-5).contains(spot) && s.sources.contains(where: { (3...4).contains(l.kindOf[$0] ?? 0) }) { print(s.shape) }
 default:
-    print("lintel bench|train <folder>")
+    print(help)
+    exit(1)
+}
+} catch {
+    fail(error.localizedDescription)
 }

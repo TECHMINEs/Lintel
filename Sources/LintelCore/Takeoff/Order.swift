@@ -48,6 +48,12 @@ public struct ShopRules: Codable, Hashable, Sendable {
     public var usualHeight = 2100.0
     /// Drawn widths snap to the nearest multiple, since nobody orders a 897 mm door.
     public var widthStep = 25.0
+    /// Timber lengths the yard sells, in millimetres: 8, 10, 12 and 14 feet.
+    public var stock = [2440.0, 3050, 3660, 4270]
+    /// Lost to the saw at each cut.
+    public var kerf = 4.0
+    /// Added to each post, to be trimmed on site.
+    public var postExtra = 50.0
     /// Prices in rupees. Zero leaves the price out.
     public var leafRate = 0.0        // per square foot
     public var frameRate = 0.0       // per running foot
@@ -126,6 +132,7 @@ public struct Order: Sendable {
         }
     }
 
+    public var cutList: CutList { CutList.plan(CutList.pieces(self, extra: rules.postExtra), stock: rules.stock, kerf: rules.kerf) }
     public var quantity: Int { lines.reduce(0) { $0 + $1.quantity } }
     public var leafArea: Double { lines.reduce(0) { $0 + $1.leafArea(rules) } }
     public var frameLength: Double { lines.reduce(0) { $0 + $1.frameLength(rules) } }
