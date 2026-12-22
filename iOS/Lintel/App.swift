@@ -1,0 +1,143 @@
+import LintelCore
+import SwiftUI
+
+@main
+struct LintelMobile: App {
+    @State private var shelf: PlanShelf
+    @AppStorage("appearance") private var appearance = Appearance.system
+
+    init() {
+        TestRun.prepare()
+        _shelf = State(initialValue: PlanShelf())
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            Root().environment(shelf).preferredColorScheme(TestRun.scheme ?? appearance.scheme).font(.text()).foregroundStyle(Ink.body).tint(Ink.redText)
+        }
+        .commands { PlanCommands() }
+    }
+}
+
+/// A test run gets an empty home of its own, so it can neither see nor touch a person's plans.
+@MainActor enum TestRun {
+    private static let env = ProcessInfo.processInfo.environment
+    static var isOn: Bool { env["LINTEL_TEST"] != nil }
+    static var scheme: ColorScheme? { env["LINTEL_SCHEME"].flatMap { $0 == "dark" ? .dark : $0 == "light" ? .light : nil } }
+    /// Goes straight to a place: "sample", or "welcome" for the first screens.
+    static var start: String? { env["LINTEL_TEST"] }
+
+    static func prepare() {
+        guard isOn else { return }
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("lintel test", isDirectory: true)
+        if env["LINTEL_KEEP"] == nil { try? FileManager.default.removeItem(at: home) }
+        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        Preferences.testHome = home
+    }
+}
+
+struct Root: View {
+    @Environment(PlanShelf.self) private var shelf
+    @Environment(\.scenePhase) private var phase
+    @State private var project = ProjectModel()
+    @State private var control = CanvasControl()
+    @SceneStorage("plan") private var last = ""
+    @AppStorage("welcomed") private var welcomed = false
+    @State private var began = false
+    @State private var showsWelcome = false
+
+    var body: some View {
+        ZStack {
+            Ink.floor.ignoresSafeArea()
+            if project.project == nil { HomeView(project: project) } else { Workspace(project: project, control: control) }
+        }
+        .focusedSceneValue(\.project, project).focusedSceneValue(\.canvas, control)
+        .onAppear(perform: begin)
+        .onOpenURL { bring($0) }
+        .onChange(of: phase) { _, now in if now != .active { project.flush(); shelf.note(project) } }
+        .onChange(of: project.url) { was, now in
+            last = now?.lastPathComponent ?? ""
+            if now == nil { shelf.refresh() }
+        }
+        .alert("That didn't work", isPresented: Binding(get: { project.problem != nil }, set: { if !$0 { project.problem = nil } })) { Button("OK") {} } message: { Text(project.problem ?? "") }
+        .modifier(Questions(project: project))
+        .fullScreenCover(isPresented: $showsWelcome) { Welcome { welcomed = true; showsWelcome = false } }
+    }
+
+    private func begin() {
+        guard !began else { return }
+        began = true
+        switch TestRun.start {
+        case "sample": open(sample: true)
+        case "welcome": showsWelcome = true
+        case .some: break
+        case nil:
+            showsWelcome = !welcomed
+            // The app may have been closed by the system with a plan open.
+            if Switches.shared.isOn(.reopen), !last.isEmpty, let i = shelf.items.first(where: { $0.id == last }) { project.open(i.url) }
+        }
+    }
+
+    private func open(sample: Bool) { do { project.open(try shelf.takeSample()) } catch { project.problem = error.localizedDescription } }
+    private func bring(_ u: URL) { do { let at = try shelf.take(u); project.close(); project.open(at) } catch { project.problem = error.localizedDescription } }
+}
+
+/// What has to be answered before work can go on: a file that can't be read, or one that changed underneath.
+private struct Questions: ViewModifier {
+    var project: ProjectModel
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: Binding(get: { project.question != nil }, set: { _ in })) {
+            switch project.question {
+            case .unusable(_, let earlier):
+                if earlier { Button("Use the version before it") { project.answer(useEarlier: true) } }
+                Button("Start again on this plan") { project.answer(useEarlier: false) }
+                Button("Close the plan", role: .cancel) { project.question = nil; project.close() }
+            case .conflict:
+                Button("Keep what is here") { project.answer(keepMine: true) }
+                Button("Use the other one") { project.answer(keepMine: false) }
+            case nil: EmptyView()
+            }
+        } message: {
+            switch project.question {
+            case .unusable(let why, _): Text("\(why) The file is moved aside and kept, whatever you choose.")
+            case .conflict: Text("This plan was changed in another window. The version you don't choose is kept beside it.")
+            case nil: EmptyView()
+            }
+        }
+    }
+    private var title: String { if case .conflict = project.question { "Changed in two places" } else { "The work on this plan can't be read" } }
+}
+
+// MARK: - Keyboard, on an iPad
+
+private struct ProjectKey: FocusedValueKey { typealias Value = ProjectModel }
+private struct CanvasKey: FocusedValueKey { typealias Value = CanvasControl }
+extension FocusedValues {
+    var project: ProjectModel? { get { self[ProjectKey.self] } set { self[ProjectKey.self] = newValue } }
+    var canvas: CanvasControl? { get { self[CanvasKey.self] } set { self[CanvasKey.self] = newValue } }
+}
+
+struct PlanCommands: Commands {
+    @FocusedValue(\.project) private var project
+    @FocusedValue(\.canvas) private var control
+    private var sheet: SheetModel? { project?.sheet }
+
+    var body: some Commands {
+        CommandGroup(replacing: .undoRedo) {
+            Button("Undo") { project?.undo.undo() }.keyboardShortcut("z").disabled(project?.undo.canUndo != true)
+            Button("Redo") { project?.undo.redo() }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(project?.undo.canRedo != true)
+        }
+        CommandMenu("Doors") {
+            Button("Next Door") { sheet?.step(1) }.keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("Previous Door") { sheet?.step(-1) }.keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Accept Door") { if let s = sheet, let d = s.selection { s.review(d, .accepted) } }.keyboardShortcut(.return, modifiers: .command)
+            Button("Leave Door Out") { if let s = sheet, let d = s.selection { s.review(d, .rejected) } }.keyboardShortcut(.delete, modifiers: .command)
+            Divider()
+            Button("Add a Door") { project?.mode = .plan; project?.tool = .addDoor }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Measure") { project?.mode = .plan; project?.tool = .measure }.keyboardShortcut("m", modifiers: [.command, .shift])
+            Button("Fit the Sheet") { control?.send(.fit) }.keyboardShortcut("0")
+            Button("Zoom In") { control?.send(.zoom(1.4)) }.keyboardShortcut("+")
+            Button("Zoom Out") { control?.send(.zoom(1 / 1.4)) }.keyboardShortcut("-")
+        }
+    }
+}
