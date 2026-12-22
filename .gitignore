@@ -1,0 +1,8 @@
+.build/
+dist/
+.swiftpm/
+*.xcodeproj
+.DS_Store
+DerivedData/
+# Benchmark drawings are never committed: see docs/BENCHMARK.md
+bench-data/

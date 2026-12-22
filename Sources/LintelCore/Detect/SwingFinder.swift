@@ -1,0 +1,305 @@
+import Foundation
+
+/// What was measured around one possible door swing. Every number here can be explained to a person.
+public struct SwingFeatures: Sendable, Codable {
+    /// Swing angle in degrees.
+    public var sweep = 0.0
+    /// Leaf width in millimetres.
+    public var width = 0.0
+    /// How much of the open leaf is drawn, 0 to 1.
+    public var leaf = 0.0
+    /// The leaf is drawn as a panel with thickness, 0 to 1.
+    public var panel = 0.0
+    /// How much of the closed position has a line along it, 0 to 1.
+    public var threshold = 0.0
+    /// Something solid meets the hinge and the latch, 0 to 1 each.
+    public var hingeJamb = 0.0
+    public var latchJamb = 0.0
+    /// The wall carries on past the hinge and the latch, 0 to 1 each.
+    public var wallAtHinge = 0.0
+    public var wallAtLatch = 0.0
+    /// Other arcs around the same centre, which point to taps, basins and chairs instead.
+    public var concentric = 0.0
+    /// Lines that cut across the swing area. Doors sweep clear floor.
+    public var clutter = 0.0
+    /// How far the swing is from a quarter turn, in degrees.
+    public var offSquare = 0.0
+    /// A leaf line stops exactly where the arc begins.
+    public var meetsTip = 0.0
+    /// The arc is not centred on the hinge, so the hinge was read from the leaf instead.
+    public var offCentre = 0.0
+    /// A line spans the opening from jamb to jamb, as a sill or threshold does.
+    public var sill = 0.0
+
+    public var vector: [Double] {
+        [sweep / 90, min(width, 2000) / 1000, leaf, panel, threshold, hingeJamb, latchJamb,
+         wallAtHinge, wallAtLatch, min(concentric, 3) / 3, min(clutter, 6) / 6, min(offSquare, 60) / 45, meetsTip, sill, offCentre]
+    }
+
+    public static let names = ["sweep", "width", "leaf", "panel", "threshold", "hingeJamb", "latchJamb",
+                               "wallAtHinge", "wallAtLatch", "concentric", "clutter", "offSquare", "meetsTip", "sill", "offCentre"]
+}
+
+/// One arc read as a door swing.
+public struct Swing: Sendable {
+    public var leaf: Leaf
+    public var radius: Double
+    public var features: SwingFeatures
+    public var score: Double
+    public var arc: Int
+    /// Strokes that belong to the symbol.
+    public var strokes: [Int]
+}
+
+/// Finds door swings in a drawing: an arc about a hinge, with a leaf along one end and a gap in the wall along the other.
+public struct SwingFinder: Sendable {
+    let lines: [Segment]
+    let lineStroke: [Int]
+    let lineIndex: SpatialIndex
+    let arcs: [Arc]
+    let arcStroke: [Int]
+    let arcIndex: SpatialIndex
+    /// Drawing units in one millimetre.
+    let mm: Double
+
+    public init(_ drawing: Drawing, millimetresPerUnit: Double) {
+        mm = 1 / millimetresPerUnit
+        var lines: [Segment] = [], lineStroke: [Int] = [], arcs: [Arc] = [], arcStroke: [Int] = []
+        for (i, s) in drawing.strokes.enumerated() {
+            switch s.shape {
+            case .line(let l): lines.append(l); lineStroke.append(i)
+            case .arc(let a): arcs.append(a); arcStroke.append(i)
+            case .curve: break
+            }
+        }
+        self.lines = lines; self.lineStroke = lineStroke; self.arcs = arcs; self.arcStroke = arcStroke
+        lineIndex = SpatialIndex(boxes: lines.map { Box([$0.a, $0.b]) })
+        arcIndex = SpatialIndex(boxes: arcs.map { Stroke(.arc($0)).bounds })
+    }
+
+    /// How much of the line from `a` to `b` is covered by drawn lines running along it.
+    struct Coverage { var share = 0.0; var reach = 0.0; var lines: [Int] = []; var offsets: [Double] = [] }
+
+    func coverage(from a: Point, to b: Point, offset: ClosedRange<Double>, angle: Double = 5) -> Coverage {
+        let length = a.distance(to: b)
+        guard length > 0 else { return Coverage() }
+        let u = (b - a).unit, n = u.perpendicular
+        let pad = max(abs(offset.lowerBound), abs(offset.upperBound))
+        var spans: [(Double, Double)] = []
+        var out = Coverage()
+        for i in lineIndex.query(Box([a, b]).insetBy(-pad)) {
+            let s = lines[i]
+            guard s.length > 12 * mm, Angle.betweenLines(s.angle, u.angle) < Angle.radians(angle) else { continue }
+            let o1 = (s.a - a).dot(n), o2 = (s.b - a).dot(n)
+            guard offset.contains(o1), offset.contains(o2) else { continue }
+            let t1 = (s.a - a).dot(u) / length, t2 = (s.b - a).dot(u) / length
+            let lo = max(0, min(t1, t2)), hi = min(1, max(t1, t2))
+            guard hi - lo > 0.01 else { continue }
+            spans.append((lo, hi))
+            out.lines.append(i)
+            out.offsets.append((o1 + o2) / 2)
+            out.reach = max(out.reach, max(t1, t2))
+        }
+        spans.sort { $0.0 < $1.0 }
+        var end = 0.0
+        for (lo, hi) in spans where hi > end {
+            out.share += hi - max(lo, end)
+            end = hi
+        }
+        return out
+    }
+
+    /// Something ends at, or passes through, this spot apart from the door itself.
+    func jamb(at p: Point, ignoring own: Set<Int>) -> Double {
+        let near = 45 * mm, far = 160 * mm
+        var best = Double.infinity
+        for i in lineIndex.query(around: p, radius: far) where !own.contains(i) {
+            guard lines[i].length > 25 * mm else { continue }
+            best = min(best, lines[i].distance(to: p))
+        }
+        if best <= near { return 1 }
+        if best >= far { return 0 }
+        return 1 - (best - near) / (far - near)
+    }
+
+    /// The wall continues from `p` in direction `u`: lines parallel to the opening, just beyond it.
+    func wall(from p: Point, along u: Point, ignoring own: Set<Int>) -> Double {
+        let run = 320 * mm
+        let n = u.perpendicular
+        var spans: [(Double, Double)] = []
+        for i in lineIndex.query(Box([p, p + u * run]).insetBy(-320 * mm)) where !own.contains(i) {
+            let s = lines[i]
+            guard s.length > 60 * mm, Angle.betweenLines(s.angle, u.angle) < Angle.radians(5) else { continue }
+            guard abs((s.midpoint - p).dot(n)) < 320 * mm else { continue }
+            let t1 = (s.a - p).dot(u) / run, t2 = (s.b - p).dot(u) / run
+            let lo = max(0, min(t1, t2)), hi = min(1, max(t1, t2))
+            if hi > lo { spans.append((lo, hi)) }
+        }
+        spans.sort { $0.0 < $1.0 }
+        var end = 0.0, total = 0.0
+        for (lo, hi) in spans where hi > end { total += hi - max(lo, end); end = hi }
+        return total
+    }
+
+    /// Every arc that could be a swing, read both ways round, keeping the better reading.
+    public func swings(model: SwingModel = .standard) -> [Swing] {
+        var out: [Swing] = []
+        for i in arcs.indices {
+            if let s = read(arc: i, model: model) { out.append(s) }
+        }
+        return out
+    }
+
+    func read(arc i: Int, model: SwingModel) -> Swing? {
+        let arc = arcs[i]
+        let sweep = Angle.degrees(abs(arc.sweep))
+        let r = arc.radius
+        guard sweep > 14, sweep < 185, r > 220 * mm, r < 2300 * mm else { return nil }
+
+        var readings: [Swing] = []
+        // A half turn is a leaf that swings both ways: it shuts at the middle of the arc.
+        if sweep > 150 {
+            for tip in [arc.startPoint, arc.endPoint] {
+                readings.append(measure(i, hinge: arc.center, tip: tip, latch: arc.point(at: 0.5), sweep: sweep))
+            }
+        } else {
+            readings.append(measure(i, hinge: arc.center, tip: arc.startPoint, latch: arc.endPoint, sweep: sweep))
+            readings.append(measure(i, hinge: arc.center, tip: arc.endPoint, latch: arc.startPoint, sweep: sweep))
+        }
+        // Some draughtsmen centre the arc anywhere. When no leaf leaves its centre, look for one that ends on the arc.
+        if readings.allSatisfy({ $0.features.leaf < 0.6 || $0.features.meetsTip == 0 }) {
+            for (tip, latch) in [(arc.startPoint, arc.endPoint), (arc.endPoint, arc.startPoint)] {
+                if let hinge = hinge(forLeafEndingAt: tip, latch: latch, arc: arc) {
+                    let turn = abs(Angle.wrap((latch - hinge).angle - (tip - hinge).angle))
+                    readings.append(measure(i, hinge: hinge, tip: tip, latch: latch, sweep: Angle.degrees(turn), offCentre: true))
+                }
+            }
+        }
+        for k in readings.indices { readings[k].score = model.probability(readings[k].features) }
+        // A tie on score goes to the reading whose wall lines up better.
+        return readings.max { a, b in
+            func rank(_ s: Swing) -> Double {
+                let f = s.features
+                return f.leaf * 1.6 + f.meetsTip * 0.5 + f.panel * 0.5 + (f.wallAtHinge + f.wallAtLatch) * 0.7 - f.threshold * 0.15
+            }
+            return rank(a) < rank(b)
+        }
+    }
+
+    /// The far end of a leaf-like line that starts at `tip` and would also reach `latch` when turned.
+    private func hinge(forLeafEndingAt tip: Point, latch: Point, arc: Arc) -> Point? {
+        let gap = tip.distance(to: latch)
+        guard gap > 120 * mm else { return nil }
+        var best: (Double, Point)?
+        for j in lineIndex.query(around: tip, radius: 60 * mm) {
+            let s = lines[j]
+            for (near, far) in [(s.a, s.b), (s.b, s.a)] {
+                let r = far.distance(to: tip)
+                guard near.distance(to: tip) < 60 * mm, r > 400 * mm, r < 1500 * mm else { continue }
+                let error = abs(far.distance(to: latch) - r) / r
+                // The arc must bulge away from the hinge, and a leaf never opens past a right angle by much.
+                let bulge = (arc.point(at: 0.5) - far).length
+                guard error < 0.12, bulge > 0.85 * r, bulge < 1.2 * r, gap < 1.6 * r else { continue }
+                if error < best?.0 ?? 1 { best = (error, far) }
+            }
+        }
+        return best?.1
+    }
+
+    private func measure(_ i: Int, hinge: Point, tip: Point, latch: Point, sweep: Double, offCentre: Bool = false) -> Swing {
+        let arc = arcs[i], r = offCentre ? hinge.distance(to: tip) : arc.radius
+        var f = SwingFeatures()
+        f.offCentre = offCentre ? 1 : 0
+        f.sweep = sweep
+        f.width = r / mm
+        f.offSquare = sweep > 150 ? abs(sweep - 180) : abs(sweep - 90)
+
+        // The leaf: lines along hinge → tip, on either side of it by up to a panel's thickness.
+        let thick = min(85 * mm, 0.16 * r)
+        let u = (tip - hinge).unit, n = u.perpendicular
+        let leaf = coverage(from: hinge, to: tip, offset: -thick...thick)
+        f.leaf = leaf.share
+        func along(_ p: Point) -> Double { (p - hinge).dot(u) / r }
+        // Only lines that stay within the leaf can be part of it. A wall that happens to line up runs past.
+        let slack = 0.09
+        let inside = leaf.lines.indices.filter { k in
+            let s = lines[leaf.lines[k]]
+            return min(along(s.a), along(s.b)) > -slack && max(along(s.a), along(s.b)) < 1 + slack
+        }
+        for k in inside {
+            let s = lines[leaf.lines[k]]
+            if s.length > 0.4 * r, abs(max(along(s.a), along(s.b)) - 1) < 0.05 { f.meetsTip = 1 }
+        }
+        if let lo = inside.map({ leaf.offsets[$0] }).min(), let hi = inside.map({ leaf.offsets[$0] }).max(), hi - lo > 12 * mm {
+            let a = inside.filter { leaf.offsets[$0] < lo + 8 * mm }.map { lines[leaf.lines[$0]].length }.max() ?? 0
+            let b = inside.filter { leaf.offsets[$0] > hi - 8 * mm }.map { lines[leaf.lines[$0]].length }.max() ?? 0
+            f.panel = min(1, min(a, b) / r)
+        }
+
+        var own = Set(inside.map { leaf.lines[$0] })
+        // Short caps that close the ends of the panel belong to it too.
+        for end in [hinge, tip] {
+            for j in lineIndex.query(around: end, radius: thick * 1.3) where !own.contains(j) {
+                let s = lines[j]
+                guard s.length < thick * 1.3, Angle.betweenLines(s.angle, n.angle) < Angle.radians(8) else { continue }
+                if abs((s.a - end).dot(n)) < thick * 1.2, abs((s.b - end).dot(n)) < thick * 1.2, abs((s.midpoint - end).dot(u)) < 40 * mm {
+                    own.insert(j)
+                }
+            }
+        }
+
+        for j in sills(from: hinge, to: latch) where !own.contains(j) {
+            own.insert(j)
+            f.sill = 1
+        }
+
+        f.threshold = coverage(from: hinge, to: latch, offset: -60 * mm...60 * mm, angle: 3).share
+        f.hingeJamb = jamb(at: hinge, ignoring: own)
+        f.latchJamb = jamb(at: latch, ignoring: own)
+        let line = (latch - hinge).unit
+        f.wallAtLatch = wall(from: latch, along: line, ignoring: own)
+        f.wallAtHinge = wall(from: hinge, along: line * -1, ignoring: own)
+
+        for j in arcIndex.query(around: hinge, radius: r) where j != i {
+            let other = arcs[j]
+            if other.center.distance(to: hinge) < 0.05 * r, other.radius > 0.1 * r, abs(other.radius - r) > 0.03 * r { f.concentric += 1 }
+        }
+
+        // Lines through the middle of the swing area.
+        let mid = (arc.point(at: 0.5) - hinge).angle
+        let probe = [0.35, 0.6, 0.85].map { hinge + Point.polar(r * $0, mid) }
+        let probes = zip(probe, probe.dropFirst()).map { Segment($0, $1) }
+        var cut = Set<Int>()
+        for p in probes {
+            for j in lineIndex.query(Box([p.a, p.b])) where !own.contains(j) && !cut.contains(j) {
+                if Self.cross(lines[j], p) { cut.insert(j) }
+            }
+        }
+        f.clutter = Double(cut.count)
+
+        let strokes = [arcStroke[i]] + own.sorted().map { lineStroke[$0] }
+        return Swing(leaf: Leaf(hinge: hinge, latch: latch, tip: tip), radius: r, features: f, score: 0, arc: i, strokes: strokes)
+    }
+
+    /// Lines parallel to an opening that reach from jamb to jamb, within the depth of a wall.
+    func sills(from a: Point, to b: Point) -> [Int] {
+        let gap = a.distance(to: b)
+        guard gap > 0 else { return [] }
+        let w = (b - a).unit, across = w.perpendicular, depth = 420 * mm
+        let found = lineIndex.query(Box([a, b]).insetBy(-depth)).filter { j in
+            let s = lines[j]
+            guard s.length > 0.8 * gap, s.length < 1.25 * gap, Angle.betweenLines(s.angle, w.angle) < Angle.radians(3) else { return false }
+            guard abs((s.midpoint - a).dot(across)) < depth else { return false }
+            let t1 = (s.a - a).dot(w), t2 = (s.b - a).dot(w)
+            return abs(min(t1, t2)) < 0.13 * gap && abs(max(t1, t2) - gap) < 0.13 * gap
+        }
+        // Three or more are stair treads or a window behind the door, not its sill.
+        return found.count > 2 ? [] : found
+    }
+
+    static func cross(_ s: Segment, _ t: Segment) -> Bool {
+        let d1 = (s.b - s.a).cross(t.a - s.a), d2 = (s.b - s.a).cross(t.b - s.a)
+        let d3 = (t.b - t.a).cross(s.a - t.a), d4 = (t.b - t.a).cross(s.b - t.a)
+        return d1 * d2 < 0 && d3 * d4 < 0
+    }
+}
