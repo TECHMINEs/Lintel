@@ -30,7 +30,10 @@ Software for this exists, but it is sold by subscription to large contractors, a
 | **Works out the scale itself** | Every written dimension votes with the line it measures. If they agree, that is the scale. |
 | **Checks the sheet against itself** | A tag drawn at two sizes, a tag with no door beside it, a count that differs from the schedule, two doors that hit each other. |
 | **Says when it isn't sure** | Doubtful finds stay off the order until you accept or reject them. |
-| **Writes the order** | Excel, printable PDF, CSV, a marked-up plan, a label for every door, and a cutting list for the frames that wastes the least timber. |
+| **Writes the order** | Excel, printable PDF, CSV, a marked-up plan and a label for every door. |
+| **Plans the work** | A cutting list for the frames that wastes as little timber as it can, and a count of locks, hinges and bolts chosen by room. |
+| **Prices it** | A quotation at your own rates, with GST and the amount in words. |
+| **Handles whole sets** | One order across every sheet. A sheet with no dimensions borrows its scale from one that has them. |
 | **Compares two issues** | Lists every door added, removed, resized, moved or hung the other way since the last issue. |
 | **Reads scans and photos** | Pictures are traced back into lines and arcs, then read by the same engine. |
 
@@ -40,11 +43,17 @@ Everything happens on the Mac. No drawing is uploaded anywhere.
 |---|---|
 | ![The order page](docs/images/order.png) | ![The compare page](docs/images/compare.png) |
 
+The quotation, and labels to stick on the doors:
+
+![A quotation and a page of door labels](docs/images/papers.png)
+
 A phone photo of the same plan, shadowed and slightly tilted:
 
 ![A photographed plan with its doors found](docs/images/photo.png)
 
 ## How often it is right
+
+First, one real sheet: on the ground floor of a 1981 housing scheme published by the Delhi Development Authority, Lintel finds all 32 doors and pairs every tag with its door.
 
 Measured on 3,463 professional drawings from [FloorPlanCAD](https://floorplancad.github.io/), from buildings that were never used while building or tuning Lintel.
 
@@ -147,7 +156,7 @@ Sources/
 │   └── Export/          Excel, PDF, CSV, labels
 ├── LintelApp/           the Mac app (SwiftUI and AppKit)
 └── lintel/              the command line, and the benchmark
-Tests/                   64 tests
+Tests/                   72 tests
 Scripts/                 app bundle, icon, sample drawing
 ```
 

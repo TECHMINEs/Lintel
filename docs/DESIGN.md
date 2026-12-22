@@ -29,6 +29,10 @@ Tests turn a doorway through ten angles, all four ways round, and mirror it with
 
 Every number on the sheet is divided by the length of the line it sits on. A stray pair votes at random; true dimensions all give one answer. The winning group must have at least three votes and give doors a sensible size. The unit is settled the same way, by trying millimetres, centimetres, metres and inches.
 
+Plenty of Indian plans have few dimension lines but write a size such as 3700x2770 in the middle of each room. There, the nearest walls on all four sides are found, and a scale counts only if it explains the room's width and depth at once. It needs half the rooms and twice the votes of the next best answer, because a wrong scale that sounds sure is worse than none.
+
+Sheets of a set are usually plotted alike. One that can only guess borrows the scale of one that knows, and says so.
+
 On paper the answer is then snapped to a standard plot scale if one is within half a percent. If there is no other clue, the scale is guessed from the doors themselves, and the app says so in red.
 
 ## Pictures
