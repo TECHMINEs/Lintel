@@ -61,7 +61,7 @@ final class ProjectModel {
             let ext = u.pathExtension.lowercased()
             guard DrawingFile.extensions.contains(ext) else { throw ImportError.unsupported(u.pathExtension) }
             let bytes = try Data(contentsOf: u)
-            let pages: [(Int, String)] = ext == "pdf" ? try PDFReader.pages(of: bytes).map { ($0.index, $0.label) } : [(0, "1")]
+            let pages: [(Int, String)] = ext == "pdf" ? try PDFReader.pages(of: bytes).map { ($0.index, String($0.index + 1)) } : [(0, "1")]
             guard !pages.isEmpty else { throw ImportError.empty("This PDF has no pages.") }
             flush()
             data = bytes
@@ -99,13 +99,31 @@ final class ProjectModel {
 
     private func readCurrent() {
         guard let s = sheet, let ext = url?.pathExtension else { return }
-        Task { await s.read(data: data, ext: ext) }
+        Task {
+            await s.read(data: data, ext: ext)
+            shareScale()
+            // Most sets have one sheet with dimensions. Go and find it rather than guess.
+            if s.plan?.scale.isTrusted == false, sheets.count > 1, sheets.count <= 12 { await readAll() }
+        }
+    }
+
+    /// Sheets of a set are plotted alike, so one sure scale can serve the others of the same paper size.
+    private func shareScale() {
+        for s in sheets where s.state == .ready && s.plan?.scale.isTrusted == false {
+            let donor = sheets.first { o in
+                guard o !== s, o.state == .ready, let p = o.plan, p.scale.isTrusted, let a = o.drawing?.bounds, let b = s.drawing?.bounds else { return false }
+                if case .sibling = p.scale.source { return false }
+                return abs(a.width - b.width) < 0.02 * a.width && abs(a.height - b.height) < 0.02 * a.height
+            }
+            if let donor { s.borrow(donor.plan!.scale, from: donor.name) }
+        }
     }
 
     /// Reads every page, for an order that covers the whole set.
     func readAll() async {
         guard let ext = url?.pathExtension else { return }
         for s in sheets where s.state == .waiting { await s.read(data: data, ext: ext) }
+        shareScale()
     }
 
     // MARK: - The order
@@ -126,7 +144,7 @@ final class ProjectModel {
 
     var warnings: [String] {
         let list = wholeSet ? sheets : [sheet].compactMap { $0 }
-        var out = list.flatMap { s in s.findings.filter { $0.weight == .wrong }.map { (list.count > 1 ? "Sheet \(s.label): " : "") + $0.sentence } }
+        var out = list.flatMap { s in s.findings.filter { $0.weight == .wrong }.map { (list.count > 1 ? "\(s.name): " : "") + $0.sentence } }
         let doubtful = ordered.filter(\.isUnsure).count
         if doubtful > 0 { out.insert(doubtful == 1 ? "One possible door is left out until you accept or reject it." : "\(doubtful) possible doors are left out until you accept or reject them.", at: 0) }
         if list.contains(where: { $0.plan?.scale.isTrusted == false }) { out.insert("The scale was not confirmed, so every width may be off.", at: 0) }
@@ -134,7 +152,7 @@ final class ProjectModel {
     }
 
     var details: OrderDetails {
-        var d = OrderDetails(project: name, sheet: wholeSet ? "All \(sheets.count) sheets" : sheets.count > 1 ? "Sheet \(sheet?.label ?? "")" : "One sheet", naming: naming, warnings: warnings)
+        var d = OrderDetails(project: name, sheet: wholeSet ? "All \(sheets.count) sheets" : sheets.count > 1 ? sheet?.name ?? "" : "One sheet", naming: naming, warnings: warnings)
         d.locks = locks
         return d
     }

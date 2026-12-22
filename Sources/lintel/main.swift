@@ -66,6 +66,9 @@ case "read":
         print("\(o.id)\t\(o.tag ?? "-")\t\(o.door.kind.title)\t\(Int(o.width.rounded())) mm\t\(hand)\t\(rooms)\t\(Int(o.door.confidence * 100))%\(o.isUnsure ? " unsure" : "")")
     }
     for f in Checker.findings(plan) { print("\(f.weight == .wrong ? "WRONG" : "check")  \(f.sentence)") }
+    if let at = value("--near")?.split(separator: ",").compactMap({ Double($0) }), at.count == 3 {
+        for case .line(let l) in plan.drawing.strokes.map(\.shape) where l.distance(to: Point(at[0], at[1])) < at[2] { print("LINE", l.a, l.b, l.length) }
+    }
     if arguments.contains("--texts") { for t in plan.drawing.texts { print("TEXT \(t.text) | h \(String(format: "%.1f", t.height)) angle \(Int(Angle.degrees(t.angle))) at \(Int(t.center.x)),\(Int(t.center.y))") } }
     if arguments.contains("--features") {
         let mm = plan.scale.millimetresPerUnit

@@ -109,6 +109,12 @@ public enum PDFReader {
             if piece.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains) { text += " "; continue }
             guard let r = page.selection(for: range)?.bounds(for: page), r.width > 0, r.height > 0 else { continue }
             let b = box(r, display)
+            // Now and then PDFKit gives one letter a box half the size of the page. Keep the letter and drop the box.
+            if let last = boxes.last {
+                let size = max(b.width, b.height), before = max(last.width, last.height, 0.1)
+                if size > 5 * before, size > 60 { text += piece; continue }
+                if boxes.count == 1, before > 5 * size, before > 60 { boxes = [b]; text += piece; continue }
+            }
             if let last = boxes.last {
                 let step = b.center - last.center
                 let turned = angle.map { abs(sin($0)) > 0.7 } ?? (abs(step.y) > abs(step.x))

@@ -11,6 +11,9 @@ final class SheetModel: Identifiable {
 
     let id: Int
     let label: String
+    /// What the sheet calls itself, once it has been read.
+    private(set) var title: String?
+    var name: String { title ?? "Sheet \(label)" }
     private(set) var state: State = .waiting
     private(set) var drawing: Drawing?
     private(set) var renderer: PlanRenderer?
@@ -51,6 +54,7 @@ final class SheetModel: Identifiable {
             self.renderer = renderer
             self.plan = plan ?? Plan(drawing: drawing, scale: Scale(millimetresPerUnit: 1, source: .doors(0)), openings: [], schedule: [], orphanTags: [])
             readTime = time
+            title = SheetTitle.read(drawing)
             if let saved { restore(saved) }
             check()
             readCount += 1
@@ -58,6 +62,16 @@ final class SheetModel: Identifiable {
         case .failure(let e):
             state = .failed(e.localizedDescription)
         }
+    }
+
+    /// Uses the scale of another sheet in the set when this one could only guess.
+    func borrow(_ scale: Scale, from sheet: String) {
+        guard let drawing, let old = plan, !old.scale.isTrusted, old.scale.source != .manual, let s = ScaleReader.borrow(scale, from: sheet, for: drawing), s != old.scale else { return }
+        let keep = SavedSheet(self, scaleToo: false)
+        guard var new = Plan.read(drawing, scale: s) else { return }
+        if !keep.isUntouched { keep.apply(to: &new) }
+        plan = new
+        check()
     }
 
     /// Runs long work on a thread of its own. Swift's shared task threads are few, and reading a scan would hold one for seconds.
@@ -163,6 +177,8 @@ struct SavedSheet: Codable {
 
     var millimetresPerUnit: Double?
     var marks: [Mark] = []
+    /// Nothing here differs from what Lintel read by itself.
+    var isUntouched: Bool { marks.allSatisfy { $0.review == .pending && $0.width == nil && $0.added == nil } }
 
     @MainActor init(_ s: SheetModel, scaleToo: Bool = true) {
         if scaleToo, s.plan?.scale.source == .manual { millimetresPerUnit = s.plan?.scale.millimetresPerUnit }

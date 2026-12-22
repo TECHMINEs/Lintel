@@ -149,6 +149,24 @@ import Testing
         #expect(s.isTrusted)
     }
 
+    @Test func scaleIsBorrowedOnlyFromSheetsPlottedAlike() throws {
+        var d = try sample("pdf")
+        let real = 50 * 25.4 / 72
+        let good = try #require(ScaleReader.borrow(Scale(millimetresPerUnit: real, source: .dimensions(agreeing: 9, read: 9)), from: "Sheet 2", for: d))
+        #expect(good.isTrusted)
+        // With no sizes to confirm it, the borrowed scale is used but not vouched for.
+        d.texts = []
+        let bare = try #require(ScaleReader.borrow(good, from: "Sheet 2", for: d))
+        #expect(!bare.isTrusted && bare.millimetresPerUnit == real)
+        // Doors a third of their proper size mean the sheet is at another scale.
+        #expect(ScaleReader.borrow(Scale(millimetresPerUnit: real / 3, source: .file), from: "Sheet 2", for: d) == nil)
+    }
+
+    @Test func sheetTitles() throws {
+        #expect(try SheetTitle.read(sample("pdf")) == "Ground Floor Plan")
+        #expect(SheetTitle.read(Drawing()) == nil)
+    }
+
     @Test func dxfUnitsAreUsed() throws {
         #expect(try ScaleReader.read(sample("dxf")) == Scale(millimetresPerUnit: 1, source: .file))
     }

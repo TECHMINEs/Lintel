@@ -60,6 +60,15 @@ enum Snapshots {
             for _ in 0..<60 where project.sheet?.state != .ready { await wait(0.25) }
             print(String(format: "picture read in %.1f s", project.sheet?.readTime ?? 0))
             await wait(3.5); shot("10-picture", folder)
+            if project.sheets.count > 1 {
+                project.wholeSet = true
+                project.mode = .order
+                let began = Date()
+                await project.readAll()
+                print(String(format: "whole set read in %.1f s: %d sheets, %d doors ordered", Date().timeIntervalSince(began), project.sheets.count, project.order.quantity))
+                for s in project.sheets { print("  \(s.name): \(s.openings.count) openings, \(s.state == .ready ? s.plan!.scale.explanation : "\(s.state)")") }
+                await wait(1); shot("11-whole-set", folder)
+            }
         }
         print("done")
     }
@@ -122,6 +131,18 @@ enum Snapshots {
         sheet.setScale(sheet.plan!.scale.millimetresPerUnit * 1.1)
         expect(sheet.openings.first { $0.into == "Toilet 1" }.map { abs($0.width - 825) < 3 && $0.review == .accepted } ?? false, "a new scale resizes doors and keeps decisions")
         await wait(0.1); undo.undo(); await wait(0.1); undo.undo()
+
+        // Save, forget and reload: every decision must come back, on a freshly read plan.
+        sheet.review(d3.id, .rejected)
+        sheet.edit(d2.id, "Change width") { $0.widthOverride = 915; $0.tag = "D9" }
+        sheet.add(hinge: orphan.at + Point(-300 * mm, 700 * mm), latch: orphan.at + Point(600 * mm, 700 * mm), side: orphan.at + Point(0, 1500 * mm))
+        if let data = try? JSONEncoder().encode([0: SavedSheet(sheet)]), let back = try? JSONDecoder().decode([Int: SavedSheet].self, from: data)[0], var fresh = Plan.read(sheet.drawing!) {
+            back.apply(to: &fresh)
+            func key(_ p: Plan) -> [String] { p.openings.map { "\($0.tag ?? "-") \(Int($0.width)) \($0.review) \($0.closing.map { "\($0)" } ?? "-") \(Int($0.height ?? 0))" }.sorted() }
+            expect(key(fresh) == key(sheet.plan!), "decisions survive being saved and reloaded")
+            expect(fresh.orphanTags.isEmpty, "a tag taken by an added door stays taken")
+        } else { expect(false, "decisions can be saved") }
+        for _ in 0..<3 { await wait(0.05); undo.undo() }
 
         // Zoom about a point leaves that point where it was.
         let p = d3.door.opening.midpoint, was = canvas.toView(p)

@@ -11,6 +11,8 @@ public struct Scale: Codable, Sendable, Hashable {
         case rooms(agreeing: Int, read: Int)
         /// A note such as "Scale 1:100".
         case note(String)
+        /// Borrowed from another sheet of the same set. `confirmed` counts dimensions on this sheet that agree with it.
+        case sibling(sheet: String, confirmed: Int)
         /// Judged from the usual size of doors, for want of anything better.
         case doors(Int)
         /// Set by a person.
@@ -29,6 +31,7 @@ public struct Scale: Codable, Sendable, Hashable {
     public var isTrusted: Bool {
         switch source {
         case .file, .manual, .dimensions, .rooms: true
+        case .sibling(_, let confirmed): confirmed > 0
         case .note, .doors: false
         }
     }
@@ -45,6 +48,7 @@ public struct Scale: Codable, Sendable, Hashable {
         case .dimensions(let a, let n): "\(a) of \(n) written dimensions agree"
         case .rooms(let a, let n): "\(a) of \(n) room sizes agree with their walls"
         case .note(let s): "From the note “\(s)”. Check one dimension."
+        case .sibling(let s, let n): n > 0 ? "Same as \(s), and \(n) size\(n == 1 ? "" : "s") here agree\(n == 1 ? "s" : "")" : "Taken from \(s). Check one dimension."
         case .doors(let n): "Guessed from \(n) door\(n == 1 ? "" : "s"). Set the scale before ordering."
         case .manual: "Set by you"
         }
@@ -76,10 +80,8 @@ public enum ScaleReader {
         return ScaleFromDoors.estimate(drawing).map { Scale(millimetresPerUnit: $0, source: .doors(leaves.count)) }
     }
 
-    /// Every written dimension votes with its value divided by the length of the line it sits on.
-    ///
-    /// A stray number next to a stray line votes at random. True dimensions all vote for the same answer.
-    static func fromDimensions(_ d: Drawing, fits: (Double) -> Bool) -> Scale? {
+    /// Pairs each written size with the lines it might be measuring.
+    private static func votes(_ d: Drawing) -> (votes: [(value: Dimension.Value, length: Double, text: Int)], read: Int) {
         var lines: [Segment] = []
         for case .line(let l) in d.strokes.map(\.shape) { lines.append(l) }
         let index = SpatialIndex(boxes: lines.map { Box([$0.a, $0.b]) })
@@ -111,6 +113,23 @@ public enum ScaleReader {
                 }
             }
         }
+        return (votes, read)
+    }
+
+    /// The scale of a neighbouring sheet, if this one looks as though it was plotted the same way.
+    public static func borrow(_ other: Scale, from sheet: String, for d: Drawing) -> Scale? {
+        let k = other.millimetresPerUnit, leaves = ScaleFromDoors.clearSwings(d).sorted()
+        // Doors here must come out door-sized, or the sheet is something else: a detail, or a site plan.
+        if !leaves.isEmpty, !(650.0...1150.0).contains(leaves[leaves.count / 2] * k) { return nil }
+        let agree = Set(votes(d).votes.filter { v in Dimension.Unit.allCases.contains { abs(v.value.millimetres(assuming: $0) / v.length / k - 1) < 0.008 } }.map(\.text)).count
+        return Scale(millimetresPerUnit: k, source: .sibling(sheet: sheet, confirmed: agree))
+    }
+
+    /// Every written dimension votes with its value divided by the length of the line it sits on.
+    ///
+    /// A stray number next to a stray line votes at random. True dimensions all vote for the same answer.
+    static func fromDimensions(_ d: Drawing, fits: (Double) -> Bool) -> Scale? {
+        let (votes, read) = votes(d)
         guard votes.count >= 3 else { return nil }
 
         var best: (texts: Int, scale: Double)?

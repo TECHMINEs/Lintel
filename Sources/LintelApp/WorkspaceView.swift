@@ -84,7 +84,7 @@ struct TopBar: View {
                 }
                 if project.sheets.count > 1 {
                     Picker("Sheet", selection: $project.current) {
-                        ForEach(Array(project.sheets.enumerated()), id: \.offset) { i, s in Text("Sheet \(s.label)").tag(i) }
+                        ForEach(Array(project.sheets.enumerated()), id: \.offset) { i, s in Text(verbatim: "\(i + 1). \(s.name)").tag(i) }
                     }
                     .labelsHidden().fixedSize()
                 }
