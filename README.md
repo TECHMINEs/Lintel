@@ -142,6 +142,7 @@ A door swing is an arc about a hinge, with a leaf along one end and a gap in the
 - DWG is a closed format. Save as DXF, or plot to PDF.
 - Pictures need about 100 pixels to a metre. Sliding doors are often too fine to survive a scan.
 - Frame sections, gaps and room limits are starting values to be changed to your own. They are not taken from a building code.
+- The scoring model was fitted on FloorPlanCAD labels, which are licensed for non-commercial use (CC BY-NC 4.0). Fit it again on your own drawings before selling anything built on it; `lintel train` does that.
 - Check sizes on site before cutting.
 
 ## Layout
