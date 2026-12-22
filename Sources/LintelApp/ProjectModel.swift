@@ -21,8 +21,8 @@ final class ProjectModel {
     var current = 0 { didSet { if oldValue != current { tool = .select; readCurrent() } } }
     var mode: Mode = .plan
     var tool: Tool = .select
-    var paper = UserDefaults.standard.bool(forKey: "paper") { didSet { UserDefaults.standard.set(paper, forKey: "paper") } }
-    var naming = HandNaming(rawValue: UserDefaults.standard.string(forKey: "naming") ?? "") ?? .indian { didSet { UserDefaults.standard.set(naming.rawValue, forKey: "naming") } }
+    var paper = UserDefaults.standard.bool(forKey: "paper") { didSet { Self.settings?.set(paper, forKey: "paper") } }
+    var naming = HandNaming(rawValue: UserDefaults.standard.string(forKey: "naming") ?? "") ?? .indian { didSet { Self.settings?.set(naming.rawValue, forKey: "naming") } }
     var rules: ShopRules = ProjectModel.load("rules") ?? ShopRules() { didSet { Self.store(rules, "rules") } }
     var widthRules: [WidthRule] = ProjectModel.load("widthRules") ?? WidthRule.usual { didSet { Self.store(widthRules, "widthRules"); sheets.forEach { $0.check() } } }
     var wholeSet = false
@@ -235,7 +235,8 @@ final class ProjectModel {
     }
 
     func flush() {
-        guard !fingerprint.isEmpty, sheets.contains(where: { $0.state == .ready }), undo.canUndo || undo.canRedo else { return }
+        // Picture and test runs leave nothing behind.
+        guard Snapshots.folder == nil, !fingerprint.isEmpty, sheets.contains(where: { $0.state == .ready }), undo.canUndo || undo.canRedo else { return }
         let all = Dictionary(uniqueKeysWithValues: sheets.compactMap { s -> (Int, SavedSheet)? in
             s.state == .ready ? (s.id, SavedSheet(s)) : s.saved.map { (s.id, $0) }
         })
@@ -244,15 +245,17 @@ final class ProjectModel {
     }
 
     private static func loadSaved(_ print: String) -> [Int: SavedSheet]? {
-        (try? Data(contentsOf: folder.appendingPathComponent(print + ".json"))).flatMap { try? JSONDecoder().decode([Int: SavedSheet].self, from: $0) }
+        Snapshots.folder != nil ? nil : (try? Data(contentsOf: folder.appendingPathComponent(print + ".json"))).flatMap { try? JSONDecoder().decode([Int: SavedSheet].self, from: $0) }
     }
+
+    private static var settings: UserDefaults? { Snapshots.folder == nil ? .standard : nil }
 
     private static func load<T: Decodable>(_ key: String) -> T? {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
     private static func store<T: Encodable>(_ v: T, _ key: String) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(v), forKey: key)
+        settings?.set(try? JSONEncoder().encode(v), forKey: key)
     }
 
     private func remember(_ u: URL) {

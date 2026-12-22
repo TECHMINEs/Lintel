@@ -20,14 +20,23 @@ public struct DoorDetector: Sendable {
     /// Pairs swings that meet in the middle, then numbers everything in reading order.
     func assemble(_ all: [Swing], finder: SwingFinder, drawing: Drawing, mm: Double) -> [Door] {
         // Pairing helps a weak swing: two mirrored arcs meeting at their latches are seldom anything but a door.
-        var candidates: [(a: Int, b: Int, cost: Double)] = []
-        let boxes = all.map { Box([$0.leaf.latch]).insetBy(-120 * mm) }
-        let index = SpatialIndex(boxes: boxes)
+        // Each arc can be read two ways, so the pair is free to pick the readings that meet.
+        struct Pairing { var a: Int, b: Int, left: Swing, right: Swing, cost: Double }
+        var candidates: [Pairing] = []
+        let ends = all.map { s in ([s] + s.others).map(\.leaf.latch) }
+        let index = SpatialIndex(boxes: ends.map { Box($0).insetBy(-120 * mm) })
         for i in all.indices {
-            for j in index.query(boxes[i]) where j > i {
-                if let cost = pairCost(all[i], all[j], mm: mm), all[i].score > cutoff * 0.35, all[j].score > cutoff * 0.35 {
-                    candidates.append((i, j, cost))
+            for j in index.query(Box(ends[i]).insetBy(-120 * mm)) where j > i {
+                var best: Pairing?
+                let trust = 1 - (1 - all[i].score) * (1 - all[j].score)
+                guard trust > cutoff, min(all[i].score, all[j].score) > 0.02 else { continue }
+                for a in [all[i]] + all[i].others {
+                    for b in [all[j]] + all[j].others {
+                        guard let cost = pairCost(a, b, mm: mm), cost < best?.cost ?? .infinity else { continue }
+                        best = Pairing(a: i, b: j, left: a, right: b, cost: cost)
+                    }
                 }
+                if let best { candidates.append(best) }
             }
         }
         candidates.sort { $0.cost < $1.cost }
@@ -35,9 +44,8 @@ public struct DoorDetector: Sendable {
         var usedStrokes = Set<Int>()
         var doors: [Door] = []
         for c in candidates where !used.contains(c.a) && !used.contains(c.b) {
-            let a = all[c.a], b = all[c.b]
-            let joint = 1 - (1 - a.score) * (1 - b.score)
-            guard joint > cutoff else { continue }
+            let a = c.left, b = c.right
+            let joint = 1 - (1 - all[c.a].score) * (1 - all[c.b].score)
             used.insert(c.a); used.insert(c.b)
             let sills = finder.sills(from: a.leaf.hinge, to: b.leaf.hinge).map { finder.lineStroke[$0] }
             usedStrokes.formUnion(a.strokes + b.strokes + sills)

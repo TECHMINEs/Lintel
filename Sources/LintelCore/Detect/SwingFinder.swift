@@ -56,6 +56,8 @@ public struct Swing: Sendable {
     public var arc: Int
     /// Strokes that belong to the symbol.
     public var strokes: [Int]
+    /// The same arc read the other way round. Pairs of leaves sometimes need it.
+    public var others: [Swing] = []
 }
 
 /// Finds door swings in a drawing: an arc about a hinge, with a leaf along one end and a gap in the wall along the other.
@@ -184,13 +186,14 @@ public struct SwingFinder: Sendable {
         }
         for k in readings.indices { readings[k].score = model.probability(readings[k].features) }
         // A tie on score goes to the reading whose wall lines up better.
-        return readings.max { a, b in
-            func rank(_ s: Swing) -> Double {
-                let f = s.features
-                return f.leaf * 1.6 + f.meetsTip * 0.5 + f.panel * 0.5 + (f.wallAtHinge + f.wallAtLatch) * 0.7 - f.threshold * 0.15
-            }
-            return rank(a) < rank(b)
+        func rank(_ s: Swing) -> Double {
+            let f = s.features
+            return f.leaf * 1.6 + f.meetsTip * 0.5 + f.panel * 0.5 + (f.wallAtHinge + f.wallAtLatch) * 0.7 - f.threshold * 0.15
         }
+        guard let k = readings.indices.max(by: { rank(readings[$0]) < rank(readings[$1]) }) else { return nil }
+        var best = readings.remove(at: k)
+        best.others = readings
+        return best
     }
 
     /// The far end of a leaf-like line that starts at `tip` and would also reach `latch` when turned.

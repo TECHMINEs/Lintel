@@ -109,7 +109,11 @@ enum Bench {
         }
         let trial = SwingModel.fit(fitRows)
         print("\(fitRows.count + checkRows.count) arcs. Agreement with the labels: \(agreement(trial, fitRows)) on fitted buildings, \(agreement(trial, checkRows)) on held-back ones")
-        let model = SwingModel.fit(groups.flatMap { $0 })
+        let all = groups.flatMap { $0 }, model = SwingModel.fit(all)
+        // What gets saved must behave exactly like what was fitted.
+        guard let saved = SwingModel(encoded: model.encoded), all.allSatisfy({ (saved.probability($0.features) > 0.5) == (model.probability($0.features) > 0.5) }) else {
+            print("The saved model disagrees with the fitted one."); exit(1)
+        }
         if let out {
             let body = model.encoded.split(separator: "\n").map { "    " + $0 }.joined(separator: "\n")
             try "/// Written by `lintel train`. Do not edit by hand.\nenum SwingModelData {\n    static let trees = \"\"\"\n\(body)\n    \"\"\"\n}\n"

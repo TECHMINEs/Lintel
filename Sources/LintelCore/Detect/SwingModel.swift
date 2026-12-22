@@ -63,7 +63,7 @@ public struct SwingModel: Sendable {
         public init(features: [Double], isDoor: Bool) { self.features = features; self.isDoor = isDoor }
     }
 
-    public static func fit(_ rows: [Row], rounds: Int = 70, rate: Double = 0.18, smoothing: Double = 6, leastRows: Double = 12, directions: [Int] = SwingFeatures.directions) -> SwingModel {
+    public static func fit(_ rows: [Row], rounds: Int = 260, rate: Double = 0.08, smoothing: Double = 6, leastRows: Double = 12, directions: [Int] = SwingFeatures.directions) -> SwingModel {
         guard let width = rows.first?.features.count else { return SwingModel(bias: 0, trees: []) }
         let share = min(max(Double(rows.filter(\.isDoor).count) / Double(rows.count), 0.01), 0.99)
         var model = SwingModel(bias: log(share / (1 - share)), trees: [])
@@ -71,8 +71,13 @@ public struct SwingModel: Sendable {
         // Up to 48 cut points per measurement, spread evenly over the rows.
         let cuts: [[Double]] = (0..<width).map { k in
             let v = rows.map { $0.features[k] }.sorted()
-            let unique = Set((1..<48).map { v[$0 * (v.count - 1) / 48] } + [v[0] + 1e-9]).sorted()
-            return unique.filter { $0 > v[0] }
+            let values = Array(Set(v)).sorted()
+            guard values.count > 1 else { return [] }
+            // Cut halfway between neighbouring values. A cut placed on a value can land on its wrong side
+            // once the number is shortened for storage.
+            let halves = zip(values, values.dropFirst()).map { ($0 + $1) / 2 }
+            guard halves.count > 48 else { return halves }
+            return Array(Set((1..<48).map { i in let x = v[i * (v.count - 1) / 48]; return halves.first { $0 > x } ?? halves[halves.count - 1] })).sorted()
         }
         let bin: [[Int]] = rows.map { r in
             (0..<width).map { k in cuts[k].firstIndex { r.features[k] < $0 } ?? cuts[k].count }
