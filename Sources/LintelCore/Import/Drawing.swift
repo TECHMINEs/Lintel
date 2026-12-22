@@ -76,6 +76,8 @@ public struct Drawing: Sendable {
     public var millimetresPerUnit: Double?
     /// The units are points on paper, 72 to the inch, as in a PDF.
     public var isPaper = false
+    /// Rebuilt from a picture, so positions are only good to about a pixel.
+    public var isTraced = false
 
     public init(strokes: [Stroke] = [], texts: [TextRun] = [], layers: [String] = ["0"], bounds: Box? = nil, millimetresPerUnit: Double? = nil) {
         self.strokes = strokes
@@ -108,7 +110,7 @@ public enum ImportError: LocalizedError, Equatable {
         case .unsupported(let ext):
             return ext.lowercased() == "dwg"
                 ? "DWG is a closed format that Lintel can't read. In AutoCAD, use Save As to make a DXF, or plot the sheet to PDF, and open that."
-                : "Lintel opens PDF, DXF and SVG drawings, not .\(ext) files."
+                : "Lintel opens PDF, DXF and SVG drawings and pictures of plans, not .\(ext) files."
         case .empty(let what): return what
         case .locked: return "This PDF is locked with a password. Save an unlocked copy and open that."
         }

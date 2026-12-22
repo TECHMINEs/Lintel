@@ -40,7 +40,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleTypeName</key><string>Floor plan</string>
     <key>CFBundleTypeRole</key><string>Viewer</string>
     <key>LSHandlerRank</key><string>Alternate</string>
-    <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string><string>public.svg-image</string><string>com.autodesk.dxf</string></array>
+    <key>LSItemContentTypes</key><array><string>com.adobe.pdf</string><string>public.svg-image</string><string>com.autodesk.dxf</string><string>public.png</string><string>public.jpeg</string></array>
   </dict></array>
 </dict></plist>
 PLIST

@@ -45,12 +45,12 @@ final class ProjectModel {
 
     // MARK: - Opening
 
-    static let types: [UTType] = [.pdf, .svg, UTType(filenameExtension: "dxf") ?? .data]
+    static let types: [UTType] = [.pdf, .svg, .png, .jpeg, .heic, .tiff, UTType(filenameExtension: "dxf") ?? .data]
 
     func choose() {
         let p = NSOpenPanel()
         p.allowedContentTypes = Self.types
-        p.message = "Choose a floor plan: PDF, DXF or SVG"
+        p.message = "Choose a floor plan: PDF, DXF, SVG or a picture"
         if p.runModal() == .OK, let u = p.url { open(u) }
     }
 

@@ -122,3 +122,71 @@ enum Bench {
         }
     }
 }
+
+extension Bench {
+    /// Prints each labelled drawing as a picture, reads the picture back, and checks the doors by where they are.
+    /// The same check is run on the original lines, to show what the picture costs.
+    static func scans(_ folder: String, part: LabelledDrawing.Part, limit: Int?, pixelsPerMetre: Double, noisy: Bool, list: Bool) throws {
+        let files = try LabelledDrawing.files(folder, part: part, limit: limit)
+        let began = Date()
+        let results = parallelMap(files) { url -> (Tally, Tally, [String]) in
+            guard let l = try? LabelledDrawing(url), let picture = render(l, pixelsPerMetre: pixelsPerMetre, noisy: noisy) else { return (Tally(), Tally(), []) }
+            let k = l.drawing.bounds, frame = k.insetBy(0.3), truths = l.truths.filter { !$0.onEdge }
+            func score(_ doors: [Door], _ unit: Double, _ shift: Point, note: Bool) -> (Tally, [String]) {
+                var t = Tally(), taken = Set<Int>(), notes: [String] = []
+                for d in doors {
+                    let b = d.bounds, box = Box(minX: b.minX * unit + shift.x, minY: b.minY * unit + shift.y, maxX: b.maxX * unit + shift.x, maxY: b.maxY * unit + shift.y)
+                    guard frame.contains(Point(box.minX, box.minY)), frame.contains(Point(box.maxX, box.maxY)) else { continue }
+                    let hit = truths.indices.filter { !taken.contains($0) }.map { ($0, grown(truths[$0].box).overlap(grown(box))) }.max { $0.1 < $1.1 }
+                    if let hit, hit.1 > 0.5 { taken.insert(hit.0); t.hit += 1; t.quality += hit.1 } else { t.wrong += 1; notes.append("EXTRA \(l.name) \(box.center.x) \(box.center.y)") }
+                }
+                t.missed = truths.count - taken.count
+                for (i, g) in truths.enumerated() where !taken.contains(i) { notes.append("MISS \(l.name) \(g.box.center.x) \(g.box.center.y) kind=\(g.kind)") }
+                return (t, note ? notes : [])
+            }
+            let lines = score(DoorDetector().doors(in: l.drawing, millimetresPerUnit: l.millimetresPerUnit), 1, .zero, note: false)
+            guard let traced = try? ImageReaderAccess.read(picture) else { return (lines.0, Tally(hit: 0, wrong: 0, missed: truths.count), []) }
+            // 100 mm to a unit, so pixels per metre / 10 to a unit.
+            let unit = 10 / pixelsPerMetre
+            let seen = score(DoorDetector().doors(in: traced, millimetresPerUnit: unit * l.millimetresPerUnit), unit, Point(k.minX, k.minY), note: true)
+            return (lines.0, seen.0, seen.1)
+        }
+        print("\(files.count) drawings (\(part.rawValue)) at \(Int(pixelsPerMetre)) pixels per metre\(noisy ? ", blurred and speckled" : "") in \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
+        print("                       precision  recall     F1      box")
+        print(results.reduce(Tally()) { $0 + $1.0 }.row("From the lines"))
+        print(results.reduce(Tally()) { $0 + $1.1 }.row("From the picture"))
+        if list { results.flatMap(\.2).forEach { print($0) } }
+    }
+
+    static func picture(_ l: LabelledDrawing, pixelsPerMetre: Double) -> CGImage? { render(l, pixelsPerMetre: pixelsPerMetre, noisy: false) }
+
+    /// Slivers such as sliding doors need some width before boxes can overlap.
+    private static func grown(_ b: Box) -> Box { b.insetBy(-1) }
+}
+
+import CoreGraphics
+
+private func render(_ l: LabelledDrawing, pixelsPerMetre: Double, noisy: Bool) -> CGImage? {
+    let k = pixelsPerMetre / 10, b = l.drawing.bounds, w = Int(b.width * k), h = Int(b.height * k)
+    guard w > 50, h > 50, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+    c.setFillColor(gray: noisy ? 0.93 : 1, alpha: 1); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    c.scaleBy(x: k, y: k); c.translateBy(x: -b.minX, y: -b.minY)
+    PlanRenderer(drawing: l.drawing).draw(in: c, hairline: 1.3 / k)
+    guard noisy, let clean = c.makeImage() else { return c.makeImage() }
+    // Halve the size and double it again for blur, then add grain, as a cheap scanner would.
+    guard let small = CGContext(data: nil, width: w * 2 / 3, height: h * 2 / 3, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+    small.interpolationQuality = .high
+    small.draw(clean, in: CGRect(x: 0, y: 0, width: w * 2 / 3, height: h * 2 / 3))
+    var px = [UInt8](repeating: 0, count: w * h)
+    return px.withUnsafeMutableBytes { p -> CGImage? in
+        guard let out = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue), let s = small.makeImage() else { return nil }
+        out.interpolationQuality = .high
+        out.draw(s, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var seed: UInt64 = 42
+        for i in 0..<(w * h) {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            p[i] = UInt8(clamping: Int(p[i]) + Int(seed >> 59) - 16)
+        }
+        return out.makeImage()
+    }
+}

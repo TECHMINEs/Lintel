@@ -36,7 +36,7 @@ struct WorkspaceView: View {
             Rule(vertical: true)
             ZStack(alignment: .bottom) {
                 PlanCanvas(project: project, sheet: sheet, control: control) { a, b in measured = Measured(length: a.distance(to: b)) }
-                if sheet.isDoorless, project.tool == .select { doorless }
+                if sheet.isDoorless, project.tool == .select { doorless(sheet) }
                 VStack(spacing: 10) {
                     if project.tool != .select { hint }
                     CanvasBar(project: project, control: control)
@@ -55,10 +55,10 @@ struct WorkspaceView: View {
             .background(Chamfer(cut: 7).fill(Ink.white))
     }
 
-    private var doorless: some View {
+    private func doorless(_ sheet: SheetModel) -> some View {
         VStack(spacing: 12) {
             Text("No doors found on this sheet").font(.display(22)).foregroundStyle(Ink.white)
-            Text("Lintel reads lines, not pictures, so a scanned sheet looks empty to it. If the doors are drawn, try setting the scale, or add them by hand.")
+            Text(sheet.drawing?.isTraced == true ? "This is a picture, and small or blurred ones hide the door swings. Try a sharper scan, at least 100 pixels to a metre, or add the doors by hand." : "If doors are drawn here, the scale may be wrong. Set it by measuring something you know, or add the doors by hand.")
                 .multilineTextAlignment(.center).foregroundStyle(Ink.dim).frame(width: 380).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Set the scale") { project.tool = .measure }.buttonStyle(LineButton())

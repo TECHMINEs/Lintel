@@ -40,6 +40,8 @@ public struct DoorDetector: Sendable {
             }
         }
         candidates.sort { $0.cost < $1.cost }
+        let lineOf = Dictionary(finder.lineStroke.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        func ownLines(_ strokes: [Int]) -> Set<Int> { Set(strokes.compactMap { lineOf[$0] }) }
         var used = Set<Int>()
         var usedStrokes = Set<Int>()
         var doors: [Door] = []
@@ -52,7 +54,7 @@ public struct DoorDetector: Sendable {
             let equal = abs(a.radius - b.radius) < 0.06 * max(a.radius, b.radius)
             doors.append(Door(
                 id: 0, kind: equal ? .double : .unequal, leaves: [a.leaf, b.leaf],
-                opening: Segment(a.leaf.hinge, b.leaf.hinge), confidence: joint,
+                opening: finder.opening(from: a.leaf.hinge, to: b.leaf.hinge, ignoring: ownLines(a.strokes + b.strokes)), confidence: joint,
                 evidence: [Door.Evidence("Two swings meet in the middle", true)] + Self.explain(a.features),
                 sources: Self.sources(a.strokes + b.strokes + sills, drawing),
                 doubleAction: a.features.sweep > 150 && b.features.sweep > 150
@@ -64,7 +66,7 @@ public struct DoorDetector: Sendable {
             let s = all[i]
             usedStrokes.formUnion(s.strokes)
             let opening = Segment(s.leaf.hinge, s.leaf.latch)
-            if let twin = doors.firstIndex(where: { Self.sameOpening($0.opening, opening, within: 0.15 * s.radius) }) {
+            if let twin = doors.firstIndex(where: { Self.sameOpening($0.opening, opening, within: 0.15 * s.radius + 60 * mm) }) {
                 // The mirror image across the wall means the leaf swings both ways.
                 let other = doors[twin]
                 if other.kind == .single, let l = other.leaves.first, l.hinge.distance(to: s.leaf.hinge) < 0.15 * s.radius {
@@ -75,7 +77,7 @@ public struct DoorDetector: Sendable {
                 continue
             }
             doors.append(Door(
-                id: 0, kind: .single, leaves: [s.leaf], opening: opening, confidence: s.score,
+                id: 0, kind: .single, leaves: [s.leaf], opening: finder.opening(from: s.leaf.hinge, to: s.leaf.latch, ignoring: ownLines(s.strokes)), confidence: s.score,
                 evidence: Self.explain(s.features), sources: Self.sources(s.strokes, drawing),
                 doubleAction: s.features.sweep > 150
             ))

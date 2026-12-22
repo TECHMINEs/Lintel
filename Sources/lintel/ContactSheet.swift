@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// Draws many small crops on one picture, so results can be checked by eye.
 /// Labels are green, what Lintel found is red, everything else is grey.
 enum ContactSheet {
-    static func draw(_ spots: [(file: URL, at: Point)], to out: URL, columns: Int = 6, tile: Int = 300, span: Double = 26, detector: DoorDetector, showLabels: Bool = true) throws {
+    static func draw(_ spots: [(file: URL, at: Point)], to out: URL, columns: Int = 6, tile: Int = 300, span: Double = 26, detector: DoorDetector, showLabels: Bool = true, traced ppm: Double? = nil) throws {
         let rows = (spots.count + columns - 1) / columns
         let ctx = CGContext(data: nil, width: columns * tile, height: rows * tile, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -19,6 +19,12 @@ enum ContactSheet {
             let doors = detector.doors(in: l.drawing, millimetresPerUnit: l.millimetresPerUnit)
             let col = n % columns, row = rows - 1 - n / columns
             let frame = CGRect(x: col * tile, y: row * tile, width: tile, height: tile)
+            var traced: Drawing?
+            var tracedDoors: [Door] = []
+            if let ppm, let picture = Bench.picture(l, pixelsPerMetre: ppm) {
+                traced = try? ImageReaderAccess.read(picture)
+                tracedDoors = traced.map { DoorDetector().doors(in: $0, millimetresPerUnit: 10 / ppm * l.millimetresPerUnit) } ?? []
+            }
             ctx.saveGState()
             ctx.clip(to: frame.insetBy(dx: 2, dy: 2))
             let k = Double(tile) / span
@@ -48,6 +54,21 @@ enum ContactSheet {
                 else { ctx.setStrokeColor(gray: 0.62, alpha: 1) }
                 ctx.setLineWidth(isDoor && showLabels ? 2 : 1)
                 trace(s)
+            }
+            if let traced, let ppm {
+                // What the tracer rebuilt: arcs in red, lines in blue, doors with a thick edge.
+                let u = 10 / ppm, b = l.drawing.bounds
+                func shift(_ p: Point) -> Point { Point(p.x * u + b.minX, p.y * u + b.minY) }
+                let mine = Set(tracedDoors.flatMap(\.sources))
+                for s in traced.strokes {
+                    let hit = s.sources.contains { mine.contains($0) }
+                    ctx.setLineWidth(hit ? 4 : 1.6)
+                    switch s.shape {
+                    case .line(let g): ctx.setStrokeColor(red: 0.1, green: 0.2, blue: 1, alpha: hit ? 0.6 : 0.9); trace(Stroke(.line(Segment(shift(g.a), shift(g.b)))))
+                    case .arc(let a): ctx.setStrokeColor(red: 1, green: 0, blue: 0, alpha: 0.9); trace(Stroke(.arc(Arc(center: shift(a.center), radius: a.radius * u, start: a.start, sweep: a.sweep))))
+                    case .curve: break
+                    }
+                }
             }
             if !showLabels {
                 for d in doors {

@@ -48,12 +48,28 @@ public enum PDFReader {
         let display = displayTransform(cg)
         let interpreter = Interpreter(base: display, clip: Self.box(cg.getBoxRect(.cropBox), display))
         interpreter.run(CGPDFContentStreamCreateWithPage(cg))
-        interpreter.builder.texts = words(on: page, display)
         let crop = cg.getBoxRect(.cropBox)
         let size = cg.rotationAngle % 180 == 0 ? crop.size : CGSize(width: crop.height, height: crop.width)
+        // A scan inside a PDF has a picture and next to no lines of its own.
+        if interpreter.pictures > 0, interpreter.marks < 60, let picture = rasterise(cg, size) { return try ImageReader.read(picture, size: size) }
+        interpreter.builder.texts = words(on: page, display)
         var drawing = interpreter.builder.finish(bounds: Box(minX: 0, minY: 0, maxX: size.width, maxY: size.height))
         drawing.isPaper = true
         return drawing
+    }
+
+    /// The page as a picture, at 300 dots to the inch or as close as memory sensibly allows.
+    private static func rasterise(_ page: CGPDFPage, _ size: CGSize) -> CGImage? {
+        let k = min(300.0 / 72, 7000 / max(size.width, size.height)), w = Int(size.width * k), h = Int(size.height * k)
+        guard w > 0, h > 0, let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        c.setFillColor(gray: 1, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        c.scaleBy(x: k, y: k)
+        let t = displayTransform(page)
+        c.concatenate(CGAffineTransform(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty))
+        c.interpolationQuality = .high
+        c.drawPDFPage(page)
+        return c.makeImage()
     }
 
     private static func box(_ r: CGRect, _ t: Transform) -> Box {
@@ -123,6 +139,9 @@ private final class Interpreter {
     }
 
     var builder = DrawingBuilder()
+    /// Images placed on the page, and lines drawn on it.
+    private(set) var pictures = 0
+    private(set) var marks = 0
     private var state: State
     private var saved: [State] = []
     private var pieces: [Piece] = []
@@ -196,6 +215,7 @@ private final class Interpreter {
         }
         guard visible, !pathBox.isEmpty, !state.clip.isEmpty, pathBox.intersects(state.clip) else { return }
         let id = builder.newSource(), layer = layer
+        marks += pieces.count
         for piece in pieces {
             switch piece {
             case .line(let a, let b):
@@ -286,7 +306,10 @@ private final class Interpreter {
         var stream: CGPDFStreamRef?
         guard CGPDFObjectGetValue(object, .stream, &stream), let stream, let dict = CGPDFStreamGetDictionary(stream) else { return }
         var kind: UnsafePointer<CChar>?
-        guard CGPDFDictionaryGetName(dict, "Subtype", &kind), let kind, String(cString: kind) == "Form" else { return }
+        guard CGPDFDictionaryGetName(dict, "Subtype", &kind), String(cString: kind!) == "Form" else {
+            if kind.map({ String(cString: $0) == "Image" }) ?? false { pictures += 1 }
+            return
+        }
 
         let before = state, savedBefore = saved, layersBefore = layerStack
         saved = []

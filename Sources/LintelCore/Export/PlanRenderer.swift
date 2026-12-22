@@ -9,10 +9,12 @@ public final class PlanRenderer: @unchecked Sendable {
     private let page: Int
     private let drawing: Drawing
     private let lock = NSLock()
+    private let picture: CGImage?
 
-    public init(drawing: Drawing, pdfData: Data? = nil, page: Int = 0) {
+    public init(drawing: Drawing, pdfData: Data? = nil, page: Int = 0, picture: CGImage? = nil) {
         self.drawing = drawing
         self.page = page
+        self.picture = picture
         pdf = pdfData.flatMap { CGDataProvider(data: $0 as CFData) }.flatMap { CGPDFDocument($0) }
     }
 
@@ -28,6 +30,13 @@ public final class PlanRenderer: @unchecked Sendable {
                 ctx.drawPDFPage(p)
                 ctx.restoreGState()
             }
+            return
+        }
+        if let picture {
+            ctx.saveGState()
+            ctx.interpolationQuality = .high
+            ctx.draw(picture, in: CGRect(x: 0, y: 0, width: drawing.bounds.width, height: drawing.bounds.height))
+            ctx.restoreGState()
             return
         }
         ctx.saveGState()

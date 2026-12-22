@@ -41,7 +41,8 @@ final class SheetModel: Identifiable {
             Result {
                 let began = Date()
                 let drawing = try DrawingFile.read(data, fileExtension: ext, page: page)
-                let renderer = PlanRenderer(drawing: drawing, pdfData: ext.lowercased() == "pdf" ? data : nil, page: page)
+                let renderer = PlanRenderer(drawing: drawing, pdfData: ext.lowercased() == "pdf" ? data : nil, page: page,
+                                            picture: ImageReader.extensions.contains(ext.lowercased()) ? ImageReader.image(data) : nil)
                 let plan = Plan.read(drawing, scale: manual)
                 return (drawing, renderer, plan, Date().timeIntervalSince(began))
             }

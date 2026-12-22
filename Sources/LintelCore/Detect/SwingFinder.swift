@@ -70,9 +70,12 @@ public struct SwingFinder: Sendable {
     let arcIndex: SpatialIndex
     /// Drawing units in one millimetre.
     let mm: Double
+    /// The drawing was rebuilt from a picture, so lines may be broken.
+    let traced: Bool
 
     public init(_ drawing: Drawing, millimetresPerUnit: Double) {
         mm = 1 / millimetresPerUnit
+        traced = drawing.isTraced
         var lines: [Segment] = [], lineStroke: [Int] = [], arcs: [Arc] = [], arcStroke: [Int] = []
         for (i, s) in drawing.strokes.enumerated() {
             switch s.shape {
@@ -240,6 +243,8 @@ public struct SwingFinder: Sendable {
             let s = lines[leaf.lines[k]]
             if s.length > 0.4 * r, abs(max(along(s.a), along(s.b)) - 1) < 0.05 { f.meetsTip = 1 }
         }
+        // A leaf cut into pieces by crossing lines still counts, as long as nothing carries on past the arc.
+        if traced, f.meetsTip == 0, leaf.share > 0.9, coverage(from: hinge + u * (1.07 * r), to: hinge + u * (1.3 * r), offset: -thick...thick).share < 0.35 { f.meetsTip = 1 }
         if let lo = inside.map({ leaf.offsets[$0] }).min(), let hi = inside.map({ leaf.offsets[$0] }).max(), hi - lo > 12 * mm {
             let a = inside.filter { leaf.offsets[$0] < lo + 8 * mm }.map { lines[leaf.lines[$0]].length }.max() ?? 0
             let b = inside.filter { leaf.offsets[$0] > hi - 8 * mm }.map { lines[leaf.lines[$0]].length }.max() ?? 0
@@ -289,6 +294,39 @@ public struct SwingFinder: Sendable {
 
         let strokes = [arcStroke[i]] + own.sorted().map { lineStroke[$0] }
         return Swing(leaf: Leaf(hinge: hinge, latch: latch, tip: tip), radius: r, features: f, score: 0, arc: i, strokes: strokes)
+    }
+
+    /// The opening between the walls, which is what a frame has to fit.
+    ///
+    /// The leaf is drawn a little narrower than the hole it hangs in. Starting from each end of it, this looks for the
+    /// face of the wall: a line square to the opening, crossing its axis, just outside the leaf.
+    func opening(from a: Point, to b: Point, ignoring own: Set<Int>) -> Segment {
+        let axis = (b - a).unit
+        func face(_ p: Point, _ out: Point) -> Point {
+            var faces: [Double] = []
+            for i in lineIndex.query(Box([p + out * (-15 * mm), p + out * (125 * mm)]).insetBy(-260 * mm)) where !own.contains(i) {
+                let s = lines[i]
+                guard s.length > 45 * mm, Angle.betweenLines(s.angle, axis.perpendicular.angle) < Angle.radians(4) else { continue }
+                let t = (s.midpoint - p).dot(out), sides = [(s.a - p).cross(out), (s.b - p).cross(out)]
+                // The face starts at the leaf's own line or within a wall's depth of it.
+                guard t > -12 * mm, t < 125 * mm, sides.min()! < 240 * mm, sides.max()! > -240 * mm, abs(s.midpoint.x - p.x) + abs(s.midpoint.y - p.y) < 420 * mm else { continue }
+                faces.append(t)
+            }
+            guard let near = faces.min() else { return p }
+            // Some plans draw the frame too: a small box between the leaf and the wall. The wall is its far side.
+            let behind = faces.filter { $0 > near + 24 * mm && $0 < near + 95 * mm }.sorted()
+            for t in behind {
+                let from = p + out * near, to = p + out * t, depth = t - near
+                let isFrame = lineIndex.query(Box([from, to]).insetBy(-260 * mm)).contains { i in
+                    let s = lines[i]
+                    guard abs(s.length - depth) < 8 * mm, Angle.betweenLines(s.angle, axis.angle) < Angle.radians(4) else { return false }
+                    return abs((s.midpoint - from).dot(out) - depth / 2) < 6 * mm
+                }
+                if isFrame { return p + out * t }
+            }
+            return p + out * near
+        }
+        return Segment(face(a, axis * -1), face(b, axis))
     }
 
     /// Lines parallel to an opening that reach from jamb to jamb, within the depth of a wall.
