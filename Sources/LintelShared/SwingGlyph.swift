@@ -62,6 +62,8 @@ struct SwingGlyph: View, Animatable {
 struct LintelMark: View, Animatable {
     nonisolated var ajar: Double = 1
     var framed = true
+    /// The beam and posts. White on a dark ground, black on a light one.
+    var beam: Color = .white
 
     nonisolated var animatableData: Double {
         get { ajar }
@@ -73,8 +75,8 @@ struct LintelMark: View, Animatable {
             let k = size.width / 64
             func r(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ c: Color) { ctx.fill(Path(CGRect(x: x * k, y: y * k, width: w * k, height: h * k)), with: .color(c)) }
             if framed { ctx.stroke(Path(CGRect(x: 1.5 * k, y: 1.5 * k, width: 61 * k, height: 61 * k)), with: .color(Ink.red), lineWidth: 3 * k) }
-            r(9, 10, 46, 8, .white)
-            r(14, 18, 4, 37, .white); r(46, 18, 4, 37, .white)
+            r(9, 10, 46, 8, beam)
+            r(14, 18, 4, 37, beam); r(46, 18, 4, 37, beam)
             // Shut, the leaf fills the frame. Opening, it narrows and its free edge drops.
             let x = 43.5 - 6.5 * ajar, drop = 6 * ajar
             ctx.fill(Path { p in
