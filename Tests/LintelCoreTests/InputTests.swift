@@ -28,7 +28,7 @@ private func line(_ x: Double, layer: String = "A", space: Int = 0) -> String { 
 @Suite struct InputTests {
     /// Every one of these has to end in a sentence a person can act on, and the next file has to open as if nothing had happened.
     @Test func badFilesAreRefusedInPlainWords() throws {
-        let good = try Data(contentsOf: repo.appendingPathComponent("Sources/LintelApp/Resources/Sample flat.pdf"))
+        let good = try Data(contentsOf: repo.appendingPathComponent("Sources/Resources/Sample flat.pdf"))
         let cases: [(String, Data, String)] = [
             ("empty.pdf", Data(), "empty"), ("empty.dxf", Data(), "empty"), ("cut.pdf", good.prefix(300), "damaged"), ("words.pdf", Data("hello".utf8), "damaged"),
             ("cut.svg", Data("<svg><g>".utf8), "damaged"), ("page.svg", Data("<html><body/></html>".utf8), "isn't an SVG"), ("words.dxf", Data("hello\nthere".utf8), "isn't a DXF"),
@@ -221,7 +221,7 @@ private func line(_ x: Double, layer: String = "A", space: Int = 0) -> String { 
 
     /// Closing a plan while it is being read ends the work soon after.
     @Test func readingCanBeStopped() throws {
-        let stop = Stopper(), data = try Data(contentsOf: repo.appendingPathComponent("Sources/LintelApp/Resources/Sample flat.dxf"))
+        let stop = Stopper(), data = try Data(contentsOf: repo.appendingPathComponent("Sources/Resources/Sample flat.dxf"))
         stop.stop()
         #expect(throws: CancellationError.self) { try DrawingFile.read(data, fileExtension: "dxf", stop: stop) }
         #expect(throws: CancellationError.self) { try Stopper.$current.withValue(stop) { _ = try ImageReader.read(KnownPlan.first.image(pixelsPerMetre: 60)) } }

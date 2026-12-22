@@ -9,6 +9,7 @@ enum Start {
     static func main() {
         guard let folder = MainActor.assumeIsolated({ Snapshots.folder }) else { return LintelApp.main() }
         MainActor.assumeIsolated {
+            Preferences.testHome = folder.appendingPathComponent("home", isDirectory: true)
             let app = NSApplication.shared
             app.setActivationPolicy(.prohibited)
             Face.register()
@@ -23,7 +24,11 @@ struct LintelApp: App {
     @State private var project = ProjectModel.shared
     @State private var control = CanvasControl()
 
-    init() { Face.register() }
+    init() {
+        Face.register()
+        Preferences.tellSystem = { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
+        Preferences.forgetSystemRecents = { NSDocumentController.shared.clearRecentDocuments(nil) }
+    }
 
     var body: some Scene {
         Window("Lintel", id: "main") {

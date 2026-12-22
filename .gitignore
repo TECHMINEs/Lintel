@@ -2,6 +2,8 @@
 dist/
 .swiftpm/
 *.xcodeproj
+!iOS/Lintel.xcodeproj
+xcuserdata/
 .DS_Store
 DerivedData/
 # Benchmark drawings are never committed: see docs/BENCHMARK.md

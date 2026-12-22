@@ -115,7 +115,7 @@ import Testing
     }
 
     @Test func pdfPagesAreListed() throws {
-        let data = try Data(contentsOf: repo.appendingPathComponent("Sources/LintelApp/Resources/Sample flat.pdf"))
+        let data = try Data(contentsOf: repo.appendingPathComponent("Sources/Resources/Sample flat.pdf"))
         let pages = try PDFReader.pages(of: data)
         #expect(pages.count == 1)
         #expect(pages[0].size.width > pages[0].size.height)

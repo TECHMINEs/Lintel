@@ -242,7 +242,7 @@ struct DoorCard: View {
                 }.padding(.top, 9)
             }
             if !o.addedByHand, o.decision != Decision() {
-                Button("Back to how it was read") { sheet.edit(o.id, "Undo corrections") { $0.decision = Decision() } }.buttonStyle(LineButton(size: 12)).padding(.top, 6).help("Drops every correction to this door, and your acceptance of it")
+                Button("Back to how it was read") { sheet.forgetCorrections(o.id) }.buttonStyle(LineButton(size: 12)).padding(.top, 6).help("Drops every correction to this door, and your acceptance of it")
             }
         }
     }
@@ -258,29 +258,6 @@ struct DoorCard: View {
         withAnimation(.easeInOut(duration: 0.45)) { open = 0 } completion: { withAnimation(.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.7)) { open = 1 } }
     }
 
-    private func setKind(_ k: Door.Kind) {
-        guard k != o.door.kind else { return }
-        let leaves = o.door.leaves(as: k)
-        sheet.edit(o.id, "Change type") { o in
-            o.decision.kind = k == o.read.kind ? nil : k
-            o.decision.leaves = k == o.read.kind ? nil : leaves
-            o.decision.bothWays = nil
-        }
-        swing()
-    }
-
-    private func flip(hinge: Bool) {
-        sheet.edit(o.id, hinge ? "Swap hinge side" : "Open other way") { o in
-            let d = o.door, u = d.opening.direction, a = d.opening.a
-            func turned(_ p: Point) -> Point {
-                // End for end along the opening, or across it to the other side of the wall.
-                let along = (p - a).dot(u), over = (p - a).cross(u) * -1
-                return hinge ? a + u * (d.opening.length - along) + u.perpendicular * over : a + u * along - u.perpendicular * over
-            }
-            o.decision.leaves = d.leaves.map { Leaf(hinge: turned($0.hinge), latch: turned($0.latch), tip: turned($0.tip)) }
-            if o.decision.leaves == o.read.leaves, o.decision.kind == nil { o.decision.leaves = nil }
-            if !hinge { let was = (o.into, o.from); o.into = was.1; o.from = was.0 }
-        }
-        swing()
-    }
+    private func setKind(_ k: Door.Kind) { sheet.setKind(o.id, k); swing() }
+    private func flip(hinge: Bool) { hinge ? sheet.swapHinge(o.id) : sheet.openOtherWay(o.id); swing() }
 }

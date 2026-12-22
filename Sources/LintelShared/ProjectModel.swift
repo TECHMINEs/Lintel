@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LintelCore
 import Observation
 import SwiftUI
@@ -57,7 +57,7 @@ final class ProjectModel {
 
     /// Each change is a step of its own. Left to itself, UndoManager joins changes that come close together into one.
     @ObservationIgnored let undo: UndoManager = { let u = UndoManager(); u.groupsByEvent = false; return u }()
-    @ObservationIgnored private var data = Data()
+    @ObservationIgnored private(set) var data = Data()
     @ObservationIgnored private var stamp: ProjectStore.Stamp?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var isDirty = false
@@ -77,13 +77,6 @@ final class ProjectModel {
 
     static let projectType = UTType(filenameExtension: ProjectFile.fileExtension) ?? .data
     static let types: [UTType] = [.pdf, .svg, .png, .jpeg, .heic, .tiff, UTType(filenameExtension: "dxf") ?? .data, projectType]
-
-    func choose() {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = Self.types
-        p.message = "Choose a floor plan (PDF, DXF, SVG or a picture) or a Lintel project"
-        if p.runModal() == .OK, let u = p.url { open(u) }
-    }
 
     func open(_ u: URL) {
         do {
@@ -268,7 +261,8 @@ final class ProjectModel {
 
     // MARK: - Saving
 
-    private var whole: Project? {
+    /// The project with everything decided in it, as it would be saved.
+    var whole: Project? {
         guard var p = project else { return nil }
         p.setup = setup; p.wholeSet = wholeSet
         // Pages that haven't been read keep what was known about them.
@@ -306,17 +300,7 @@ final class ProjectModel {
         return false
     }
 
-    /// Writes a file that holds the drawing and all the work on it. From then on, that file is the project.
-    func saveAs() {
-        guard let p = whole else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(FileName.safe(p.name)).\(ProjectFile.fileExtension)"
-        panel.allowedContentTypes = [Self.projectType]
-        panel.message = "The file holds the drawing and everything you decided, so it can be moved or sent."
-        guard panel.runModal() == .OK, let u = panel.url else { return }
-        saveCopy(to: u)
-    }
-
+    /// Saves a copy with the drawing inside it, and carries on in that copy.
     func saveCopy(to u: URL) {
         guard let p = whole else { return }
         var copy = p.duplicate(named: u.deletingPathExtension().lastPathComponent)
@@ -368,14 +352,14 @@ final class ProjectModel {
     func forgetRecents() {
         recents = []
         Preferences.recents = []
-        if Snapshots.folder == nil { NSDocumentController.shared.clearRecentDocuments(nil) }
+        if !Preferences.isTest { Preferences.forgetSystemRecents() }
     }
 
     private func remember(_ u: URL) {
-        guard Snapshots.folder == nil else { return }
+        guard !Preferences.isTest else { return }
         recents = ([u] + recents.filter { $0 != u }).prefix(8).map { $0 }
         Preferences.recents = recents
-        NSDocumentController.shared.noteNewRecentDocumentURL(u)
+        Preferences.tellSystem(u)
     }
 
     // MARK: - Settling
@@ -452,13 +436,6 @@ final class ProjectModel {
     }
 
     // MARK: - Compare
-
-    func chooseOther() {
-        let p = NSOpenPanel()
-        p.allowedContentTypes = Self.types
-        p.message = "Choose the earlier issue of this sheet"
-        if p.runModal() == .OK, let u = p.url { compare(with: u) }
-    }
 
     func compare(with u: URL) {
         do {

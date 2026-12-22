@@ -88,11 +88,11 @@ Then choose **Try the sample flat**. It is a three-bedroom plan with five mistak
 There is a command-line version too:
 
 ```bash
-swift run -c release lintel read "Sources/LintelApp/Resources/Sample flat.pdf"
+swift run -c release lintel read "Sources/Resources/Sample flat.pdf"
 ```
 
 ```bash
-swift run -c release lintel order "Sources/LintelApp/Resources/Sample flat.pdf" --out order.xlsx
+swift run -c release lintel order "Sources/Resources/Sample flat.pdf" --out order.xlsx
 ```
 
 Run the tests:

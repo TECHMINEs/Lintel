@@ -5,7 +5,7 @@ import PDFKit
 let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 func sample(_ ext: String) throws -> Drawing {
-    try DrawingFile.read(repo.appendingPathComponent("Sources/LintelApp/Resources/Sample flat.\(ext)"))
+    try DrawingFile.read(repo.appendingPathComponent("Sources/Resources/Sample flat.\(ext)"))
 }
 
 /// A bare wall along the x axis with one door in it, in millimetres.

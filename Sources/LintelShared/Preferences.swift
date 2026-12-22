@@ -5,7 +5,12 @@ import LintelCore
 @MainActor
 enum Preferences {
     private static var scratch: [String: Any] = [:]
-    private static var isTest: Bool { Snapshots.folder != nil }
+    /// Set before anything else by a test run, to a folder of its own.
+    static var testHome: URL?
+    static var isTest: Bool { testHome != nil }
+    /// What the system is told about files that were opened, where it keeps such a list.
+    static var tellSystem: (URL) -> Void = { _ in }
+    static var forgetSystemRecents: () -> Void = {}
 
     static func object(_ key: String) -> Any? { isTest ? scratch[key] : UserDefaults.standard.object(forKey: key) }
     static func set(_ v: Any?, _ key: String) { if isTest { scratch[key] = v } else { UserDefaults.standard.set(v, forKey: key) } }
@@ -37,7 +42,7 @@ enum Preferences {
 
     /// Where projects are kept. A test run has a folder of its own, beside its pictures.
     static let library: ProjectLibrary = {
-        let home = Snapshots.folder?.appendingPathComponent("home", isDirectory: true) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lintel", isDirectory: true)
+        let home = testHome ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lintel", isDirectory: true)
         return ProjectLibrary(folder: home, store: ProjectStore(app: Lintel.version))
     }()
 }
