@@ -51,7 +51,9 @@ public enum PDFReader {
         interpreter.builder.texts = words(on: page, display)
         let crop = cg.getBoxRect(.cropBox)
         let size = cg.rotationAngle % 180 == 0 ? crop.size : CGSize(width: crop.height, height: crop.width)
-        return interpreter.builder.finish(bounds: Box(minX: 0, minY: 0, maxX: size.width, maxY: size.height))
+        var drawing = interpreter.builder.finish(bounds: Box(minX: 0, minY: 0, maxX: size.width, maxY: size.height))
+        drawing.isPaper = true
+        return drawing
     }
 
     private static func box(_ r: CGRect, _ t: Transform) -> Box {

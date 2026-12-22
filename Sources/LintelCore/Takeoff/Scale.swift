@@ -31,6 +31,12 @@ public struct Scale: Codable, Sendable, Hashable {
         }
     }
 
+    /// "1:50" when the drawing is on paper at a round scale.
+    public func ratio(onPaper: Bool) -> String? {
+        let r = millimetresPerUnit / ScaleReader.paperPoint
+        return onPaper && abs(r - r.rounded()) < 0.005 * r && r >= 5 ? "1:\(Int(r.rounded()))" : nil
+    }
+
     public var explanation: String {
         switch source {
         case .file: "Units stated in the file"
@@ -43,6 +49,11 @@ public struct Scale: Codable, Sendable, Hashable {
 }
 
 public enum ScaleReader {
+    /// One PDF point in millimetres of paper.
+    static let paperPoint = 25.4 / 72
+    /// Metric scales, then the usual feet-and-inches ones: 1/2", 3/8", 1/4", 3/16", 1/8", 3/32" and 1/16" to the foot.
+    static let plotScales: [Double] = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 24, 32, 48, 64, 96, 128, 192]
+
     /// Leaf widths that make sense, in millimetres.
     static let sane = 480.0...1350.0
 
@@ -52,7 +63,11 @@ public enum ScaleReader {
         func fits(_ mm: Double) -> Bool { typical.map { sane.contains($0 * mm) } ?? true }
 
         if let u = drawing.millimetresPerUnit, fits(u) { return Scale(millimetresPerUnit: u, source: .file) }
-        if let s = fromDimensions(drawing, fits: fits) { return s }
+        if var s = fromDimensions(drawing, fits: fits) {
+            // Sheets are plotted at round scales. When the dimensions land within half a percent of one, that is the scale.
+            if drawing.isPaper, let round = plotScales.map({ $0 * paperPoint }).first(where: { abs($0 / s.millimetresPerUnit - 1) < 0.005 }) { s.millimetresPerUnit = round }
+            return s
+        }
         if let s = fromNote(drawing), fits(s.millimetresPerUnit) { return s }
         if let u = drawing.millimetresPerUnit, typical == nil { return Scale(millimetresPerUnit: u, source: .file) }
         return ScaleFromDoors.estimate(drawing).map { Scale(millimetresPerUnit: $0, source: .doors(leaves.count)) }
@@ -117,7 +132,7 @@ public enum ScaleReader {
         for t in d.texts {
             let s = t.text.replacingOccurrences(of: " ", with: "")
             guard let r = s.range(of: #"1:(\d{2,4})(?!\d)"#, options: .regularExpression), let ratio = Double(s[r].dropFirst(2)), ratio >= 10 else { continue }
-            return Scale(millimetresPerUnit: ratio * 25.4 / 72, source: .note("1:\(Int(ratio))"))
+            return Scale(millimetresPerUnit: ratio * paperPoint, source: .note("1:\(Int(ratio))"))
         }
         return nil
     }

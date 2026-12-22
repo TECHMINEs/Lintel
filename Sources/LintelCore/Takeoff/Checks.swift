@@ -95,9 +95,9 @@ public enum Checker {
             out.append(Finding(kind: .narrow, weight: .check, subject: name(o), title: "\(name(o)) is narrow for a \(rule.room.lowercased())",
                                detail: "It is drawn \(mm(o.width)). Your rule for this room is \(mm(rule.least)).", openings: [o.id]))
         }
-        for o in live where o.review == .pending && o.door.confidence < 0.75 {
+        for o in plan.openings where o.isUnsure {
             out.append(Finding(kind: .unsure, weight: .check, subject: "Door \(o.id)", title: "Is door \(o.id) a door?",
-                               detail: "Lintel is \(Int(o.door.confidence * 100))% sure.", openings: [o.id]))
+                               detail: "Lintel is only \(Int(o.door.confidence * 100))% sure, so it stays off the order until you accept it.", openings: [o.id]))
         }
         return out.sorted { $0.weight != $1.weight ? $0.weight > $1.weight : $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }

@@ -32,6 +32,7 @@ public struct DoorDetector: Sendable {
         }
         candidates.sort { $0.cost < $1.cost }
         var used = Set<Int>()
+        var usedStrokes = Set<Int>()
         var doors: [Door] = []
         for c in candidates where !used.contains(c.a) && !used.contains(c.b) {
             let a = all[c.a], b = all[c.b]
@@ -39,6 +40,7 @@ public struct DoorDetector: Sendable {
             guard joint > cutoff else { continue }
             used.insert(c.a); used.insert(c.b)
             let sills = finder.sills(from: a.leaf.hinge, to: b.leaf.hinge).map { finder.lineStroke[$0] }
+            usedStrokes.formUnion(a.strokes + b.strokes + sills)
             let equal = abs(a.radius - b.radius) < 0.06 * max(a.radius, b.radius)
             doors.append(Door(
                 id: 0, kind: equal ? .double : .unequal, leaves: [a.leaf, b.leaf],
@@ -52,6 +54,7 @@ public struct DoorDetector: Sendable {
         // Singles, best first. Two readings of the same opening are one door.
         for i in all.indices.sorted(by: { all[$0].score > all[$1].score }) where !used.contains(i) && all[i].score > cutoff && all[i].radius > 420 * mm {
             let s = all[i]
+            usedStrokes.formUnion(s.strokes)
             let opening = Segment(s.leaf.hinge, s.leaf.latch)
             if let twin = doors.firstIndex(where: { Self.sameOpening($0.opening, opening, within: 0.15 * s.radius) }) {
                 // The mirror image across the wall means the leaf swings both ways.
@@ -69,8 +72,7 @@ public struct DoorDetector: Sendable {
                 doubleAction: s.features.sweep > 150
             ))
         }
-        let taken = Set(doors.flatMap(\.sources))
-        let usedLines = Set(finder.lines.indices.filter { k in drawing.strokes[finder.lineStroke[k]].sources.contains { taken.contains($0) } })
+        let usedLines = Set(finder.lines.indices.filter { usedStrokes.contains(finder.lineStroke[$0]) })
         doors += finder.slidingDoors(ignoring: usedLines, drawing: drawing).filter { $0.confidence > cutoff }
         return Self.numbered(doors, bounds: drawing.bounds)
     }

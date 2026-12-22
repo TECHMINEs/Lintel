@@ -8,9 +8,9 @@ import Testing
 
     @Test(arguments: ["pdf", "dxf"]) func everyDoorIsFound(ext: String) throws {
         let p = try Self.plan(ext)
-        let real = p.openings.filter { $0.door.confidence >= 0.75 }
+        let real = p.openings.filter(\.isOrdered)
         #expect(real.count == 10)
-        // A curved shower screen is the only doubtful one.
+        // A curved shower screen is the only doubtful one, and it stays off the order.
         #expect(p.openings.count - real.count <= 1)
         let tags = Dictionary(grouping: real.compactMap(\.tag), by: { $0 }).mapValues(\.count)
         #expect(tags == ["D1": 1, "D2": 4, "D3": 2, "D4": 1, "SD1": 1])
@@ -28,6 +28,7 @@ import Testing
         let toilet2 = try #require(p.openings.first { $0.into == "Toilet 2" && $0.tag == "D3" })
         #expect(toilet2.closing == .clockwise)
         #expect(toilet2.from == "Master Bedroom")
+        #expect(p.openings.filter { $0.tag == "D2" }.compactMap(\.into).sorted() == ["Bedroom 2", "Foyer", "Master Bedroom", "Study"])
         #expect(p.openings.filter { $0.tag == "D2" }.map { ($0.width / 100).rounded() }.sorted() == [8, 9, 9, 9])
     }
 

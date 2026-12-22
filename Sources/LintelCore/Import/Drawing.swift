@@ -74,6 +74,8 @@ public struct Drawing: Sendable {
     public var bounds: Box
     /// Set only when the file itself states its units, as DXF does.
     public var millimetresPerUnit: Double?
+    /// The units are points on paper, 72 to the inch, as in a PDF.
+    public var isPaper = false
 
     public init(strokes: [Stroke] = [], texts: [TextRun] = [], layers: [String] = ["0"], bounds: Box? = nil, millimetresPerUnit: Double? = nil) {
         self.strokes = strokes

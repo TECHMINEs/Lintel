@@ -44,11 +44,19 @@ struct RoomFinder {
     let index: SpatialIndex
     let mm: Double
 
-    init(_ d: Drawing, millimetresPerUnit: Double) {
+    /// Open leaves are left out of the walls: you can see round a door.
+    init(_ d: Drawing, doors: [Door], millimetresPerUnit: Double) {
+        let leaves = doors.flatMap(\.leaves).map { Segment($0.hinge, $0.tip) }, near = 110 / millimetresPerUnit
+        let leafIndex = SpatialIndex(boxes: leaves.map { Box([$0.a, $0.b]) })
+        func isLeaf(_ s: Segment) -> Bool {
+            leafIndex.query(around: s.midpoint, radius: near).contains { leaves[$0].distance(to: s.a) < near && leaves[$0].distance(to: s.b) < near }
+        }
         rooms = RoomReader.rooms(d)
         mm = 1 / millimetresPerUnit
         var l: [Segment] = []
-        for case .line(let s) in d.strokes.map(\.shape) where s.length > 500 / millimetresPerUnit { l.append(s) }
+        for stroke in d.strokes {
+            if case .line(let s) = stroke.shape, s.length > 500 / millimetresPerUnit, !isLeaf(s) { l.append(s) }
+        }
         lines = l
         index = SpatialIndex(boxes: l.map { Box([$0.a, $0.b]) })
     }

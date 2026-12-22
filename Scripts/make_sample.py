@@ -174,7 +174,18 @@ def dimension(s, a, b, off, vertical=False):
         s.text(feet(b - a), ((a + b) / 2, off + 130), 150, L)
 
 
-def build():
+def earlier():
+    """The sheet as first issued: four doors differ from the current one."""
+    singles = list(SINGLES)
+    singles[2] = ((9100, 4200), (8200, 4200), 1, "D2", (9500, 3800))        # study door hinged on the other side
+    singles[3] = ((5500, 5400), (6400, 5400), 1, "D2", (6750, 5850))        # was 900 wide, now 800
+    singles[7] = ((3050, 5400), (2150, 5400), -1, "D2", (1700, 5850))       # had its tag
+    singles.append(((6000, 3800), (6000, 2950), -1, "D6", (5300, 3350)))    # since removed
+    gaps = [w[:5] + ([(5500, 6400) if g == (5500, 6300) else g for g in w[5]] if w[:4] == (0, 5400, W, 5400) else [(2950, 3800)] if w[:4] == (6000, 2700, 6000, 4200) else w[5],) for w in WALLS]
+    return singles, gaps
+
+
+def build(rev="A"):
     s = Sheet()
     walls(s)
     for a, b, name in WINDOWS:
@@ -230,7 +241,7 @@ def build():
     s.line((14150, -500), (18300, -500), "A-TABLE", 0.18)
     s.text("THREE BEDROOM FLAT", (16225, 60), 230, bold=True)
     s.text("SAMPLE DRAWING FOR LINTEL", (16225, -290), 130)
-    s.text("GROUND FLOOR PLAN", (15350, -850), 140); s.text("REV A", (17800, -850), 140)
+    s.text("GROUND FLOOR PLAN", (15350, -850), 140); s.text(f"REV {rev}", (17800, -850), 140)
     s.text("SCALE 1:50", (15010, -1200), 140); s.text("CHECK ALL SIZES ON SITE", (17210, -1200), 105)
     return s
 
@@ -308,7 +319,9 @@ def write_dxf(s, path):
 if __name__ == "__main__":
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     folder.mkdir(parents=True, exist_ok=True)
-    sheet = build()
+    sheet = build("B")
     write_pdf(sheet, folder / "Sample flat.pdf")
     write_dxf(sheet, folder / "Sample flat.dxf")
+    SINGLES[:], WALLS[:] = earlier()
+    write_pdf(build("A"), folder / "Sample flat, earlier issue.pdf")
     print("Wrote the sample to", folder)

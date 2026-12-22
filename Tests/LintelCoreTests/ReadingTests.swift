@@ -125,7 +125,8 @@ import Testing
 @Suite struct ScaleTests {
     @Test func dimensionsGiveThePlotScale() throws {
         let s = try #require(ScaleReader.read(sample("pdf")))
-        #expect(abs(s.millimetresPerUnit / (50 * 25.4 / 72) - 1) < 0.002)
+        #expect(abs(s.millimetresPerUnit / (50 * 25.4 / 72) - 1) < 1e-9)
+        #expect(s.ratio(onPaper: true) == "1:50")
         guard case .dimensions(let agree, _) = s.source else { Issue.record("wrong source"); return }
         #expect(agree >= 10)
         #expect(s.isTrusted)
