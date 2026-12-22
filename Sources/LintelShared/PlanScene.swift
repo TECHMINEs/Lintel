@@ -40,6 +40,10 @@ final class PlanScene {
     var density = 2.0
     /// Nobody is watching, or the person asked for less movement.
     var calm = false
+    /// The view shows the picture of the sheet in a layer of its own, which moves without being drawn again.
+    var sheetIsLayer = false
+    /// Something is moving, so glows are left out until it rests.
+    var isMoving = false { didSet { if isMoving != oldValue { redraw() } } }
     /// How much larger than usual lettering on the plan is to be.
     var lettering = 1.0
     var redraw: () -> Void = {}
@@ -206,6 +210,13 @@ final class PlanScene {
         }
     }
 
+    /// The picture of the sheet and where it goes in the view.
+    var placed: (image: CGImage, at: CGRect)? {
+        guard let p = picture else { return nil }
+        let a = toView(Point(p.area.minX, p.area.minY)), b = toView(Point(p.area.maxX, p.area.maxY))
+        return (p.image, CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
+    }
+
     /// Lets go of what can be made again, when the system asks for memory back.
     func slim() { picture = nil; render() }
 
@@ -291,10 +302,12 @@ final class PlanScene {
     /// Everything, into a context whose origin is the lower left corner of the view.
     func draw(in ctx: CGContext) {
         let now = CACurrentMediaTime()
-        ctx.setFillColor(CGColor(gray: paper ? 1 : 0, alpha: 1))
-        ctx.fill(bounds)
-        drawSheet(ctx)
-        if !paper { edgeGlow(ctx) }
+        if !sheetIsLayer {
+            ctx.setFillColor(CGColor(gray: paper ? 1 : 0, alpha: 1))
+            ctx.fill(bounds)
+            drawSheet(ctx)
+            if !paper { edgeGlow(ctx) }
+        }
 
         // The reveal: a red line crosses the sheet, and each door swings open as it passes.
         var front = Double.infinity
@@ -383,7 +396,7 @@ final class PlanScene {
                 ctx.setStrokeColor(color.copy(alpha: 0.8)!); ctx.setLineWidth(1 * k)
                 if unsure || muted { ctx.setLineDash(phase: 0, lengths: [4, 3]) }
                 ctx.addArc(center: hinge, radius: r, startAngle: shut, endAngle: shut + turn, clockwise: turn < 0); ctx.strokePath()
-                if !paper, !muted { ctx.setShadow(offset: .zero, blur: chosen ? 14 : 7, color: color.copy(alpha: chosen ? 0.95 : 0.6)) }
+                if !paper, !muted, !isMoving, flight == nil, drift == nil { ctx.setShadow(offset: .zero, blur: chosen ? 14 : 7, color: color.copy(alpha: chosen ? 0.95 : 0.6)) }
                 ctx.setStrokeColor(color); ctx.setLineWidth((chosen ? 3.6 : 2.4) * k)
                 ctx.move(to: hinge); ctx.addLine(to: tip); ctx.strokePath()
                 ctx.setLineDash(phase: 0, lengths: [])
@@ -394,7 +407,7 @@ final class PlanScene {
             }
         } else {
             let a = toView(d.opening.a), b = toView(d.opening.b)
-            if !paper, !muted { ctx.setShadow(offset: .zero, blur: 8, color: color.copy(alpha: 0.7)) }
+            if !paper, !muted, !isMoving, flight == nil, drift == nil { ctx.setShadow(offset: .zero, blur: 8, color: color.copy(alpha: 0.7)) }
             ctx.setStrokeColor(color); ctx.setLineWidth((chosen ? 6 : 4) * k)
             if muted { ctx.setLineDash(phase: 0, lengths: [5, 4]) }
             let u = Point(b.x - a.x, b.y - a.y), half = 0.5 + 0.03 * open, n = u.unit.perpendicular * (2.2 * k)
