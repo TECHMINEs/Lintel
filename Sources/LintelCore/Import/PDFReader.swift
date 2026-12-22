@@ -100,21 +100,32 @@ public enum PDFReader {
             runs.append(TextRun(trimmed, box: all, height: line * 0.65, angle: a))
         }
 
-        var i = 0
+        var i = 0, drift = 0
         while i < ns.length {
             let range = ns.rangeOfComposedCharacterSequence(at: i)
             defer { i = range.location + range.length }
             let piece = ns.substring(with: range)
             if piece.unicodeScalars.allSatisfy(CharacterSet.newlines.contains) { flush(); continue }
             if piece.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains) { text += " "; continue }
-            guard let r = page.selection(for: range)?.bounds(for: page), r.width > 0, r.height > 0 else { continue }
-            let b = box(r, display)
-            // Now and then PDFKit gives one letter a box half the size of the page. Keep the letter and drop the box.
-            if let last = boxes.last {
-                let size = max(b.width, b.height), before = max(last.width, last.height, 0.1)
-                if size > 5 * before, size > 60 { text += piece; continue }
-                if boxes.count == 1, before > 5 * size, before > 60 { boxes = [b]; text += piece; continue }
+            guard var r = page.selection(for: range)?.bounds(for: page), r.width > 0, r.height > 0 else { continue }
+            // Words level with something tall can inherit a line box the height of the page. The tight box round the
+            // letter itself is right for these, but its index runs behind by an amount that changes from file to file,
+            // so it is found by its place along the line.
+            if r.height > 7 * r.width || r.width > 7 * r.height || r.height > 60 {
+                func fits(_ j: Int) -> CGRect? {
+                    guard j >= 0, j < page.numberOfCharacters else { return nil }
+                    let t = page.characterBounds(at: j)
+                    return t.width > 0 && t.height > 0 && t.height < 0.4 * r.height && abs(t.minX - r.minX) < 0.3 * t.height && t.midY > r.minY && t.midY < r.maxY ? t : nil
+                }
+                let near = range.location
+                if let j = fits(near - drift) != nil ? near - drift : (0..<400).lazy.map({ near - $0 }).first(where: { fits($0) != nil }), let t = fits(j) {
+                    drift = near - j
+                    let line = t.height / 0.65
+                    // The last letter of a line can be given all the space after it too.
+                    r = CGRect(x: t.minX, y: t.midY - line / 2, width: min(t.width, t.height * 1.2), height: line)
+                }
             }
+            let b = box(r, display)
             if let last = boxes.last {
                 let step = b.center - last.center
                 let turned = angle.map { abs(sin($0)) > 0.7 } ?? (abs(step.y) > abs(step.x))
