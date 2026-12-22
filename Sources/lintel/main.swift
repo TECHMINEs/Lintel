@@ -17,6 +17,22 @@ case "bench":
                   detector: DoorDetector(cutoff: value("--cutoff").flatMap(Double.init) ?? 0.5), list: arguments.contains("--list"))
 case "train":
     try Bench.train(folder, limit: limit, detector: DoorDetector(), out: value("--out"))
+case "read":
+    let drawing = try DrawingFile.read(URL(fileURLWithPath: folder), page: (value("--page").flatMap(Int.init) ?? 1) - 1)
+    print("\(drawing.lineCount) lines, \(drawing.arcCount) arcs, \(drawing.texts.count) texts, \(drawing.layers.count) layers")
+    guard let plan = Plan.read(drawing) else { print("No scale found."); exit(1) }
+    print(String(format: "scale %.4f mm per unit: ", plan.scale.millimetresPerUnit) + plan.scale.explanation)
+    for o in plan.openings {
+        print("\(o.id)\t\(o.tag ?? "-")\t\(o.door.kind.title)\t\(Int(o.width))\t\(o.closing.map(HandNaming.indian.label) ?? "-")\t\(o.from ?? "?") → \(o.into ?? "?")\t\(Int(o.door.confidence * 100))%")
+    }
+    for r in plan.schedule { print("schedule", r.tag, Int(r.width), "x", Int(r.height), r.quantity.map(String.init) ?? "-") }
+    for f in Checker.findings(plan) { print("[\(f.weight)] \(f.title). \(f.detail)") }
+    if arguments.contains("--features") {
+        for s in SwingFinder(drawing, millimetresPerUnit: plan.scale.millimetresPerUnit).swings() where s.score > 0.2 {
+            print(String(format: "r %.0f score %.3f", s.radius * plan.scale.millimetresPerUnit, s.score), zip(SwingFeatures.names, s.features.vector).map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "))
+        }
+    }
+    if arguments.contains("--texts") { for t in drawing.texts { print(t.text, t.angle, t.height) } }
 case "sheet":
     // Reads "drawing x y" lines from standard input.
     var spots: [(file: URL, at: Point)] = []

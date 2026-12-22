@@ -31,10 +31,17 @@ public struct SwingFeatures: Sendable, Codable {
     /// A line spans the opening from jamb to jamb, as a sill or threshold does.
     public var sill = 0.0
 
+    /// The measurements as the model sees them. They are rounded first, because a model given
+    /// 90.0000° and 89.9998° will happily learn which CAD program saved the file instead of what a door is.
     public var vector: [Double] {
-        [sweep / 90, min(width, 2000) / 1000, leaf, panel, threshold, hingeJamb, latchJamb,
-         wallAtHinge, wallAtLatch, min(concentric, 3) / 3, min(clutter, 6) / 6, min(offSquare, 60) / 45, meetsTip, sill, offCentre]
+        func r(_ v: Double, _ step: Double) -> Double { (v / step).rounded() * step }
+        return [r(sweep, 5) / 90, r(min(width, 2000), 25) / 1000, r(leaf, 0.05), r(panel, 0.1), r(threshold, 0.1), r(hingeJamb, 0.25), r(latchJamb, 0.25),
+                r(wallAtHinge, 0.1), r(wallAtLatch, 0.1), min(concentric, 3) / 3, min(clutter, 6) / 6, r(min(offSquare, 60), 5) / 45, meetsTip, sill, offCentre]
     }
+
+    /// Which way each measurement may push the score: +1 only up, -1 only down, 0 either way.
+    /// Drawing more of a leaf can never make something look less like a door.
+    public static let directions = [0, 0, 1, 1, 0, 1, 1, 1, 1, -1, -1, 0, 1, 1, -1]
 
     public static let names = ["sweep", "width", "leaf", "panel", "threshold", "hingeJamb", "latchJamb",
                                "wallAtHinge", "wallAtLatch", "concentric", "clutter", "offSquare", "meetsTip", "sill", "offCentre"]

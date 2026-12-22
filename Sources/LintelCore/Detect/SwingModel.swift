@@ -63,7 +63,7 @@ public struct SwingModel: Sendable {
         public init(features: [Double], isDoor: Bool) { self.features = features; self.isDoor = isDoor }
     }
 
-    public static func fit(_ rows: [Row], rounds: Int = 70, rate: Double = 0.18, smoothing: Double = 6, leastRows: Double = 12) -> SwingModel {
+    public static func fit(_ rows: [Row], rounds: Int = 70, rate: Double = 0.18, smoothing: Double = 6, leastRows: Double = 12, directions: [Int] = SwingFeatures.directions) -> SwingModel {
         guard let width = rows.first?.features.count else { return SwingModel(bias: 0, trees: []) }
         let share = min(max(Double(rows.filter(\.isDoor).count) / Double(rows.count), 0.01), 0.99)
         var model = SwingModel(bias: log(share / (1 - share)), trees: [])
@@ -89,6 +89,9 @@ public struct SwingModel: Sendable {
             var tree = Tree(feature: Array(repeating: 0, count: 7), threshold: Array(repeating: -1e9, count: 7), leaf: Array(repeating: 0, count: 8))
             var members: [[Int]] = Array(repeating: [], count: 15)
             members[0] = Array(rows.indices)
+            // The range each node's answers must stay in, so one-way measurements stay one-way.
+            var range = [(lo: Double, hi: Double)](repeating: (-Double.infinity, .infinity), count: 15)
+            func answer(_ g: Double, _ h: Double, _ r: (lo: Double, hi: Double)) -> Double { min(max(-g / (h + smoothing), r.lo), r.hi) }
             for n in 0..<7 {
                 var best = (gain: 1e-6, k: -1, c: 0)
                 let G = members[n].reduce(0) { $0 + g[$1] }, H = members[n].reduce(0) { $0 + h[$1] }
@@ -100,6 +103,8 @@ public struct SwingModel: Sendable {
                         gl += gs[c]; hl += hs[c]; cl += cs[c]
                         guard cl >= leastRows, Double(members[n].count) - cl >= leastRows else { continue }
                         let gr = G - gl, hr = H - hl
+                        let way = Double(directions[k])
+                        if way != 0, way * (answer(gr, hr, range[n]) - answer(gl, hl, range[n])) < 0 { continue }
                         let gain = gl * gl / (hl + smoothing) + gr * gr / (hr + smoothing) - G * G / (H + smoothing)
                         if gain > best.gain { best = (gain, k, c) }
                     }
@@ -107,14 +112,23 @@ public struct SwingModel: Sendable {
                 if best.k >= 0 {
                     tree.feature[n] = best.k
                     tree.threshold[n] = cuts[best.k][best.c]
+                    range[2 * n + 1] = range[n]; range[2 * n + 2] = range[n]
+                    if directions[best.k] != 0 {
+                        let low = members[n].filter { bin[$0][best.k] <= best.c }, high = members[n].filter { bin[$0][best.k] > best.c }
+                        func value(_ m: [Int]) -> Double { answer(m.reduce(0) { $0 + g[$1] }, m.reduce(0) { $0 + h[$1] }, range[n]) }
+                        let middle = (value(low) + value(high)) / 2
+                        if directions[best.k] > 0 { range[2 * n + 1].hi = middle; range[2 * n + 2].lo = middle }
+                        else { range[2 * n + 1].lo = middle; range[2 * n + 2].hi = middle }
+                    }
                     for i in members[n] { members[2 * n + (bin[i][best.k] <= best.c ? 1 : 2)].append(i) }
                 } else {
+                    range[2 * n + 1] = range[n]; range[2 * n + 2] = range[n]
                     members[2 * n + 2] = members[n]     // threshold of -1e9 sends every row right
                 }
             }
             for l in 0..<8 {
                 let m = members[7 + l]
-                let v = -rate * m.reduce(0) { $0 + g[$1] } / (m.reduce(0) { $0 + h[$1] } + smoothing)
+                let v = rate * answer(m.reduce(0) { $0 + g[$1] }, m.reduce(0) { $0 + h[$1] }, range[7 + l])
                 tree.leaf[l] = v
                 for i in m { z[i] += v }
             }

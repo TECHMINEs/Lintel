@@ -61,42 +61,46 @@ public enum PDFReader {
     // MARK: - Words
 
     /// Groups PDFKit's characters into runs by where they sit, since plans scatter words in every direction.
+    ///
+    /// Positions come from one-character selections. `characterBounds(at:)` would be the obvious choice, but it
+    /// drifts by one character after every line break and is wrong for text turned on its side.
     private static func words(on page: PDFPage, _ display: Transform) -> [TextRun] {
         guard let string = page.string, !string.isEmpty else { return [] }
         let ns = string as NSString
         var runs: [TextRun] = []
-        var text = "", boxes: [Box] = []
+        var text = "", boxes: [Box] = [], angle: Double?
 
         func flush() {
-            defer { text = ""; boxes = [] }
+            defer { text = ""; boxes = []; angle = nil }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, let first = boxes.first, let last = boxes.last else { return }
+            guard !trimmed.isEmpty else { return }
             var all = Box.empty
             for b in boxes { all.add(b) }
-            var angle = 0.0
-            if boxes.count > 1 {
-                let d = last.center - first.center
-                // Upright text wobbles as letter heights change, so snap to the nearest right angle.
-                angle = d.length > 0 ? (d.angle / (.pi / 2)).rounded() * .pi / 2 : 0
-                if abs(Angle.wrap(d.angle - angle)) > Angle.radians(12) { angle = d.angle }
-            }
-            let across = abs(sin(angle)) > 0.7 ? all.width : all.height
-            runs.append(TextRun(trimmed, box: all, height: across, angle: angle))
+            let a = angle ?? 0
+            // The boxes are as tall as a line of type. Capitals fill about two thirds of that.
+            let line = boxes.map { abs(sin(a)) > 0.7 ? $0.width : $0.height }.max() ?? 0
+            runs.append(TextRun(trimmed, box: all, height: line * 0.65, angle: a))
         }
 
-        for i in 0..<ns.length {
-            let c = ns.character(at: i)
-            guard let scalar = UnicodeScalar(c) else { continue }
-            if CharacterSet.newlines.contains(scalar) { flush(); continue }
-            if CharacterSet.whitespaces.contains(scalar) { text.append(" "); continue }
-            let r = page.characterBounds(at: i)
-            guard r.width > 0 || r.height > 0 else { continue }
+        var i = 0
+        while i < ns.length {
+            let range = ns.rangeOfComposedCharacterSequence(at: i)
+            defer { i = range.location + range.length }
+            let piece = ns.substring(with: range)
+            if piece.unicodeScalars.allSatisfy(CharacterSet.newlines.contains) { flush(); continue }
+            if piece.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains) { text += " "; continue }
+            guard let r = page.selection(for: range)?.bounds(for: page), r.width > 0, r.height > 0 else { continue }
             let b = box(r, display)
             if let last = boxes.last {
-                let size = max(last.width, last.height, b.width, b.height)
-                if b.center.distance(to: last.center) > size * (text.hasSuffix(" ") ? 2.4 : 1.7) { flush() }
+                let step = b.center - last.center
+                let turned = angle.map { abs(sin($0)) > 0.7 } ?? (abs(step.y) > abs(step.x))
+                let line = turned ? max(b.width, last.width) : max(b.height, last.height)
+                let along = turned ? abs(step.y) - (b.height + last.height) / 2 : abs(step.x) - (b.width + last.width) / 2
+                let aside = turned ? abs(step.x) : abs(step.y)
+                if along > line * 0.75 || along < -line || aside > line * 0.5 { flush() }
+                else if angle == nil { angle = turned ? (step.y > 0 ? .pi / 2 : -.pi / 2) : (step.x >= 0 ? 0 : .pi) }
             }
-            text.unicodeScalars.append(scalar)
+            text += piece
             boxes.append(b)
         }
         flush()
