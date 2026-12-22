@@ -98,7 +98,7 @@ struct OrderView: View {
             }
             Rule().gridCellUnsizedAxes(.horizontal)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func count(_ n: Int) -> some View { Text(n == 0 ? "–" : "\(n)").font(.figure(14, .medium)).foregroundStyle(n == 0 ? Ink.stroke : Ink.white) }

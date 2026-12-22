@@ -8,6 +8,7 @@ Lintel finds the doors on a floor plan and writes the order for them.
 
   lintel read <plan> [--page n] [--json]            list the doors and anything that looks wrong
   lintel order <plan> [--page n] [--out file]       write the order as .xlsx, .csv or .pdf
+  lintel mark <plan> [--page n] [--out file]        write the plan with its doors marked in red, as .pdf
   lintel compare <earlier plan> <new plan>          list the doors that changed
 
 Plans can be PDF, DXF, SVG, PNG, JPEG, HEIC or TIFF.
@@ -65,6 +66,7 @@ case "read":
         print("\(o.id)\t\(o.tag ?? "-")\t\(o.door.kind.title)\t\(Int(o.width.rounded())) mm\t\(hand)\t\(rooms)\t\(Int(o.door.confidence * 100))%\(o.isUnsure ? " unsure" : "")")
     }
     for f in Checker.findings(plan) { print("\(f.weight == .wrong ? "WRONG" : "check")  \(f.sentence)") }
+    if arguments.contains("--texts") { for t in plan.drawing.texts { print("TEXT \(t.text) | h \(String(format: "%.1f", t.height)) angle \(Int(Angle.degrees(t.angle))) at \(Int(t.center.x)),\(Int(t.center.y))") } }
     if arguments.contains("--features") {
         let mm = plan.scale.millimetresPerUnit
         for s in SwingFinder(plan.drawing, millimetresPerUnit: mm).swings() where s.score > 0.2 {
@@ -85,6 +87,13 @@ case "order":
     }
     try data.write(to: out)
     print("\(order.quantity) doors written to \(out.path)")
+case "mark":
+    let plan = try open(folder), source = URL(fileURLWithPath: folder), ext = source.pathExtension.lowercased()
+    let data = try Data(contentsOf: source), page = max(0, (value("--page").flatMap(Int.init) ?? 1) - 1)
+    let renderer = PlanRenderer(drawing: plan.drawing, pdfData: ext == "pdf" ? data : nil, page: page, picture: ImageReader.extensions.contains(ext) ? ImageReader.image(data) : nil)
+    let out = URL(fileURLWithPath: value("--out") ?? "\(source.deletingPathExtension().lastPathComponent) marked.pdf")
+    try renderer.markedPDF(openings: plan.openings, naming: .indian, title: source.lastPathComponent).write(to: out)
+    print("Marked plan written to \(out.path)")
 case "compare":
     guard arguments.count > 3 else { fail("Give the earlier issue, then the new one.") }
     let c = Comparison.between(try open(arguments[2]), try open(arguments[3]))

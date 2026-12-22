@@ -132,6 +132,23 @@ import Testing
         #expect(s.isTrusted)
     }
 
+    @Test func roomSizesGiveTheScaleWhenNothingIsDimensioned() throws {
+        // Four rooms side by side, 25 units to the metre, with their sizes written in them and a stray line in one.
+        var b = DrawingBuilder(), x = 0.0
+        for (w, h) in [(3700.0, 2770.0), (3855, 2770), (1910, 2770), (1520, 1610)] {
+            let p = [Point(x, 0), Point(x + w, 0), Point(x + w, h), Point(x, h), Point(x, 0)].map { $0 * 0.025 }
+            for (a, c) in zip(p, p.dropFirst()) { b.line(a, c, source: b.newSource()) }
+            let c = Point(x + w * 0.45, h * 0.55) * 0.025
+            b.texts.append(TextRun("\(Int(w))x\(Int(h))", box: Box([c + Point(-8, -1), c + Point(8, 1)]), height: 2))
+            x += w + 115
+        }
+        b.line(Point(20, 60), Point(70, 60), source: b.newSource())
+        let s = try #require(ScaleReader.read(b.finish()))
+        #expect(s.source == .rooms(agreeing: 4, read: 4))
+        #expect(abs(s.millimetresPerUnit - 40) < 0.2)
+        #expect(s.isTrusted)
+    }
+
     @Test func dxfUnitsAreUsed() throws {
         #expect(try ScaleReader.read(sample("dxf")) == Scale(millimetresPerUnit: 1, source: .file))
     }
