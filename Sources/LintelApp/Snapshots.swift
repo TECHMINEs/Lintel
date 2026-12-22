@@ -53,6 +53,7 @@ enum Snapshots {
             CanvasView.still = false
             project.open(URL(fileURLWithPath: path))
             for _ in 0..<60 where project.sheet?.state != .ready { await wait(0.25) }
+            print(String(format: "picture read in %.1f s", project.sheet?.readTime ?? 0))
             await wait(3.5); shot("10-picture", folder)
         }
         print("done")

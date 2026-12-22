@@ -37,16 +37,14 @@ final class SheetModel: Identifiable {
         guard state == .waiting else { return }
         state = .reading
         let page = id, manual = saved?.millimetresPerUnit.map { Scale(millimetresPerUnit: $0, source: .manual) }
-        let result = await Task.detached(priority: .userInitiated) { () -> Result<(Drawing, PlanRenderer, Plan?, Double), Error> in
-            Result {
-                let began = Date()
-                let drawing = try DrawingFile.read(data, fileExtension: ext, page: page)
-                let renderer = PlanRenderer(drawing: drawing, pdfData: ext.lowercased() == "pdf" ? data : nil, page: page,
-                                            picture: ImageReader.extensions.contains(ext.lowercased()) ? ImageReader.image(data) : nil)
-                let plan = Plan.read(drawing, scale: manual)
-                return (drawing, renderer, plan, Date().timeIntervalSince(began))
-            }
-        }.value
+        let result = await Self.onOwnThread { () -> (Drawing, PlanRenderer, Plan?, Double) in
+            let began = Date()
+            let drawing = try DrawingFile.read(data, fileExtension: ext, page: page)
+            let renderer = PlanRenderer(drawing: drawing, pdfData: ext.lowercased() == "pdf" ? data : nil, page: page,
+                                        picture: ImageReader.extensions.contains(ext.lowercased()) ? ImageReader.image(data) : nil)
+            let plan = Plan.read(drawing, scale: manual)
+            return (drawing, renderer, plan, Date().timeIntervalSince(began))
+        }
         switch result {
         case .success(let (drawing, renderer, plan, time)):
             self.drawing = drawing
@@ -59,6 +57,13 @@ final class SheetModel: Identifiable {
             state = .ready
         case .failure(let e):
             state = .failed(e.localizedDescription)
+        }
+    }
+
+    /// Runs long work on a thread of its own. Swift's shared task threads are few, and reading a scan would hold one for seconds.
+    private static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async -> Result<T, Error> {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { done.resume(returning: Result { try work() }) }
         }
     }
 

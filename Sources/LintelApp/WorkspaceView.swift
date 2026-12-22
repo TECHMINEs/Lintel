@@ -14,7 +14,7 @@ struct WorkspaceView: View {
             Rule()
             if let sheet = project.sheet {
                 switch sheet.state {
-                case .waiting, .reading: ReadingView(name: project.name)
+                case .waiting, .reading: ReadingView(name: project.name, isPicture: ImageReader.extensions.contains(project.url?.pathExtension.lowercased() ?? ""))
                 case .failed(let why): Trouble(title: "This sheet can't be read", detail: why, action: ("Open another", project.choose))
                 case .ready:
                     switch project.mode {
@@ -231,13 +231,18 @@ struct ScaleSheet: View {
 
 struct ReadingView: View {
     var name: String
+    var isPicture = false
     @State private var on = false
+    @State private var slow = false
     @Environment(\.accessibilityReduceMotion) private var calm
     var body: some View {
         VStack(spacing: 18) {
             LintelMark(ajar: on ? 1 : 0).frame(width: 84)
                 .onAppear { if !calm { withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { on = true } } else { on = true } }
             Text("Reading \(name)").font(.display(18, .semibold)).foregroundStyle(Ink.white)
+            Text(slow ? "The first picture takes up to half a minute while macOS gets text recognition ready. Later ones take a second or two." : " ")
+                .foregroundStyle(Ink.dim).multilineTextAlignment(.center).frame(width: 380, height: 40, alignment: .top)
+                .task { if isPicture { try? await Task.sleep(for: .seconds(4)); slow = true } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
