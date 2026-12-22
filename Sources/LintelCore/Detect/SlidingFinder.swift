@@ -7,6 +7,8 @@ extension SwingFinder {
         var axis: Segment
         var thickness: Double
         var lines: [Int]
+        /// How many of the two ends are drawn closed.
+        var closed: Int
     }
 
     func panels(ignoring used: Set<Int>) -> [Panel] {
@@ -23,7 +25,7 @@ extension SwingFinder {
                 guard abs(t.length - length) < max(45 * mm, 0.05 * length), Angle.betweenLines(t.angle, s.angle) < Angle.radians(1.5) else { continue }
                 let offset = (t.midpoint - s.midpoint).dot(n), shift = abs((t.midpoint - s.midpoint).dot(u))
                 // Look to one side only, so each rectangle is found once.
-                guard offset > 14 * mm, offset < 90 * mm, shift < 30 * mm, offset < best?.offset ?? .infinity else { continue }
+                guard offset > 8 * mm, offset < 90 * mm, shift < 30 * mm, offset < best?.offset ?? .infinity else { continue }
                 best = (offset, j)
             }
             guard let (offset, j) = best else { continue }
@@ -37,8 +39,7 @@ extension SwingFinder {
                 }
                 if let cap { caps.append(cap); closed += 1 }
             }
-            guard closed >= 1 else { continue }
-            out.append(Panel(axis: Segment(s.a + n * (offset / 2), s.b + n * (offset / 2)), thickness: offset, lines: [i, j] + caps))
+            out.append(Panel(axis: Segment(s.a + n * (offset / 2), s.b + n * (offset / 2)), thickness: offset, lines: [i, j] + caps, closed: closed))
         }
         return out
     }
@@ -87,7 +88,7 @@ extension SwingFinder {
                 guard Double(steps) >= Double(members.count - 1) * 0.5, lengths.min()! > 0.6 * lengths.max()! else { continue }
             } else {
                 // Panels in one line are lift doors when there are two short equal ones. Longer runs are curtain walling.
-                guard members.count == 2, lengths.max()! < 800 * mm, lengths.min()! > 0.95 * lengths.max()! else { continue }
+                guard members.count == 2, lengths.max()! < 1300 * mm, members.allSatisfy({ found[$0].closed > 0 }), lengths.min()! > 0.95 * lengths.max()! else { continue }
                 let gap = opening.length - lengths[0] - lengths[1]
                 guard gap > 8 * mm else { continue }
             }
@@ -107,7 +108,11 @@ extension SwingFinder {
 
             let jambs = (jamb(at: opening.a, ignoring: own) + jamb(at: opening.b, ignoring: own)) / 2
             let walls = (wall(from: opening.a, along: u * -1, ignoring: own) + wall(from: opening.b, along: u, ignoring: own)) / 2
-            let confidence = min(0.97, 0.45 + 0.2 * jambs + 0.25 * walls + (own.count > members.count * 4 ? 0.1 : 0))
+            // Closed ends make a leaf; open ones may be the lines of a window.
+            let closed = Double(members.reduce(0) { $0 + found[$1].closed }) / Double(2 * members.count)
+            let extras = own.count - members.reduce(0) { $0 + found[$1].lines.count }
+            guard closed >= 0.5 else { continue }
+            let confidence = min(0.97, 0.12 + 0.4 * closed + 0.18 * jambs + 0.24 * walls + (extras > 0 ? 0.1 : 0))
             doors.append(Door(
                 id: 0, kind: staggered ? .sliding : .lift,
                 leaves: members.map { Leaf(hinge: found[$0].axis.a, latch: found[$0].axis.b, tip: found[$0].axis.b) },
