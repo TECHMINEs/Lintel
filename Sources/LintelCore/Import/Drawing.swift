@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// One drawn mark.
@@ -55,6 +56,8 @@ public struct TextRun: Hashable, Sendable {
     public var height: Double
     /// Reading direction in radians.
     public var angle: Double
+    /// What else it might say, when it was hard to read on a scan. Empty when it is plain.
+    public var others: [String] = []
 
     public init(_ text: String, box: Box, height: Double, angle: Double = 0) {
         self.text = text
@@ -74,10 +77,15 @@ public struct Drawing: Sendable {
     public var bounds: Box
     /// Set only when the file itself states its units, as DXF does.
     public var millimetresPerUnit: Double?
-    /// The units are points on paper, 72 to the inch, as in a PDF.
-    public var isPaper = false
+    /// Millimetres of paper in one unit, when the drawing is a sheet of known size: a PDF, or a scan that says how finely it was
+    /// scanned. Only then can a note such as 1:100 be turned into a scale.
+    public var paperUnit: Double?
     /// Rebuilt from a picture, so positions are only good to about a pixel.
     public var isTraced = false
+    /// The picture that was read, when it had to be straightened first. Everything here lies on this one and not on the original.
+    public var picture: CGImage?
+    /// What was in the file and isn't here, such as layers that are switched off. For the person to know, not a fault.
+    public var remarks: [String] = []
 
     public init(strokes: [Stroke] = [], texts: [TextRun] = [], layers: [String] = ["0"], bounds: Box? = nil, millimetresPerUnit: Double? = nil) {
         self.strokes = strokes
@@ -103,6 +111,8 @@ public enum ImportError: LocalizedError, Equatable {
     case unsupported(String)
     case empty(String)
     case locked
+    /// More than can sensibly be opened. The words say what the limit is and what to do.
+    case tooLarge(String)
 
     public var errorDescription: String? {
         switch self {
@@ -112,7 +122,32 @@ public enum ImportError: LocalizedError, Equatable {
                 ? "DWG is a closed format that Lintel can't read. In AutoCAD, use Save As to make a DXF, or plot the sheet to PDF, and open that."
                 : "Lintel opens PDF, DXF and SVG drawings and pictures of plans, not .\(ext) files."
         case .empty(let what): return what
+        case .tooLarge(let why): return why
         case .locked: return "This PDF is locked with a password. Save an unlocked copy and open that."
         }
     }
+}
+
+/// Counts the marks taken from one file, so that a symbol made of symbols made of symbols can't fill the memory.
+struct Budget {
+    /// Far more than the busiest sheet seen so far, which had 180,000.
+    static let most = 3_000_000
+    private(set) var spent = 0
+
+    mutating func spend(_ n: Int = 1) throws {
+        spent += n
+        if spent > Self.most { throw ImportError.tooLarge("This drawing has more than \(Self.most / 1_000_000) million marks in it, often because symbols inside symbols repeat. Save just the floor plan to a file of its own and open that.") }
+    }
+}
+
+/// Lets long reading stop early once nobody is waiting for it.
+public final class Stopper: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    public init() {}
+    public func stop() { lock.withLock { stopped = true } }
+    public var isStopped: Bool { lock.withLock { stopped } }
+    /// The one in force for the work on this thread.
+    @TaskLocal static var current: Stopper?
+    static func check() throws { if current?.isStopped == true { throw CancellationError() } }
 }

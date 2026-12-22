@@ -33,118 +33,145 @@ public enum HandNaming: String, Codable, Sendable, CaseIterable, Identifiable {
     }
 }
 
-/// The workshop's own numbers. Every firm differs, so all of them can be changed.
-public struct ShopRules: Codable, Hashable, Sendable {
-    /// Frame section, in millimetres.
-    public var frameFace = 65.0
-    public var frameDepth = 100.0
-    /// How far the leaf sits into the frame.
-    public var rebate = 12.0
-    /// Gap around the leaf, and under it.
-    public var gap = 3.0
-    public var floorGap = 6.0
-    public var leafThickness = 35.0
-    /// Used where neither the schedule nor a person gives a height.
-    public var usualHeight = 2100.0
-    /// Drawn widths snap to the nearest multiple, since nobody orders a 897 mm door.
-    public var widthStep = 25.0
-    /// Timber lengths the yard sells, in millimetres: 8, 10, 12 and 14 feet.
-    public var stock = [2440.0, 3050, 3660, 4270]
-    /// Lost to the saw at each cut.
-    public var kerf = 4.0
-    /// Added to each post, to be trimmed on site.
-    public var postExtra = 50.0
-    /// Prices in rupees. Zero leaves the price out.
-    public var leafRate = 0.0        // per square foot
-    public var frameRate = 0.0       // per running foot
-    public var hingeRate = 0.0       // each
-
-    public init() {}
+/// What one door's price is made of. Multiplying these figures out by hand gives the price.
+public struct RateParts: Hashable, Sendable {
+    public var leafSqFt: Decimal
+    public var frameFt: Decimal
+    public var hinges: Int
 }
 
 /// A line of the order: identical doors, counted.
-public struct OrderLine: Identifiable, Codable, Hashable, Sendable {
+public struct OrderLine: Identifiable, Hashable, Sendable {
+    /// The same for the same doors whatever order they were read in.
     public var id: String
     public var tag: String?
     public var kind: Door.Kind
     public var width: Double
     public var height: Double
-    /// True when nobody has given a height and the usual one was used.
-    public var heightAssumed: Bool
+    /// Material and finish.
+    public var make: String?
+    /// The wide leaf's share of an unequal pair. A half otherwise.
+    public var share: Double
     public var clockwise = 0
     public var anticlockwise = 0
-    /// Doors with no hand: pairs, sliders and leaves that swing both ways.
     public var unhanded = 0
     public var openings: [Int] = []
+    /// How many of each opening there are, across the floors its sheet stands for.
+    public var each: [Int: Int] = [:]
+    /// True when nobody has given a height for at least one of these and the usual one was used.
+    public var heightAssumed: Bool
+    /// What one costs, and how that was worked out when it comes from the workshop's rates.
+    public var rate = Price.missing("No price yet")
+    public var parts: RateParts?
+    public var supplier: String?
 
     public var quantity: Int { clockwise + anticlockwise + unhanded }
+    public var amount: Money? { rate.known.map { $0 * quantity } }
 
-    /// Leaf sizes, one entry per leaf.
-    public func leaves(_ r: ShopRules, split: Double = 0.5) -> [(width: Double, height: Double)] {
+    /// Leaf sizes in whole millimetres, rounded down so that rounding never makes a leaf too big. The wide leaf comes first.
+    public func leaves(_ r: ShopRules) -> [(width: Double, height: Double)] {
         let clear = width - 2 * r.frameFace + 2 * r.rebate
-        let tall = height - r.frameFace + r.rebate - r.gap - r.floorGap
-        switch kind {
-        case .single: return [(clear - 2 * r.gap, tall)]
-        case .double, .unequal, .sliding, .lift:
-            let both = clear - 3 * r.gap
-            return [(both * split, tall), (both * (1 - split), tall)]
-        }
+        let tall = (height - r.frameFace + r.rebate - r.gap - r.floorGap).rounded(.down)
+        guard kind != .single else { return [((clear - 2 * r.gap).rounded(.down), tall)] }
+        let both = clear - 3 * r.gap
+        return [((both * share).rounded(.down), tall), ((both * (1 - share)).rounded(.down), tall)]
     }
 
     /// Sliding and lift doors are bought in, frame and all, so they add nothing to the workshop's own work or price.
     public var isBoughtIn: Bool { kind == .sliding || kind == .lift }
+    public var leavesEach: Int { kind == .single ? 1 : 2 }
 
-    public func leafArea(_ r: ShopRules) -> Double { isBoughtIn ? 0 : leaves(r).reduce(0) { $0 + $1.width * $1.height } * Double(quantity) / 1e6 }
-    /// Running metres of frame: two posts and a head.
-    public func frameLength(_ r: ShopRules) -> Double { isBoughtIn ? 0 : (2 * height + width) * Double(quantity) / 1000 }
-    /// Three hinges to a leaf, four above 2.4 m.
-    public func hinges() -> Int { isBoughtIn ? 0 : quantity * (kind == .single ? 1 : 2) * (height > 2400 ? 4 : 3) }
-
-    /// The price of one door to the rupee. Rounding the unit and not the total means quantity times rate is always the amount.
-    public func rate(_ r: ShopRules) -> Double {
-        guard quantity > 0 else { return 0 }
-        return ((leafArea(r) * 10.7639 * r.leafRate + frameLength(r) * 3.28084 * r.frameRate + Double(hinges()) * r.hingeRate) / Double(quantity)).rounded()
+    public func hingesEach(_ r: ShopRules) -> Int { isBoughtIn ? 0 : leavesEach * Int(max(0, height > r.tallFrom ? r.tallHinges : r.hinges)) }
+    /// Square feet of leaf, running feet of frame (two posts and a head) and hinges in one door.
+    public func parts(_ r: ShopRules) -> RateParts {
+        guard !isBoughtIn else { return RateParts(leafSqFt: 0, frameFt: 0, hinges: 0) }
+        return RateParts(leafSqFt: leaves(r).reduce(0) { $0 + Trade.squareFeet(max(0, $1.width), max(0, $1.height)) }, frameFt: Trade.feet(2 * height + width), hinges: hingesEach(r))
     }
+    public func leafSqFt(_ r: ShopRules) -> Decimal { parts(r).leafSqFt * Decimal(quantity) }
+    public func frameFt(_ r: ShopRules) -> Decimal { parts(r).frameFt * Decimal(quantity) }
+    public func hinges(_ r: ShopRules) -> Int { hingesEach(r) * quantity }
+}
 
-    public func price(_ r: ShopRules) -> Double { rate(r) * Double(quantity) }
+/// Things that are easily muddled: a pair is one opening, two leaves and one frame.
+public struct OrderCounts: Hashable, Sendable {
+    public var openings = 0, leaves = 0, frames = 0, boughtIn = 0, hinges = 0
 }
 
 public struct Order: Sendable {
     public var lines: [OrderLine]
     public var rules: ShopRules
 
-    public init(_ openings: [Opening], schedule: [ScheduleRow] = [], rules: ShopRules = ShopRules()) {
+    /// Doors go on one line only when everything a workshop would make differently is the same, not merely the tag.
+    public init(_ all: [Opening], schedule: [ScheduleRow] = [], rules: ShopRules = ShopRules(), prices: [LinePrice] = []) {
         self.rules = rules
         let rows = Dictionary(schedule.map { ($0.tag, $0) }, uniquingKeysWith: { a, _ in a })
         var lines: [String: OrderLine] = [:]
-        for o in openings where o.isOrdered {
-            // A person's figure wins, then the schedule, then the drawing.
-            let drawn = (o.drawnWidth / rules.widthStep).rounded() * rules.widthStep
-            let width = o.widthOverride ?? o.tag.flatMap { rows[$0]?.width } ?? drawn
-            let height = o.height ?? rules.usualHeight
-            let key = [o.tag ?? "~", o.door.kind.rawValue, String(Int(width.rounded())), String(Int(height.rounded()))].joined(separator: "|")
-            var line = lines[key] ?? OrderLine(id: key, tag: o.tag, kind: o.door.kind, width: width, height: height, heightAssumed: o.height == nil)
-            switch o.closing {
-            case .clockwise: line.clockwise += 1
-            case .anticlockwise: line.anticlockwise += 1
-            case nil: line.unhanded += 1
+        for var o in all where o.isOrdered {
+            if let t = o.tag, let row = rows[t] { o.scheduled = row }
+            let size = o.size(rules), door = o.door
+            // Leaves of an unequal pair are made to the same step as everything else.
+            let wide = door.kind == .unequal ? min(max(rules.stepped(size.width * door.share), 1), size.width - 1) : size.width / 2
+            let key = [o.tag ?? "~", door.kind.rawValue, String(Int(size.width.rounded())), String(Int(size.height.rounded())), door.kind == .unequal ? String(Int(wide)) : "", (o.make ?? "").lowercased(),
+                       door.doubleAction ? "both" : ""].joined(separator: "|")
+            var line = lines[key] ?? OrderLine(id: key, tag: o.tag, kind: door.kind, width: size.width, height: size.height, make: o.make, share: door.kind == .single ? 0.5 : wide / max(1, size.width), heightAssumed: false)
+            if size.heightFrom == .usual { line.heightAssumed = true }
+            switch o.hand {
+            case .clockwise: line.clockwise += o.count
+            case .anticlockwise: line.anticlockwise += o.count
+            case nil: line.unhanded += o.count
             }
             line.openings.append(o.id)
+            line.each[o.id] = o.count
             lines[key] = line
         }
-        self.lines = lines.values.sorted { a, b in
+        let given = Dictionary(prices.map { ($0.line, $0) }, uniquingKeysWith: { _, b in b })
+        self.lines = lines.values.map { l in
+            var l = l
+            l.openings.sort()
+            (l.rate, l.parts) = Order.price(l, rules, given[l.id])
+            l.supplier = given[l.id].flatMap { $0.supplier.isEmpty ? nil : $0.supplier }
+            return l
+        }.sorted { a, b in
             if (a.tag == nil) != (b.tag == nil) { return a.tag != nil }
             if a.tag != b.tag { return (a.tag ?? "").localizedStandardCompare(b.tag ?? "") == .orderedAscending }
             return a.width != b.width ? a.width > b.width : a.id < b.id
         }
     }
 
-    public var cutList: CutList { CutList.plan(CutList.pieces(self, extra: rules.postExtra), stock: rules.stock, kerf: rules.kerf) }
+    /// A price given for exactly this door comes first. Otherwise the workshop's rates apply, but only to doors it makes.
+    static func price(_ l: OrderLine, _ r: ShopRules, _ given: LinePrice?) -> (Price, RateParts?) {
+        if let given {
+            if given.isFree { return (.free, nil) }
+            if let p = given.price { return (p > .zero ? .amount(p) : .missing("Zero needs to be marked as free"), nil) }
+            if l.isBoughtIn { return (.missing(given.supplier.isEmpty ? "Ask the supplier" : "\(given.supplier) hasn't given a price"), nil) }
+        }
+        if l.isBoughtIn { return (.missing("Bought in, so it needs its supplier's price"), nil) }
+        guard let leaf = r.leafRate, let frame = r.frameRate, let hinge = r.hingeRate else {
+            let left = [("leaf", r.leafRate), ("frame", r.frameRate), ("hinge", r.hingeRate)].filter { $0.1 == nil }.map(\.0)
+            return (.missing(left.count == 3 ? "No rates are set" : "The \(left.joined(separator: " and ")) rate isn't set"), nil)
+        }
+        let p = l.parts(r), exact = p.leafSqFt * leaf.rupees + p.frameFt * frame.rupees + Decimal(p.hinges) * hinge.rupees
+        let step = max(1, r.rateStep.paise), steps = Trade.round(exact * 100 / Decimal(step), 0)
+        guard let m = Money(rupees: steps * Decimal(step) / 100), m > .zero else { return (.missing("Every rate is zero"), p) }
+        return (.amount(m), p)
+    }
+
+    public func line(for opening: Int) -> OrderLine? { lines.first { $0.openings.contains(opening) } }
+    public var cutList: CutList { CutList.plan(CutList.pieces(self), bars: rules.rack + rules.stock.map { CutList.Bar(length: $0) }, kerf: rules.kerf, trim: rules.endTrim) }
     public var quantity: Int { lines.reduce(0) { $0 + $1.quantity } }
-    public var leafArea: Double { lines.reduce(0) { $0 + $1.leafArea(rules) } }
-    public var frameLength: Double { lines.reduce(0) { $0 + $1.frameLength(rules) } }
-    public var hinges: Int { lines.reduce(0) { $0 + $1.hinges() } }
-    public var price: Double { lines.reduce(0) { $0 + $1.price(rules) } }
+    public var leafSqFt: Decimal { lines.reduce(0) { $0 + $1.leafSqFt(rules) } }
+    public var frameFt: Decimal { lines.reduce(0) { $0 + $1.frameFt(rules) } }
+    public var hinges: Int { lines.reduce(0) { $0 + $1.hinges(rules) } }
+    public var counts: OrderCounts {
+        lines.reduce(into: OrderCounts()) { c, l in
+            c.openings += l.quantity
+            if l.isBoughtIn { c.boughtIn += l.quantity } else { c.leaves += l.leavesEach * l.quantity; c.frames += l.quantity; c.hinges += l.hinges(rules) }
+        }
+    }
+    /// True once anything has a price.
+    public var isPriced: Bool { lines.contains { $0.rate.known != nil } }
+    /// The prices added up, with nothing taken off and no tax. Lines without a price are left out of it.
+    public var goods: Money { lines.compactMap(\.amount).reduce(.zero, +) }
     /// Timber in cubic feet, the unit it is bought in.
-    public var frameTimber: Double { frameLength * rules.frameFace * rules.frameDepth / 1e6 * 35.3147 }
+    public var frameTimber: Double { frameFt.double * rules.frameFace * rules.frameDepth / (304.8 * 304.8) }
 }

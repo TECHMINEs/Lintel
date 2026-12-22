@@ -30,7 +30,8 @@ struct PlanCanvas: NSViewRepresentable {
         v.project = project
         v.onMeasure = onMeasure
         v.changes = project.mode == .compare ? project.comparison?.changes : nil
-        v.flagged = Set(sheet.findings.filter { $0.weight == .wrong }.flatMap(\.openings))
+        v.flagged = Set(project.local.issues.filter { $0.need != nil && $0.finding != nil }.flatMap(\.openings))
+        v.pointed = sheet.pointed
         v.openings = sheet.openings
         v.orphans = sheet.plan?.orphanTags ?? []
         v.paper = project.paper
@@ -54,6 +55,7 @@ final class CanvasView: NSView {
     var openings: [Opening] = []
     var orphans: [DoorTag] = []
     var flagged: Set<Int> = []
+    var pointed: Set<Int> = []
     var changes: [Change]?
     var tool: ProjectModel.Tool = .select { didSet { if tool != oldValue { clicks = []; window?.invalidateCursorRects(for: self) } } }
     var paper = false { didSet { if paper != oldValue { picture = nil; render() } } }
@@ -296,14 +298,14 @@ final class CanvasView: NSView {
     }
 
     private func draw(_ o: Opening, open: Double, _ ctx: CGContext, tint: CGColor? = nil, label: Bool = true) {
-        let d = o.door, chosen = o.id == selection && changes == nil, over = o.id == hover
+        let d = o.door, chosen = o.id == selection && changes == nil, over = o.id == hover || (changes == nil && pointed.contains(o.id))
         let muted = o.review == .rejected || d.kind == .lift
         let color = tint ?? (muted ? CGColor(gray: paper ? 0.55 : 0.5, alpha: 1) : Ink.cgRed)
         let unsure = o.isUnsure
         let k = max(1, min(2.2, zoom / max(fitZoom, 1e-12) * 0.5))
         ctx.saveGState()
         ctx.setLineCap(.butt)
-        let fill = muted ? 0 : chosen ? 0.38 : over ? 0.3 : o.review == .accepted ? 0.24 : 0.14
+        let fill = muted ? 0 : chosen ? 0.38 : over ? 0.3 : o.isAccepted ? 0.24 : 0.14
 
         if d.swings {
             for l in d.leaves {
@@ -374,7 +376,7 @@ final class CanvasView: NSView {
             plate(words, roomy && !muted ? CGPoint(x: at.x + away.x * 22, y: at.y + away.y * 18) : at, size, muted ? CGColor(gray: 0.3, alpha: 1) : color, flagged.contains(o.id), ctx, light: muted)
         }
         if roomy, !muted {
-            let words = "\(Int(o.width.rounded()))" + (o.closing.map { $0 == .clockwise ? " ↻" : " ↺" } ?? ""), at = behind(words, 11)
+            let words = "\(Int(o.width.rounded()))" + (o.hand.map { $0 == .clockwise ? " ↻" : " ↺" } ?? ""), at = behind(words, 11)
             let text = NSAttributedString(string: words, attributes: [.font: mono(11.5), .foregroundColor: paper ? NSColor.black : NSColor.white]), s = text.size()
             let box = CGRect(x: at.x - s.width / 2 - 3, y: at.y - s.height / 2, width: s.width + 6, height: s.height)
             ctx.setFillColor(CGColor(gray: paper ? 1 : 0, alpha: 0.85)); ctx.fill(box)
@@ -595,8 +597,9 @@ final class CanvasView: NSView {
         guard let sheet, changes == nil else { return super.keyDown(with: e) }
         switch e.keyCode {
         case 53: if tool != .select { clicks = []; project?.tool = .select } else { sheet.selection = nil }   // Escape
-        case 124, 125, 48 where !e.modifierFlags.contains(.shift): sheet.step(1)                             // right, down, Tab
-        case 123, 126, 48: sheet.step(-1)
+        case 124, 125: sheet.step(1)                                                                         // right, down
+        case 48: sheet.step(e.modifierFlags.contains(.shift) ? -1 : 1)                                        // Tab
+        case 123, 126: sheet.step(-1)
         case 36: if let s = sheet.selection { run(.show(s)) }                                                // Return
         default:
             switch e.charactersIgnoringModifiers?.lowercased() {

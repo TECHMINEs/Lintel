@@ -99,14 +99,15 @@ struct SolidButton: ButtonStyle {
 struct LineButton: ButtonStyle {
     var active = false
     var tint: Color = Ink.white
+    var size: CGFloat = 13
     @Environment(\.isEnabled) private var enabled
     @State private var over = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.text(13, .medium))
+            .font(.text(size, .medium))
             .foregroundStyle(active ? .black : over ? tint : Ink.body)
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, size * 0.92).padding(.vertical, size * 0.46)
             .background(Chamfer(cut: 6).fill(active ? tint : configuration.isPressed ? Ink.line : over ? Ink.raised : Ink.panel))
             .overlay(Chamfer(cut: 6).strokeBorder(active ? tint : over ? Ink.stroke : Ink.line))
             .opacity(enabled ? 1 : 0.35)

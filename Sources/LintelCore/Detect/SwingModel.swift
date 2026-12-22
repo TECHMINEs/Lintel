@@ -5,7 +5,20 @@ import Foundation
 /// A small set of shallow decision trees, each correcting the ones before it (gradient boosting).
 /// It weighs the same fifteen measurements a person would look at, and is fitted by `lintel train`
 /// on the tuning half of FloorPlanCAD. There is no neural network and nothing leaves the Mac.
+///
+/// The labels it was fitted on may not be used commercially, so a build can leave it out: with `RULES_ONLY` defined, the
+/// fitted numbers aren't compiled in at all, and hand-written rules score the swings. See docs/MODEL.md.
 public struct SwingModel: Sendable {
+    /// Where the numbers come from.
+    public enum Origin: String, Sendable, Codable {
+        /// Fitted on FloorPlanCAD, whose labels are licensed CC BY-NC 4.0. The published accuracy is for this one.
+        case research
+        /// Written by hand from what a door looks like. Never fitted, and never measured on real drawings.
+        case rules
+        /// Fitted by someone else with `lintel train`.
+        case own
+    }
+
     /// Three questions deep: nodes 0...6 ask, leaves 0...7 answer.
     struct Tree: Sendable {
         var feature: [Int]
@@ -21,16 +34,39 @@ public struct SwingModel: Sendable {
 
     var bias: Double
     var trees: [Tree]
+    public var origin = Origin.own
 
     public func probability(_ f: SwingFeatures) -> Double { probability(f.vector) }
 
     public func probability(_ x: [Double]) -> Double {
         var z = bias
+        if origin == .rules { z += Self.weigh(x) }
         for t in trees { z += t.value(x) }
         return 1 / (1 + exp(-z))
     }
 
-    public static let standard = SwingModel(encoded: SwingModelData.trees) ?? SwingModel(bias: 0, trees: [])
+    /// The scoring in this build. There is exactly one, and nothing to fall back on: a build whose model can't be read stops
+    /// at once, where one that quietly scored every curve a half would order basins as doors.
+    public static let standard: SwingModel = {
+        #if RULES_ONLY
+        return .rules
+        #else
+        guard var m = SwingModel(encoded: SwingModelData.trees), !m.trees.isEmpty else { preconditionFailure("The scoring model in this build is damaged.") }
+        m.origin = .research
+        return m
+        #endif
+    }()
+
+    /// What a door looks like, in numbers chosen by hand: a leaf that runs from its hinge to where the arc starts, something
+    /// solid at both sides of the gap, a wall in line with it, clear floor under it, and a size a person fits through.
+    public static let rules: SwingModel = { var m = SwingModel(bias: -4.2, trees: []); m.origin = .rules; return m }()
+
+    private static func weigh(_ x: [Double]) -> Double {
+        let width = x[1] * 1000, tooSmall = max(0, 575 - width) / 70, tooLarge = max(0, width - 1300) / 200
+        let shape = 3.0 * x[2] + 0.6 * x[3] + 1.6 * x[12] - 1.6 * x[11] - 0.8 * x[14]
+        let place = 1.2 * (x[5] + x[6]) + 0.9 * (x[7] + x[8]) + 0.5 * x[13]
+        return shape + place - 1.6 * x[9] - 1.8 * x[10] - tooSmall - tooLarge
+    }
 
     // MARK: - Storage: one line per tree
 

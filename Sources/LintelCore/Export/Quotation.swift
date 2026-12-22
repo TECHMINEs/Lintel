@@ -1,93 +1,81 @@
 import CoreGraphics
 import Foundation
 
-/// The commercial side of an order.
-public struct QuoteTerms: Codable, Hashable, Sendable {
-    public var firm = ""
-    public var address = ""
-    public var gstin = ""
-    public var client = ""
-    public var number = ""
-    /// Percent. 18 is where doors usually fall, but the rate is the firm's to confirm.
-    public var gst = 18.0
-    public var validDays = 30.0
-    public var notes = "Fitting, polish and transport are not included unless stated."
-    public init() {}
-}
-
+/// The quotation a client receives. It shows figures the order worked out and does no sums of its own.
+/// Suppliers, exclusions and file names are the firm's business and stay out of it.
 public enum Quotation {
-    public struct Total: Equatable, Sendable { public var goods: Double, tax: Double, whole: Double }
-
-    /// Rounded once, at the end of each figure, so the page always adds up.
-    public static func total(_ order: Order, _ t: QuoteTerms) -> Total {
-        let goods = order.price, tax = (goods * t.gst / 100).rounded()
-        return Total(goods: goods, tax: tax, whole: goods + tax)
-    }
-
-    public static func pdf(_ order: Order, terms: QuoteTerms, details: OrderDetails, fonts: OrderSheet.Fonts = .init()) -> Data {
-        let page = CGSize(width: 595, height: 842), margin = 44.0, right = page.width - margin
-        var media = CGRect(origin: .zero, size: page)
-        let out = NSMutableData()
-        guard let consumer = CGDataConsumer(data: out), let ctx = CGContext(consumer: consumer, mediaBox: &media, [kCGPDFContextTitle: "Quotation, \(details.project)"] as CFDictionary) else { return Data() }
-        let pen = OrderSheet.Pen(ctx: ctx, fonts: fonts), soft = OrderSheet.soft, ink = OrderSheet.ink
+    public static func pdf(_ t: Takeoff, fonts: Fonts = Fonts()) -> Data {
+        let terms = t.setup.terms, r = t.order.rules, margin = 44.0, right = 595 - margin
+        let cols = [("Door", margin), ("Size", margin + 190), ("Qty", margin + 296), ("Rate", margin + 396), ("Amount", right)]
         let day = Date.FormatStyle.dateTime.day().month(.wide).year().locale(Locale(identifier: "en_IN"))
-        let cols = [("Door", margin), ("Size", margin + 178), ("Qty", margin + 300), ("Rate", margin + 398), ("Amount", right)]
-        var y = 0.0, number = 0
+        let until = Calendar.current.date(byAdding: .day, value: terms.validDays, to: t.date) ?? t.date
 
-        func open() {
-            ctx.beginPDFPage(nil)
-            number += 1
-            pen.text(terms.firm.isEmpty ? "Your firm's name" : terms.firm, margin, page.height - 62, 20, font: fonts.display, color: terms.firm.isEmpty ? soft : ink, width: 330)
-            pen.text([terms.address, terms.gstin.isEmpty ? "" : "GSTIN \(terms.gstin)"].filter { !$0.isEmpty }.joined(separator: "   "), margin, page.height - 78, 8.5, color: soft, width: 380)
-            pen.text("Quotation", right, page.height - 62, 20, font: fonts.display, color: OrderSheet.red, right: true)
-            pen.text(details.date.formatted(day), right, page.height - 78, 8.5, color: soft, right: true)
-            pen.line(margin, page.height - 92, right, page.height - 92, 1.4, ink)
-            pen.text("Page \(number)", right, 28, 8, color: soft, right: true)
-            y = page.height - 118
+        func head(_ p: Paper) {
+            let top = p.page.height, named = !terms.firm.trimmingCharacters(in: .whitespaces).isEmpty
+            p.pen.text(named ? terms.firm : "Your firm's name", margin, top - 62, 20, font: fonts.display, color: named ? Pen.ink : Pen.soft, width: 350)
+            var y = top - 78
+            for l in p.pen.wrap(terms.address, 8.5, width: 380).prefix(4) where !l.isEmpty { p.pen.text(l, margin, y, 8.5, color: Pen.soft); y -= 11 }
+            if !terms.gstin.isEmpty { p.pen.text("GSTIN \(terms.gstin)", margin, y, 8.5, color: Pen.soft, width: 380); y -= 11 }
+            p.pen.text("Quotation", right, top - 62, 20, font: fonts.display, color: Pen.red, right: true)
+            p.pen.text(terms.label.isEmpty ? t.dateText : "No. \(terms.label)", right, top - 78, 8.5, color: Pen.soft, right: true, width: 160)
+            if !terms.label.isEmpty { p.pen.text(t.dateText, right, top - 89, 8.5, color: Pen.soft, right: true) }
+            y = min(y, top - 89) - 1
+            p.pen.line(margin, y, right, y, 1.4, Pen.ink)
+            p.y = y - 26
         }
-        func heads() {
-            for (i, c) in cols.enumerated() { pen.text(c.0, c.1, y, 8.5, font: fonts.strong, color: soft, right: i > 1) }
-            y -= 7; pen.line(margin, y, right, y, 0.8, ink); y -= 18
-        }
-        func room(_ h: Double, table: Bool = false) { if y - h < 54 { ctx.endPDFPage(); open(); if table { heads() } } }
-
-        open()
-        for (name, v) in [("For", terms.client), ("Project", details.project), ("Quotation no.", terms.number), ("Valid until", details.date.addingTimeInterval(terms.validDays * 86_400).formatted(day))] where !v.isEmpty {
-            pen.text(name, margin, y, 9, color: soft); pen.text(v, margin + 76, y, 10, font: fonts.strong, width: 400); y -= 16
-        }
-        y -= 16
-        heads()
-        for l in order.lines {
-            room(34, table: true)
-            let kind = "\(l.kind.title.lowercased()) door"
-            pen.text(l.tag.map { "\($0), \(kind)" } ?? kind.prefix(1).uppercased() + kind.dropFirst(), cols[0].1, y, 10, font: fonts.strong, width: 170)
-            pen.text("\(Int(l.width.rounded())) x \(Int(l.height.rounded())) mm", cols[1].1, y, 9.5)
-            pen.text("\(l.quantity)", cols[2].1, y, 9.5, right: true)
-            if l.isBoughtIn { pen.text("quoted separately", cols[4].1, y, 9.5, color: soft, right: true) } else {
-                pen.text(Rupees.text(l.rate(order.rules)), cols[3].1, y, 9.5, right: true)
-                pen.text(Rupees.text(l.price(order.rules)), cols[4].1, y, 10, font: fonts.strong, right: true)
+        return Paper.make(title: "Quotation, \(t.project)", fonts: fonts, margin: margin, draft: t.draftReason(.quotation), foot: terms.label.isEmpty ? "" : "Quotation \(terms.label)", head: head) { p in
+            let pen = p.pen
+            for (name, v) in [("For", terms.client), ("Project", t.project), ("Valid until", until.formatted(day))] where !v.isEmpty {
+                pen.text(name, margin, p.y, 9, color: Pen.soft)
+                p.passage(v, margin + 76, 10, font: fonts.strong, width: right - margin - 76)
+                p.y -= 2
             }
-            y -= 12
-            pen.text(l.isBoughtIn ? "From its own supplier, frame included" : "Leaf \(OrderExport.leafText(l, order.rules)), frame \(Int(order.rules.frameDepth)) x \(Int(order.rules.frameFace))", cols[0].1, y, 8, color: soft, width: 290)
-            y -= 8; pen.line(margin, y, right, y); y -= 16
+            p.y -= 14
+            func heads() {
+                for (i, c) in cols.enumerated() { pen.text(c.0, c.1, p.y, 8.5, font: fonts.strong, color: Pen.soft, right: i > 1) }
+                p.y -= 7; pen.line(margin, p.y, right, p.y, 0.8, Pen.ink); p.y -= 18
+            }
+            heads()
+            for (n, l) in t.order.lines.enumerated() {
+                let about = [l.make, l.isBoughtIn ? "Frame included" : "Leaf \(OrderExport.leafText(l, r)), frame \(Int(r.frameDepth)) x \(Int(r.frameFace))"].compactMap { $0 }.joined(separator: ". ")
+                let small = pen.wrap(about, 8, width: 280)
+                // The last line takes the totals with it, so they never stand alone on a page.
+                p.need(26 + 10 * Double(small.count) + (n == t.order.lines.count - 1 ? 130 : 0), again: heads)
+                pen.text(l.name, cols[0].1, p.y, 10, font: fonts.strong, width: 182)
+                pen.text("\(l.sizeText) mm", cols[1].1, p.y, 9.5)
+                pen.text("\(l.quantity)", cols[2].1, p.y, 9.5, right: true)
+                pen.text(l.rate.text, cols[3].1, p.y, 9.5, color: l.rate.known == nil ? Pen.soft : Pen.ink, right: true)
+                if let a = l.amount { pen.text(a.text(), cols[4].1, p.y, 10, font: fonts.strong, right: true) } else { pen.text("to follow", cols[4].1, p.y, 9.5, color: Pen.soft, right: true) }
+                p.y -= 12
+                for s in small { pen.text(s, cols[0].1, p.y, 8, color: Pen.soft); p.y -= 10 }
+                p.y += 2; pen.line(margin, p.y, right, p.y); p.y -= 16
+            }
+            p.need(120)
+            if let q = t.quote, q.lines.contains(where: { $0.amount != nil }) {
+                var rows: [(String, Money)] = [(q.isComplete ? "Total before tax" : "Lines priced so far", q.goods)]
+                if q.discount > .zero { rows += [("Less \(terms.discount.fixedShort)%", Money.zero - q.discount), ("After discount", q.net)] }
+                rows.append(("GST at \(terms.gst.fixedShort)%", q.tax))
+                for (name, v) in rows {
+                    pen.text(name, cols[3].1, p.y, 9.5, color: Pen.soft, right: true); pen.text(v.text(), right, p.y, 10, font: fonts.strong, right: true); p.y -= 17
+                }
+                p.y -= 7; pen.line(cols[2].1 - 30, p.y + 16, right, p.y + 16, 0.8, Pen.ink)
+                pen.text(q.isComplete ? "Total" : "So far", cols[3].1, p.y, 12, font: fonts.display, right: true)
+                pen.text(q.payable.text(), right, p.y, 14, font: fonts.display, right: true)
+                p.y -= 24
+                if q.isComplete { p.passage(q.payable.words, margin, 9, color: Pen.soft, width: right - margin) }
+                else { p.passage("\(q.missing.count == 1 ? "One line has" : "\(q.missing.count) lines have") no price yet, so this is not the full amount.", margin, 9, color: Pen.red, width: right - margin) }
+            } else { p.passage("Nothing is priced yet.", margin, 9, color: Pen.red, width: right - margin) }
+            p.y -= 18
+            p.need(110)
+            if !terms.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                pen.text("Notes", margin, p.y, 10, font: fonts.display); p.y -= 15
+                p.passage(terms.notes, margin, 9, color: Pen.soft, width: right - margin)
+            }
+            p.passage("Sizes were read from the drawing and will be confirmed on site before work starts.", margin, 9, color: Pen.soft, width: right - margin)
+            p.need(48)
+            pen.line(right - 150, 84, right, 84, 0.6, Pen.ink)
+            pen.text("For \(terms.firm.isEmpty ? "the firm" : terms.firm)", right, 70, 8.5, color: Pen.soft, right: true, width: 220)
+            if !t.isFinal(.quotation) { OrderSheet.list(t.blocking(.quotation), p, fonts, "Settle these before sending") }
         }
-        let t = total(order, terms)
-        room(120)
-        for (name, v, big) in [("Total before tax", t.goods, false), ("GST at \(terms.gst.formatted())%", t.tax, false), ("Total", t.whole, true)] {
-            if big { y -= 7; pen.line(cols[2].1 - 30, y + 16, right, y + 16, 0.8, ink) }
-            pen.text(name, cols[3].1, y, big ? 12 : 9.5, font: big ? fonts.display : fonts.body, color: big ? ink : soft, right: true)
-            pen.text(Rupees.text(v), right, y, big ? 14 : 10, font: big ? fonts.display : fonts.strong, right: true)
-            y -= big ? 24 : 17
-        }
-        pen.text(Rupees.words(t.whole), margin, y, 9, color: soft, width: right - margin)
-        y -= 34
-        room(70)
-        if !terms.notes.isEmpty { pen.text("Notes", margin, y, 10, font: fonts.display); y -= 15; pen.text(terms.notes, margin, y, 9, color: soft, width: right - margin); y -= 15 }
-        pen.text("Sizes were read from the drawing and will be confirmed on site before work starts.", margin, y, 9, color: soft)
-        pen.line(right - 150, 84, right, 84, 0.6, ink)
-        pen.text("For \(terms.firm.isEmpty ? "the firm" : terms.firm)", right, 70, 8.5, color: soft, right: true, width: 220)
-        ctx.endPDFPage()
-        ctx.closePDF()
-        return out as Data
     }
 }

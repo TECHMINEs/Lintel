@@ -126,8 +126,8 @@ import Testing
     @Test func dimensionsGiveThePlotScale() throws {
         let s = try #require(ScaleReader.read(sample("pdf")))
         #expect(abs(s.millimetresPerUnit / (50 * 25.4 / 72) - 1) < 1e-9)
-        #expect(s.ratio(onPaper: true) == "1:50")
-        guard case .dimensions(let agree, _) = s.source else { Issue.record("wrong source"); return }
+        #expect(s.ratio(paperUnit: ScaleReader.paperPoint) == "1:50")
+        guard case .dimensions(let agree, _, nil) = s.source else { Issue.record("wrong source"); return }
         #expect(agree >= 10)
         #expect(s.isTrusted)
     }
@@ -152,7 +152,7 @@ import Testing
     @Test func scaleIsBorrowedOnlyFromSheetsPlottedAlike() throws {
         var d = try sample("pdf")
         let real = 50 * 25.4 / 72
-        let good = try #require(ScaleReader.borrow(Scale(millimetresPerUnit: real, source: .dimensions(agreeing: 9, read: 9)), from: "Sheet 2", for: d))
+        let good = try #require(ScaleReader.borrow(Scale(millimetresPerUnit: real, source: .dimensions(agreeing: 9, read: 9, doubt: nil)), from: "Sheet 2", for: d))
         #expect(good.isTrusted)
         // With no sizes to confirm it, the borrowed scale is used but not vouched for.
         d.texts = []

@@ -11,7 +11,14 @@ public enum DrawingFile {
         return try read(data, fileExtension: url.pathExtension, page: page)
     }
 
-    public static func read(_ data: Data, fileExtension: String, page: Int = 0) throws -> Drawing {
+    /// `stop` ends the work early when the result is no longer wanted.
+    public static func read(_ data: Data, fileExtension: String, page: Int = 0, stop: Stopper? = nil) throws -> Drawing {
+        guard extensions.contains(fileExtension.lowercased()) else { throw ImportError.unsupported(fileExtension) }
+        guard !data.isEmpty else { throw ImportError.unreadable("This file is empty. It may not have finished copying or downloading.") }
+        return try Stopper.$current.withValue(stop) { try open(data, fileExtension, page) }
+    }
+
+    private static func open(_ data: Data, _ fileExtension: String, _ page: Int) throws -> Drawing {
         switch fileExtension.lowercased() {
         case "pdf": return try PDFReader.read(data, page: page)
         case "dxf": return try DXFReader.read(data)

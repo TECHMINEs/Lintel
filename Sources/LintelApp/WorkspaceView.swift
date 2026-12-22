@@ -6,7 +6,7 @@ struct WorkspaceView: View {
     var control: CanvasControl
     @State private var measured: Measured?
 
-    struct Measured: Identifiable { let id = UUID(); var length: Double }
+    struct Measured: Identifiable { let id = UUID(); var line: Segment }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,19 +14,22 @@ struct WorkspaceView: View {
             Rule()
             if let sheet = project.sheet {
                 switch sheet.state {
-                case .waiting, .reading: ReadingView(name: project.name, isPicture: ImageReader.extensions.contains(project.url?.pathExtension.lowercased() ?? ""))
+                case .waiting, .reading: ReadingView(name: project.name, isPicture: ImageReader.extensions.contains(project.ext))
                 case .failed(let why): Trouble(title: "This sheet can't be read", detail: why, action: ("Open another", project.choose))
                 case .ready:
                     switch project.mode {
                     case .plan: plan(sheet)
-                    case .order: OrderView(project: project)
+                    case .order: OrderView(project: project, control: control)
                     case .compare: CompareView(project: project, sheet: sheet, control: control)
                     }
                 }
             }
         }
         .sheet(item: $measured) { m in
-            ScaleSheet(length: m.length) { mm in project.sheet?.setScale(mm / m.length); project.tool = .select; control.send(.fit) } cancel: { project.tool = .select }
+            ScaleSheet { mm in
+                if let s = Scale.measured(from: m.line.a, to: m.line.b, millimetres: mm) { project.sheet?.setScale(s, between: m.line) } else { project.problem = "Those two points are too close together to measure by." }
+                project.tool = .select; control.send(.fit)
+            } cancel: { project.tool = .select }
         }
     }
 
@@ -35,7 +38,7 @@ struct WorkspaceView: View {
             Sidebar(project: project, sheet: sheet, control: control).frame(width: 288)
             Rule(vertical: true)
             ZStack(alignment: .bottom) {
-                PlanCanvas(project: project, sheet: sheet, control: control) { a, b in measured = Measured(length: a.distance(to: b)) }
+                PlanCanvas(project: project, sheet: sheet, control: control) { a, b in measured = Measured(line: Segment(a, b)) }
                 if sheet.isDoorless, project.tool == .select { doorless(sheet) }
                 VStack(spacing: 10) {
                     if project.tool != .select { hint }
@@ -55,10 +58,12 @@ struct WorkspaceView: View {
             .background(Chamfer(cut: 7).fill(Ink.white))
     }
 
+    private func blank(_ s: SheetModel) -> Bool { s.drawing.map { $0.strokes.isEmpty && $0.texts.isEmpty } ?? false }
+
     private func doorless(_ sheet: SheetModel) -> some View {
         VStack(spacing: 12) {
-            Text("No doors found on this sheet").font(.display(22)).foregroundStyle(Ink.white)
-            Text(sheet.drawing?.isTraced == true ? "This is a picture, and small or blurred ones hide the door swings. Try a sharper scan, at least 100 pixels to a metre, or add the doors by hand." : "If doors are drawn here, the scale may be wrong. Set it by measuring something you know, or add the doors by hand.")
+            Text(blank(sheet) ? "This sheet is blank" : "No doors found on this sheet").font(.display(22)).foregroundStyle(Ink.white)
+            Text(blank(sheet) ? "It opened, and there is nothing drawn on it. The plan may be on another page, or on a layer that was switched off when the file was made." : sheet.drawing?.isTraced == true ? "This is a picture, and small or blurred ones hide the door swings. Try a sharper scan, at least 100 pixels to a metre, or add the doors by hand." : "If doors are drawn here, the scale may be wrong. Set it by measuring something you know, or add the doors by hand.")
                 .multilineTextAlignment(.center).foregroundStyle(Ink.dim).frame(width: 380).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Set the scale") { project.tool = .measure }.buttonStyle(LineButton())
@@ -89,10 +94,11 @@ struct TopBar: View {
                     .labelsHidden().fixedSize()
                 }
                 Spacer()
+                SavingMark(project: project)
                 ExportMenu(project: project)
                 Button("Open") { project.choose() }.buttonStyle(LineButton())
             }
-            ModeSwitch(mode: $project.mode, waiting: project.sheet?.findings.filter { $0.weight == .wrong }.count ?? 0)
+            ModeSwitch(mode: $project.mode, waiting: project.takeoff.blocking(.order).count)
         }
         .padding(.horizontal, 14).frame(height: 54).background(Ink.floor)
         .background(WindowDrag())
@@ -107,11 +113,30 @@ struct TopBar: View {
                 Button { project.mode = .plan; project.tool = .measure } label: {
                     HStack(spacing: 5) {
                         Rectangle().fill(scale.isTrusted ? Ink.good : Ink.red).frame(width: 6, height: 6)
-                        Text([scale.ratio(onPaper: sheet.drawing?.isPaper ?? false), scale.explanation].compactMap { $0 }.joined(separator: ". ")).font(.text(11)).foregroundStyle(over ? Ink.white : scale.isTrusted ? Ink.dim : Ink.red).lineLimit(1)
+                        Text([scale.ratio(paperUnit: sheet.drawing?.paperUnit), scale.explanation].compactMap { $0 }.joined(separator: ". ")).font(.text(11)).foregroundStyle(over ? Ink.white : scale.isTrusted ? Ink.dim : Ink.red).lineLimit(1)
                     }
                 }
                 .buttonStyle(.plain).onHover { over = $0 }.help("Click to set the scale by measuring something on the plan")
             }
+        }
+    }
+}
+
+/// Says nothing while all is well. When work can't be saved it says so, and stays until it can.
+struct SavingMark: View {
+    var project: ProjectModel
+    var body: some View {
+        switch project.saving {
+        case .failed(let why):
+            HStack(spacing: 8) {
+                Rectangle().fill(Ink.red).frame(width: 7, height: 7)
+                Text("Not saved").font(.text(12, .semibold)).foregroundStyle(Ink.white)
+                Button("Try again") { project.flush() }.buttonStyle(LineButton(size: 12))
+                Button("Save a copy…") { project.saveAs() }.buttonStyle(LineButton(size: 12))
+            }
+            .help(why).accessibilityElement(children: .contain)
+        case .conflict: Text("Changed somewhere else").font(.text(12, .semibold)).foregroundStyle(Ink.red)
+        case .nothing, .waiting, .saved: EmptyView()
         }
     }
 }
@@ -155,14 +180,17 @@ struct ExportMenu: View {
             .disabled(project.sheet?.state != .ready)
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(ProjectModel.Export.allCases) { e in Row(e: e) { shown = false; project.export(e) } }
+                    ForEach(ProjectModel.Export.allCases) { e in Row(e: e, status: e == .marked ? nil : (project.takeoff.isFinal(e.output), project.takeoff.blocking(e.output).count)) { shown = false; project.export(e) } }
+                    Rule().padding(.vertical, 6)
+                    Button("Export everything to a folder…") { shown = false; project.exportAll() }.buttonStyle(LineButton()).frame(maxWidth: .infinity).padding(.bottom, 4)
                 }
-                .padding(8).frame(width: 320).background(Ink.panel)
+                .padding(8).frame(width: 372).background(Ink.panel)
             }
     }
 
     private struct Row: View {
         var e: ProjectModel.Export
+        var status: (final: Bool, open: Int)?
         var action: () -> Void
         @State private var over = false
         var body: some View {
@@ -174,6 +202,7 @@ struct ExportMenu: View {
                         Text(e.detail).font(.text(12)).foregroundStyle(Ink.dim)
                     }
                     Spacer()
+                    if let status { Text(status.final ? "Ready" : "Draft, \(status.open)").font(.text(11, .medium)).foregroundStyle(status.final ? Ink.good : Ink.red).help(status.final ? "Nothing left to settle" : "\(status.open) things to settle first. A draft says so on every page.") }
                 }
                 .padding(9).background(over ? Ink.raised : .clear).contentShape(Rectangle())
             }
@@ -202,7 +231,6 @@ struct CanvasBar: View {
 }
 
 struct ScaleSheet: View {
-    var length: Double
     var apply: (Double) -> Void
     var cancel: () -> Void
     @State private var text = ""

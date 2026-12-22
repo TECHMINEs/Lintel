@@ -14,8 +14,9 @@ public final class PlanRenderer: @unchecked Sendable {
     public init(drawing: Drawing, pdfData: Data? = nil, page: Int = 0, picture: CGImage? = nil) {
         self.drawing = drawing
         self.page = page
-        self.picture = picture
-        pdf = pdfData.flatMap { CGDataProvider(data: $0 as CFData) }.flatMap { CGPDFDocument($0) }
+        // A straightened picture is the one everything was read from, so it is the one to show.
+        self.picture = drawing.picture ?? picture
+        pdf = drawing.picture != nil ? nil : pdfData.flatMap { CGDataProvider(data: $0 as CFData) }.flatMap { CGPDFDocument($0) }
     }
 
     /// Draws the sheet in drawing units. The caller sets the transform first. `hairline` is one device pixel in drawing units.
@@ -101,40 +102,57 @@ public final class PlanRenderer: @unchecked Sendable {
         return p
     }
 
-    /// The sheet with every ordered door marked, as a one-page PDF.
-    public func markedPDF(openings: [Opening], naming: HandNaming, title: String) -> Data {
+    /// Every sheet with its doors marked, one page to a sheet.
+    ///
+    /// Doors on the order are solid red. Those left out are dashed and grey, so that a wrong exclusion shows as plainly as a wrong door.
+    public static func markedPDF(_ sheets: [(renderer: PlanRenderer, openings: [Opening])], naming: HandNaming, title: String) -> Data {
+        let out = NSMutableData()
+        var first = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let consumer = CGDataConsumer(data: out), let ctx = CGContext(consumer: consumer, mediaBox: &first, [kCGPDFContextTitle: title, kCGPDFContextCreator: "Lintel"] as CFDictionary) else { return Data() }
+        for s in sheets { s.renderer.mark(s.openings, naming: naming, in: ctx) }
+        ctx.closePDF()
+        return out as Data
+    }
+
+    private func mark(_ openings: [Opening], naming: HandNaming, in ctx: CGContext) {
         let b = drawing.bounds
         // Keep PDF sheets at their own size. Scale others to fit an A3 page.
-        let k = pdf != nil ? 1 : min(1190 / b.width, 842 / b.height)
+        let k = pdf != nil ? 1 : drawing.paperUnit.map { $0 / ScaleReader.paperPoint } ?? min(1190 / max(b.width, 1e-9), 842 / max(b.height, 1e-9))
         var media = CGRect(x: 0, y: 0, width: b.width * k, height: b.height * k)
-        let out = NSMutableData()
-        guard let consumer = CGDataConsumer(data: out), let ctx = CGContext(consumer: consumer, mediaBox: &media, [kCGPDFContextTitle: title] as CFDictionary) else { return Data() }
-        ctx.beginPDFPage(nil)
+        ctx.beginPage(mediaBox: &media)
+        ctx.saveGState()
         ctx.scaleBy(x: k, y: k)
         ctx.translateBy(x: -b.minX, y: -b.minY)
         draw(in: ctx, hairline: 0.4 / k)
-        let red = CGColor(srgbRed: 0.9, green: 0.05, blue: 0.08, alpha: 1), line = 1.2 / k
-        for o in openings where o.isOrdered {
-            let d = o.door
-            ctx.setStrokeColor(red); ctx.setLineWidth(line)
+        let red = CGColor(srgbRed: 0.9, green: 0.05, blue: 0.08, alpha: 1), grey = CGColor(gray: 0.45, alpha: 1), white = CGColor(gray: 1, alpha: 1)
+        for o in openings {
+            let d = o.door, on = o.isOrdered, color = on ? red : grey
+            ctx.saveGState()
+            ctx.setStrokeColor(color); ctx.setLineWidth((on ? 1.2 : 0.8) / k)
+            if !on { ctx.setLineDash(phase: 0, lengths: [3 / k, 2 / k]) }
             if d.swings {
                 for l in d.leaves {
-                    ctx.addPath(Self.wedge(l)); ctx.setFillColor(red.copy(alpha: 0.13)!); ctx.fillPath()
+                    if on { ctx.addPath(Self.wedge(l)); ctx.setFillColor(red.copy(alpha: 0.13)!); ctx.fillPath() }
                     ctx.move(to: l.hinge.cg); ctx.addLine(to: l.tip.cg); ctx.strokePath()
                 }
             }
             ctx.move(to: d.opening.a.cg); ctx.addLine(to: d.opening.b.cg); ctx.strokePath()
-            let label = [o.tag ?? "#\(o.id)", String(Int(o.width.rounded())), o.closing.map { String($0.symbol) }].compactMap { $0 }.joined(separator: " · ")
-            let at = d.opening.midpoint + (d.opensToward ?? d.opening.direction.perpendicular) * (-d.width * 0.22)
-            let size = min(d.width * 0.13, 9 / k)
-            let half = Double(label.count) * size * 0.45
-            ctx.setFillColor(red)
-            ctx.fill(CGRect(x: at.x - half, y: at.y - size, width: half * 2, height: size * 2))
-            Self.words(label, center: at, height: size, font: "Helvetica-Bold", color: CGColor(gray: 1, alpha: 1), fit: half * 1.7, in: ctx)
+            ctx.restoreGState()
+            let name = o.tag.map { "\($0) #\(o.id)" } ?? "#\(o.id)"
+            let label = on ? [name, String(Int(o.width.rounded())), o.hand.map { naming == .indian ? String($0.symbol) : naming.label($0) }].compactMap { $0 }.joined(separator: " · ") : "\(name) left out"
+            var at = d.opening.midpoint + (d.opensToward ?? d.opening.direction.perpendicular) * (-d.width * 0.22)
+            let size = min(d.width * 0.13, 9 / k), half = Double(label.count) * size * 0.45
+            // The tag printed on the plan stays readable: if the label would cover it, the label goes to the other side.
+            if let t = o.tagSpot, abs(t.x - at.x) < half + 2 * o.tagHeight, abs(t.y - at.y) < size + o.tagHeight { at = d.opening.midpoint + (d.opensToward ?? d.opening.direction.perpendicular) * (d.width * 0.22) }
+            ctx.setFillColor(on ? red : white)
+            let box = CGRect(x: at.x - half, y: at.y - size, width: half * 2, height: size * 2)
+            ctx.fill(box)
+            if !on { ctx.setStrokeColor(grey); ctx.setLineWidth(0.5 / k); ctx.stroke(box) }
+            Self.words(label, center: at, height: size, font: "Helvetica-Bold", color: on ? white : grey, fit: half * 1.7, in: ctx)
         }
-        ctx.endPDFPage()
-        ctx.closePDF()
-        return out as Data
+        ctx.restoreGState()
+        Pen(ctx: ctx, fonts: Fonts()).text("Marked by Lintel for checking. Red doors are on the order, dashed ones are not.", 12, 8, 7, color: grey)
+        ctx.endPage()
     }
 }
 

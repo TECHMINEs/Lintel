@@ -1,3 +1,4 @@
+#if !RULES_ONLY
 /// Written by `lintel train`. Do not edit by hand.
 enum SwingModelData {
     static let trees = """
@@ -264,3 +265,4 @@ enum SwingModelData {
     0 1 0 3 1 1 12 0.6944 0.3875 0.9722 0.15 0.4625 1.2375 0.5 -0.0596 0.0024 0.0355 -0.0038 0.0152 -0.0278 -0.0146 0.0024
     """
 }
+#endif

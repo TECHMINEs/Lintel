@@ -7,12 +7,32 @@ import Vision
 public enum ImageReader {
     public static let extensions = ["png", "jpg", "jpeg", "heic", "tif", "tiff"]
 
+    /// The most pixels that are opened. An A0 sheet at 300 dots to the inch has 140 million.
+    static let mostPixels = 250_000_000
+
     public static func read(_ data: Data) throws -> Drawing {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw ImportError.unreadable("This picture is damaged and can't be opened.") }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { throw ImportError.unreadable("This picture is damaged and can't be opened.") }
+        // A small file can unpack to billions of pixels, so look at its size before unpacking it.
+        if let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int {
+            let (all, over) = w.multipliedReportingOverflow(by: h)
+            guard !over, all <= mostPixels else { throw ImportError.tooLarge("This picture is \(w.formatted()) by \(h.formatted()) pixels, which is more than Lintel opens. 10,000 pixels across is plenty for a floor plan. Save a smaller copy and open that.") }
+        }
         // Phone photos carry their rotation as a note, so ask for the picture the right way up.
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 9000] as CFDictionary
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { throw ImportError.unreadable("This picture can't be opened.") }
-        return try read(image)
+        // A phone notes the lens it used, in the terms of 35 mm film. That helps to undo a photo taken from the side.
+        let exif = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        let lens = (exif?[kCGImagePropertyExifFocalLenIn35mmFilm] as? Double).flatMap { $0 > 8 && $0 < 400 ? $0 / 36 * Double(max(image.width, image.height)) : nil }
+        var d = try read(image, focal: lens)
+        // A scanner notes how many dots it took to the inch, and that makes the picture a sheet of known size. Cameras and screens
+        // write 72, 96 or 144 whatever they show. A sheet photographed from the side has no one size, and has been straightened.
+        if let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let dpi = about[kCGImagePropertyDPIWidth] as? Double, let up = about[kCGImagePropertyDPIHeight] as? Double,
+           abs(dpi - up) < 1, [100, 120, 150, 200, 240, 300, 360, 400, 500, 600, 1200].contains(where: { abs($0 - dpi) < 1 }), !d.remarks.contains(where: { $0.contains("from the side") }),
+           let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int {
+            let long = Double(max(image.width, image.height)), unit = min(1, Double(RasterTracer.longest) / long)
+            d.paperUnit = 25.4 / dpi * Double(max(w, h)) / long / unit
+        }
+        return d
     }
 
     public static func image(_ data: Data) -> CGImage? {
@@ -21,19 +41,43 @@ public enum ImageReader {
         }
     }
 
-    /// One drawing unit is one pixel of the traced picture unless `size` says otherwise.
-    static func read(_ image: CGImage, size: CGSize? = nil, words: Bool = true) throws -> Drawing {
-        guard let tracer = RasterTracer(image) else { throw ImportError.empty("This picture is too small to read. Use one at least 1000 pixels wide.") }
-        let k = size.map { $0.width / Double(tracer.width) } ?? 1
-        let traced = tracer.trace()
+    /// One drawing unit is one pixel of the picture, or of the reduced one if it was very large, unless `size` says otherwise.
+    ///
+    /// A picture that is turned or leaning is straightened and read again, and the drawing then carries the straight one.
+    static func read(_ original: CGImage, size: CGSize? = nil, words: Bool = true, focal: Double? = nil) throws -> Drawing {
+        guard var tracer = RasterTracer(original) else { throw ImportError.empty("This picture is too small to read. Use one at least 1000 pixels wide.") }
+        try Stopper.check()
+        var traced = tracer.trace(), image = original, turned = 0.0, leaned = 0.0
+        // Twice, because the walls of a badly leaning picture are only roughly right the first time.
+        for _ in 0..<2 {
+            try Stopper.check()
+            let k = Double(image.width) / Double(tracer.width)
+            guard let s = Straightener(traced.lines.map { Segment($0.a * k, $0.b * k) }, width: Double(image.width), height: Double(image.height), focal: focal), s.isNeeded,
+                  let better = s.apply(to: image), let again = RasterTracer(better) else { break }
+            image = better; tracer = again; turned += s.turn; leaned = max(leaned, s.lean)
+            traced = tracer.trace()
+        }
+        try Stopper.check()
+        // Straightening makes the page a little larger, and a picture is traced at whatever size suits its pen. One unit stays one
+        // pixel of the picture that was given, or of the largest that is traced if it was larger still.
+        let unit = size.map { $0.width / Double(original.width) } ?? min(1, Double(RasterTracer.longest) / Double(max(original.width, original.height)))
+        let k = Double(image.width) / Double(tracer.width) * unit
         var strokes: [Stroke] = []
         for l in traced.lines { strokes.append(Stroke(.line(Segment(l.a * k, l.b * k)), sources: [Int32(strokes.count)])) }
         for a in traced.arcs { strokes.append(Stroke(.arc(Arc(center: a.center * k, radius: a.radius * k, start: a.start, sweep: a.sweep)), sources: [Int32(strokes.count)])) }
-        guard !strokes.isEmpty else { throw ImportError.empty("No lines were found in this picture.") }
         let w = Double(tracer.width) * k, h = Double(tracer.height) * k
-        var d = Drawing(strokes: strokes, texts: words ? text(in: image, width: w, height: h) : [], bounds: Box(minX: 0, minY: 0, maxX: w, maxY: h))
+        var texts: [TextRun] = []
+        if words {
+            texts = text(in: image, width: w, height: h)
+            try Stopper.check()
+            texts = ShortMarks.refine(texts, ink: tracer.ink, width: tracer.width, height: tracer.height, image: image, k: k)
+        }
+        var d = Drawing(strokes: strokes, texts: texts, bounds: Box(minX: 0, minY: 0, maxX: w, maxY: h))
         d.isTraced = true
-        d.isPaper = size != nil
+        if size != nil { d.paperUnit = ScaleReader.paperPoint }
+        if image !== original { d.picture = image }
+        if leaned > 0.02 { d.remarks.append("This picture was taken from the side, and one edge of the sheet is about \(Int((leaned * 100).rounded()))% smaller than the other. It has been straightened, which leaves sizes good to a few per cent. Measure one door on site before you rely on them.") }
+        else if abs(turned) > 1 { d.remarks.append(String(format: "This picture was crooked by %.1f degrees and has been straightened.", abs(turned))) }
         return d
     }
 
@@ -44,20 +88,15 @@ public enum ImageReader {
         let columns = max(1, Int((Double(max(0, image.width - tile)) / Double(step)).rounded(.up)) + 1)
         let rows = max(1, Int((Double(max(0, image.height - tile)) / Double(step)).rounded(.up)) + 1)
         let kx = width / Double(image.width), ky = height / Double(image.height)
-        // Every tile is read on its own, so they can go side by side.
-        struct Job { var turned: Bool, area: CGRect }
+        // Every tile is read on its own, so a few can go side by side.
+        struct Job: Sendable { var turned: Bool, area: CGRect }
         var jobs: [Job] = []
         for turned in [false, true] { for r in 0..<rows { for c in 0..<columns {
             let area = CGRect(x: c * step, y: r * step, width: min(tile, image.width - c * step), height: min(tile, image.height - r * step))
             if area.width > 20, area.height > 20 { jobs.append(Job(turned: turned, area: area)) }
         } } }
-        nonisolated(unsafe) let picture = image
-        nonisolated(unsafe) var results = [[TextRun]](repeating: [], count: jobs.count)
-        let lock = NSLock(), list = jobs
-        DispatchQueue.concurrentPerform(iterations: list.count) { n in
-            let found = autoreleasepool { read(picture, list[n].area, turned: list[n].turned, kx: kx, ky: ky, height: height) }
-            lock.withLock { results[n] = found }
-        }
+        let list = jobs, stop = Stopper.current
+        let results = TileThreads.run(list.count) { n in stop?.isStopped == true ? [] : read(image, list[n].area, turned: list[n].turned, kx: kx, ky: ky, height: height) }
         // Tiles overlap, so the same words can turn up twice, sometimes cut short by the edge. Keep the longer reading.
         for t in results.flatMap({ $0 }).sorted(by: { $0.text.count > $1.text.count }) where !out.contains(where: { $0.box.overlap(t.box) > 0.2 || $0.box.insetBy(-0.2 * t.height).contains(t.center) }) { out.append(t) }
         return out
@@ -74,7 +113,10 @@ public enum ImageReader {
         try? VNImageRequestHandler(cgImage: piece, orientation: turned ? .right : .up).perform([request])
         for o in request.results ?? [] {
             guard let best = o.topCandidates(1).first, best.confidence > 0.3 else { continue }
-            var b = o.boundingBox
+            var b = o.boundingBox, up = 0.0
+            // Lettering that runs up the sheet is often read in the upright tile too, and then only its corners say which way it runs.
+            let run = CGVector(dx: (o.topRight.x - o.topLeft.x) * area.width, dy: (o.topRight.y - o.topLeft.y) * area.height)
+            if !turned, abs(run.dy) > 1.7 * abs(run.dx) { up = run.dy > 0 ? .pi / 2 : -.pi / 2 }
             if turned {
                 guard b.width * area.height > b.height * area.width * 0.8, best.string.count > 1 else { continue }
                 b = CGRect(x: 1 - b.maxY, y: b.minX, width: b.height, height: b.width)
@@ -82,13 +124,54 @@ public enum ImageReader {
             let x0 = (area.minX + b.minX * area.width) * kx, x1 = (area.minX + b.maxX * area.width) * kx
             let y0 = height - (area.minY + (1 - b.minY) * area.height) * ky, y1 = height - (area.minY + (1 - b.maxY) * area.height) * ky
             let box = Box(minX: x0, minY: y0, maxX: x1, maxY: y1)
-            out.append(TextRun(best.string, box: box, height: (turned ? box.width : box.height) * 0.72, angle: turned ? .pi / 2 : 0))
+            out.append(TextRun(best.string, box: box, height: (turned || up != 0 ? box.width : box.height) * 0.72, angle: turned ? .pi / 2 : up))
         }
         return out
     }
 }
 
-/// Lets the benchmark trace a picture it has just drawn, without reading words.
+/// A few threads of its own for reading words, one picture at a time.
+///
+/// Text recognition starts work on the system's shared worker threads and waits for it. Calling it from many of those
+/// same threads at once can use them all up, and then every call waits for a worker that will never be free. Two scans
+/// read together did exactly that. Threads that belong to nobody else cannot be used up.
+enum TileThreads {
+    private static let onePictureAtATime = NSLock()
+
+    static func run<T: Sendable>(_ count: Int, _ work: @escaping @Sendable (Int) -> T) -> [T] {
+        guard count > 0 else { return [] }
+        onePictureAtATime.lock()
+        defer { onePictureAtATime.unlock() }
+        let shared = Shared<T>(count), threads = min(4, count), finished = DispatchSemaphore(value: 0)
+        for _ in 0..<threads {
+            let t = Thread {
+                while let n = shared.next() { shared.put(n, autoreleasepool { work(n) }) }
+                finished.signal()
+            }
+            t.stackSize = 4 << 20
+            t.qualityOfService = .userInitiated
+            t.start()
+        }
+        for _ in 0..<threads { finished.wait() }
+        return shared.all
+    }
+
+    private final class Shared<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var taken = 0
+        private var results: [T?]
+        init(_ count: Int) { results = Array(repeating: nil, count: count) }
+        func next() -> Int? { lock.withLock { guard taken < results.count else { return nil }; defer { taken += 1 }; return taken } }
+        func put(_ n: Int, _ v: T) { lock.withLock { results[n] = v } }
+        var all: [T] { lock.withLock { results.compactMap { $0 } } }
+    }
+}
+
+/// Traces a picture without reading its words, which is most of the time a picture takes.
 public enum ImageReaderAccess {
     public static func read(_ image: CGImage) throws -> Drawing { try ImageReader.read(image, words: false) }
+    public static func read(_ data: Data) throws -> Drawing {
+        guard let i = ImageReader.image(data) else { throw ImportError.unreadable("This picture is damaged and can't be opened.") }
+        return try read(i)
+    }
 }

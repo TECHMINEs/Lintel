@@ -15,11 +15,22 @@ jobs:
         run: swift --version && sw_vers
       - name: Test
         run: swift test -c release -Xswiftc -enable-testing
-      - name: Build the app
+      # Builds the app, zips it, unpacks the zip somewhere else and makes sure that copy reads the sample rightly.
+      - name: Build and check the app
         run: Scripts/bundle.sh
-      - name: Read the sample
-        run: dist/Lintel.app/Contents/Resources/lintel read "Sources/LintelApp/Resources/Sample flat.pdf"
+      # Sheets made up for the purpose, whose every door is known. The seed is fixed, so a failure here can be repeated at home.
+      - name: Examine it on drawings with known doors
+        run: |
+          tool=dist/Lintel.app/Contents/Resources/lintel
+          $tool made exam/lines --limit 300 --seed 2026
+          python3 Scripts/exam.py exam/lines $tool --least 99
+          $tool made exam/pictures --limit 60 --seed 2026 --ppm 160
+          python3 Scripts/exam.py exam/pictures $tool --pictures 160 --least 97
+      # The zip and not the app: files uploaded one by one lose the mark that says they may be run, and then nothing opens.
       - uses: actions/upload-artifact@v4
         with:
           name: Lintel
-          path: dist/Lintel.app
+          path: |
+            dist/Lintel-*.zip
+            dist/Lintel-*.zip.sha256
+          if-no-files-found: error

@@ -34,6 +34,9 @@ public struct DXFReader {
     private var builder = DrawingBuilder()
     private var blocks: [String: Block] = [:]
     private var hiddenLayers: Set<String> = []
+    /// Marks left out because their layer is off or frozen, by layer.
+    private var skipped: [String: Int] = [:]
+    private var budget = Budget()
     private var units: Double?
 
     public static func read(_ data: Data) throws -> Drawing {
@@ -77,9 +80,17 @@ public struct DXFReader {
             i = end + 1
         }
 
-        for e in model where !e.isPaperSpace { draw(e, .identity, inheritedLayer: nil, depth: 0, source: nil) }
-        let drawing = builder.finish(millimetresPerUnit: units)
-        guard !drawing.strokes.isEmpty else { throw ImportError.empty("There are no lines in this DXF's model space.") }
+        for (n, e) in model.enumerated() where !e.isPaperSpace {
+            if n % 5000 == 0 { try Stopper.check() }
+            try draw(e, .identity, inheritedLayer: nil, depth: 0, source: nil)
+        }
+        var drawing = builder.finish(millimetresPerUnit: units)
+        if !skipped.isEmpty {
+            let names = skipped.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
+            drawing.remarks.append("\(names.count == 1 ? "One layer is" : "\(names.count) layers are") switched off in this file and \(names.count == 1 ? "was" : "were") left out: \(names.prefix(5).joined(separator: ", "))\(names.count > 5 ? " and \(names.count - 5) more" : "").")
+        }
+        let onPaper = model.filter(\.isPaperSpace).count
+        if drawing.strokes.isEmpty, onPaper > 0 { drawing.remarks.append("Everything in this file is on a layout sheet and nothing is in model space. In CAD, copy the plan to model space and save it again.") }
         return drawing
     }
 
@@ -143,10 +154,12 @@ public struct DXFReader {
 
     // MARK: - Drawing entities
 
-    private mutating func draw(_ e: Entity, _ outer: Transform, inheritedLayer: String?, depth: Int, source: Int32?) {
+    private mutating func draw(_ e: Entity, _ outer: Transform, inheritedLayer: String?, depth: Int, source: Int32?) throws {
         // Things on layer 0 inside a block take the layer of the insert.
         let layerName = e.layer == "0" ? inheritedLayer ?? "0" : e.layer
-        guard !hiddenLayers.contains(layerName), e.int(60) != 1, depth < 12 else { return }
+        guard e.int(60) != 1, depth < 12 else { return }
+        guard !hiddenLayers.contains(layerName) else { skipped[layerName, default: 0] += 1; return }
+        try budget.spend()
         let layer = builder.layer(layerName)
         let id = builder.newSource()
         let t = e.flipped ? Transform.scale(-1, 1).then(outer) : outer
@@ -174,6 +187,7 @@ public struct DXFReader {
             for (a, b) in zip(pts, pts.dropFirst()) { builder.line(a, b, layer: layer, source: id) }
         case "LWPOLYLINE":
             var pts: [(Point, Double)] = []
+            try budget.spend(e.tags.count / 4)
             for tag in e.tags {
                 guard let v = Self.finite(tag.value) else { continue }
                 if tag.code == 10 { pts.append((Point(v, 0), 0)) }
@@ -211,7 +225,7 @@ public struct DXFReader {
         case "INSERT", "DIMENSION":
             guard let block = blocks[e.string(2) ?? ""] else { return }
             if e.type == "DIMENSION" {
-                for child in block.entities { draw(child, outer, inheritedLayer: layerName, depth: depth + 1, source: id) }
+                for child in block.entities { try draw(child, outer, inheritedLayer: layerName, depth: depth + 1, source: id) }
                 return
             }
             let sx = e.number(41) ?? 1, sy = e.number(42) ?? 1
@@ -225,7 +239,7 @@ public struct DXFReader {
                         .then(.rotation(Angle.radians(e.number(50) ?? 0)))
                         .then(.translation(e.point())).then(t)
                     for child in block.entities where child.type != "ATTDEF" {
-                        draw(child, place, inheritedLayer: layerName, depth: depth + 1, source: id)
+                        try draw(child, place, inheritedLayer: layerName, depth: depth + 1, source: id)
                     }
                 }
             }

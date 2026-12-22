@@ -74,11 +74,10 @@ import Testing
         #expect(DoorDetector().doors(in: b.finish(), millimetresPerUnit: 1).isEmpty)
     }
 
-    @Test func moreEvidenceNeverLowersTheScore() {
+    /// Adding support for a door, with everything else held still, can't make it less likely. That holds for both ways of scoring.
+    @Test(arguments: [SwingModel.standard, .rules]) func moreEvidenceNeverLowersTheScore(m: SwingModel) {
         var seed: UInt64 = 99
         func next() -> Double { seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407; return Double(seed >> 40) / Double(1 << 24) }
-        let m = SwingModel.standard
-        #expect(!m.encoded.isEmpty)
         for _ in 0..<800 {
             let x = SwingFeatures.names.map { _ in next() }
             for (k, way) in SwingFeatures.directions.enumerated() where way != 0 {
@@ -89,6 +88,29 @@ import Testing
         }
     }
 
+    /// The rules know a textbook door, and what isn't one, without having been shown any.
+    @Test func rulesTellADoorFromABasin() throws {
+        let doors = DoorDetector(model: .rules)
+        for left in [true, false] { for up in [true, false] {
+            let found = doors.doors(in: doorway(hingeLeft: left, up: up), millimetresPerUnit: 1)
+            #expect(found.count == 1 && found[0].confidence > 0.9 && found[0].leaves[0].closing == (left == up ? .clockwise : .anticlockwise))
+        } }
+        for known in [KnownPlan.first, .second, .first.mirrored, .empty] { #expect(known.problems(with: Plan.read(try DrawingFile.read(known.dxf, fileExtension: "dxf"), detector: doors), toPlan: { $0 }).isEmpty) }
+        let flat = Plan.read(try sample("dxf"), detector: doors)
+        #expect(flat.openings.filter(\.isOrdered).count == 10)
+    }
+
+    /// A build without the research model must not have it hidden away somewhere either.
+    @Test func thisBuildSaysHowItScores() {
+        #if RULES_ONLY
+        #expect(SwingModel.standard.origin == .rules && SwingModel.standard.trees.isEmpty && Lintel.scoring.contains("hand-written"))
+        #else
+        #expect(SwingModel.standard.origin == .research && SwingModel.standard.trees.count > 100 && Lintel.scoring.contains("CC BY-NC"))
+        #endif
+        #expect(DoorDetector().model.origin == SwingModel.standard.origin)
+    }
+
+    #if !RULES_ONLY
     @Test func modelSurvivesBeingSaved() throws {
         let m = SwingModel.standard
         let copy = try #require(SwingModel(encoded: m.encoded))
@@ -96,4 +118,27 @@ import Testing
         #expect(abs(copy.probability(x) - m.probability(x)) < 1e-3)
         #expect(SwingModel(encoded: "0\n1 2 3") == nil)
     }
+
+    /// Every cut of every tree, tried just below, on and just above it. Reading the model back changes no answer.
+    @Test func savedCutsDecideTheSameWay() throws {
+        let m = SwingModel.standard, copy = try #require(SwingModel(encoded: m.encoded))
+        #expect(copy.trees.count == m.trees.count)
+        for (a, b) in zip(m.trees, copy.trees) {
+            #expect(a.feature == b.feature)
+            for n in 0..<7 {
+                for nudge in [-1e-3, -1e-4, 1e-4, 1e-3] {
+                    // Measurements are rounded to steps of at least 0.0278, so this is far finer than anything real.
+                    let x = a.threshold[n] + nudge
+                    #expect((x < a.threshold[n]) == (x < b.threshold[n]), "cut \(a.threshold[n]) became \(b.threshold[n])")
+                }
+            }
+        }
+        // No measurement ever falls on a cut, or within what is lost when it is written with four decimals.
+        let steps: [Double] = [5.0 / 90, 0.025, 0.05, 0.1, 0.1, 0.25, 0.25, 0.1, 0.1, 1.0 / 3, 1.0 / 6, 5.0 / 45, 1, 1, 1]
+        for t in m.trees { for n in 0..<7 where t.threshold[n] > -1e8 {
+            let k = t.threshold[n] / steps[t.feature[n]]
+            #expect(abs(k - k.rounded()) * steps[t.feature[n]] > 1e-4, "\(SwingFeatures.names[t.feature[n]]) can land on \(t.threshold[n])")
+        } }
+    }
+    #endif
 }

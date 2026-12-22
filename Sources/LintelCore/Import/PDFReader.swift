@@ -14,6 +14,7 @@ public enum PDFReader {
 
     public static func pages(of data: Data) throws -> [Page] {
         let doc = try open(data)
+        guard doc.pageCount <= 2000 else { throw ImportError.tooLarge("This PDF has \(doc.pageCount) pages. Lintel opens up to 2,000. Save the sheets with floor plans to a file of their own.") }
         return (0..<doc.pageCount).compactMap { i in
             guard let p = doc.page(at: i) else { return nil }
             let box = p.bounds(for: .cropBox)
@@ -46,15 +47,19 @@ public enum PDFReader {
             throw ImportError.unreadable("This PDF has no page \(index + 1).")
         }
         let display = displayTransform(cg)
-        let interpreter = Interpreter(base: display, clip: Self.box(cg.getBoxRect(.cropBox), display))
+        let interpreter = Interpreter(base: display, clip: Self.box(cg.getBoxRect(.cropBox), display), hidden: HiddenLayers(cg.document))
         interpreter.run(CGPDFContentStreamCreateWithPage(cg))
+        if interpreter.isStopped { throw CancellationError() }
+        if interpreter.isTooMuch { var b = interpreter.budget; try b.spend(Budget.most) }
         let crop = cg.getBoxRect(.cropBox)
         let size = cg.rotationAngle % 180 == 0 ? crop.size : CGSize(width: crop.height, height: crop.width)
         // A scan inside a PDF has a picture and next to no lines of its own.
         if interpreter.pictures > 0, interpreter.marks < 60, let picture = rasterise(cg, size) { return try ImageReader.read(picture, size: size) }
-        interpreter.builder.texts = words(on: page, display)
+        interpreter.builder.texts = words(on: page, display).filter { !interpreter.isHidden($0) }
         var drawing = interpreter.builder.finish(bounds: Box(minX: 0, minY: 0, maxX: size.width, maxY: size.height))
-        drawing.isPaper = true
+        drawing.paperUnit = ScaleReader.paperPoint
+        let off = interpreter.skipped.sorted()
+        if !off.isEmpty { drawing.remarks.append("\(off.count == 1 ? "One layer is" : "\(off.count) layers are") switched off in this PDF and \(off.count == 1 ? "was" : "were") left out: \(off.prefix(5).joined(separator: ", "))\(off.count > 5 ? " and \(off.count - 5) more" : "").") }
         return drawing
     }
 
@@ -143,6 +148,55 @@ public enum PDFReader {
     }
 }
 
+/// Layers ("optional content") that the file says start out switched off. A viewer doesn't show them, so Lintel doesn't read them.
+private struct HiddenLayers {
+    private var off: Set<CGPDFDictionaryRef> = []
+    private var names: Set<String> = []
+    private var on: Set<CGPDFDictionaryRef> = []
+    private var allOff = false
+
+    init(_ document: CGPDFDocument?) {
+        var all: CGPDFDictionaryRef?, usual: CGPDFDictionaryRef?
+        guard let root = document?.catalog, CGPDFDictionaryGetDictionary(root, "OCProperties", &all), let all, CGPDFDictionaryGetDictionary(all, "D", &usual), let usual else { return }
+        var state: UnsafePointer<CChar>?
+        allOff = CGPDFDictionaryGetName(usual, "BaseState", &state) && state.map { String(cString: $0) } == "OFF"
+        func groups(_ key: String) -> [CGPDFDictionaryRef] {
+            var list: CGPDFArrayRef?
+            guard CGPDFDictionaryGetArray(usual, key, &list), let list else { return [] }
+            return (0..<CGPDFArrayGetCount(list)).compactMap { i in var d: CGPDFDictionaryRef?; return CGPDFArrayGetDictionary(list, i, &d) ? d : nil }
+        }
+        let listed = groups("OFF")
+        off = Set(listed); on = Set(groups("ON"))
+        names = Set(listed.compactMap(Self.name))
+    }
+
+    static func name(_ d: CGPDFDictionaryRef) -> String? {
+        var s: CGPDFStringRef?
+        return CGPDFDictionaryGetString(d, "Name", &s) ? s.flatMap { CGPDFStringCopyTextString($0) as String? } : nil
+    }
+
+    /// Whether marks belonging to this layer, or this combination of layers, are off.
+    func contains(_ d: CGPDFDictionaryRef) -> Bool {
+        guard allOff || !off.isEmpty else { return false }
+        var kind: UnsafePointer<CChar>?
+        guard CGPDFDictionaryGetName(d, "Type", &kind), let kind, String(cString: kind) == "OCMD" else { return isOff(d) }
+        var members: [CGPDFDictionaryRef] = [], one: CGPDFDictionaryRef?, list: CGPDFArrayRef?
+        if CGPDFDictionaryGetArray(d, "OCGs", &list), let list { members = (0..<CGPDFArrayGetCount(list)).compactMap { i in var m: CGPDFDictionaryRef?; return CGPDFArrayGetDictionary(list, i, &m) ? m : nil } }
+        else if CGPDFDictionaryGetDictionary(d, "OCGs", &one), let one { members = [one] }
+        guard !members.isEmpty else { return false }
+        var policy: UnsafePointer<CChar>?
+        _ = CGPDFDictionaryGetName(d, "P", &policy)
+        switch policy.map({ String(cString: $0) }) ?? "AnyOn" {
+        case "AllOn": return members.contains(where: isOff)
+        case "AnyOff": return !members.contains(where: isOff)
+        case "AllOff": return !members.allSatisfy(isOff)
+        default: return members.allSatisfy(isOff)
+        }
+    }
+
+    private func isOff(_ d: CGPDFDictionaryRef) -> Bool { off.contains(d) || (allOff ? !on.contains(d) : Self.name(d).map(names.contains) ?? false) }
+}
+
 /// Runs PDF drawing operators and hands lines and curves to a `DrawingBuilder`.
 private final class Interpreter {
     struct State {
@@ -167,10 +221,20 @@ private final class Interpreter {
     private var current = Point.zero
     private var clipPending = false
     private var depth = 0
-    private var layerStack: [Int32?] = []
+    private var layerStack: [(layer: Int32?, off: Bool)] = []
     private let table: CGPDFOperatorTableRef
 
-    init(base: Transform, clip: Box) {
+    private let hidden: HiddenLayers
+    private(set) var skipped: Set<String> = []
+    private(set) var budget = Budget()
+    private(set) var isTooMuch = false
+    private(set) var isStopped = false
+    /// Where each piece of text starts, seen and unseen, since PDFKit hands over the words of hidden layers too.
+    private var seen: [Point] = [], unseen: [Point] = []
+    private var text = Transform.identity, line = Transform.identity, leading = 0.0
+
+    init(base: Transform, clip: Box, hidden: HiddenLayers) {
+        self.hidden = hidden
         state = State(ctm: base, clip: clip)
         table = CGPDFOperatorTableCreate()!
         install()
@@ -199,7 +263,27 @@ private final class Interpreter {
         return out
     }
 
-    private var layer: Int32 { layerStack.last(where: { $0 != nil }) as? Int32 ?? 0 }
+    private var layer: Int32 { layerStack.last { $0.layer != nil }?.layer ?? 0 }
+    private var isOff: Bool { layerStack.contains(where: \.off) }
+
+    /// True for words that begin on a hidden layer and not also on one that shows.
+    func isHidden(_ t: TextRun) -> Bool {
+        guard !unseen.isEmpty else { return false }
+        let b = t.box.insetBy(-0.4 * t.height)
+        return unseen.contains(where: b.contains) && !seen.contains(where: b.contains)
+    }
+
+    private func show() {
+        let p = state.ctm.apply(text.apply(.zero))
+        if isOff { unseen.append(p) } else if !unseen.isEmpty || seen.count < 200_000 { seen.append(p) }
+    }
+
+    private func spend(_ n: Int) -> Bool {
+        if isTooMuch || isStopped { return false }
+        do { try budget.spend(n) } catch { isTooMuch = true; return false }
+        if budget.spent % 4096 < n, Stopper.current?.isStopped == true { isStopped = true; return false }
+        return true
+    }
 
     // MARK: - Path building
 
@@ -230,7 +314,7 @@ private final class Interpreter {
             pieces.removeAll(keepingCapacity: true)
             pathBox = .empty
         }
-        guard visible, !pathBox.isEmpty, !state.clip.isEmpty, pathBox.intersects(state.clip) else { return }
+        guard visible, !pathBox.isEmpty, !state.clip.isEmpty, pathBox.intersects(state.clip), !isOff, spend(pieces.count) else { return }
         let id = builder.newSource(), layer = layer
         marks += pieces.count
         for piece in pieces {
@@ -291,28 +375,39 @@ private final class Interpreter {
         on("W") { _, i in Interpreter.me(i).clipPending = true }
         on("W*") { _, i in Interpreter.me(i).clipPending = true }
         on("Do") { s, i in Interpreter.me(i).form(s) }
-        on("BMC") { _, i in Interpreter.me(i).layerStack.append(nil) }
+        on("BMC") { _, i in Interpreter.me(i).layerStack.append((nil, false)) }
         on("BDC") { s, i in Interpreter.me(i).beginLayer(s) }
         on("EMC") { _, i in _ = Interpreter.me(i).layerStack.popLast() }
+
+        // Only enough of the text operators to know where each string starts.
+        on("BT") { _, i in let m = Interpreter.me(i); m.text = .identity; m.line = .identity }
+        on("Tm") { s, i in if let v = Interpreter.numbers(s, 6) { let m = Interpreter.me(i); m.line = Transform(a: v[0], b: v[1], c: v[2], d: v[3], tx: v[4], ty: v[5]); m.text = m.line } }
+        on("Td") { s, i in if let v = Interpreter.numbers(s, 2) { Interpreter.me(i).nextLine(v[0], v[1]) } }
+        on("TD") { s, i in if let v = Interpreter.numbers(s, 2) { let m = Interpreter.me(i); m.leading = -v[1]; m.nextLine(v[0], v[1]) } }
+        on("TL") { s, i in if let v = Interpreter.numbers(s, 1) { Interpreter.me(i).leading = v[0] } }
+        on("T*") { _, i in let m = Interpreter.me(i); m.nextLine(0, -m.leading) }
+        for op in ["Tj", "TJ"] { on(op) { _, i in Interpreter.me(i).show() } }
+        for op in ["'", "\""] { on(op) { _, i in let m = Interpreter.me(i); m.nextLine(0, -m.leading); m.show() } }
     }
+
+    private func nextLine(_ x: Double, _ y: Double) { line = Transform.translation(Point(x, y)).then(line); text = line }
 
     /// AutoCAD keeps layer names in PDFs as "optional content"; they arrive as `/OC /name BDC`.
     private func beginLayer(_ s: CGPDFScannerRef) {
-        var found: Int32?
+        var found: Int32?, off = false
         var name: UnsafePointer<CChar>?
         if CGPDFScannerPopName(s, &name), let name {
             let stream = CGPDFScannerGetContentStream(s)
             if let object = CGPDFContentStreamGetResource(stream, "Properties", name) {
                 var dict: CGPDFDictionaryRef?
                 if CGPDFObjectGetValue(object, .dictionary, &dict), let dict {
-                    var title: CGPDFStringRef?
-                    if CGPDFDictionaryGetString(dict, "Name", &title), let title, let text = CGPDFStringCopyTextString(title) {
-                        found = builder.layer(text as String)
-                    }
+                    let title = HiddenLayers.name(dict)
+                    if let title { found = builder.layer(title) }
+                    if hidden.contains(dict) { off = true; skipped.insert(title ?? "one without a name") }
                 }
             }
         }
-        layerStack.append(found)
+        layerStack.append((found, off))
     }
 
     private func form(_ s: CGPDFScannerRef) {
@@ -322,6 +417,10 @@ private final class Interpreter {
         guard let object = CGPDFContentStreamGetResource(parent, "XObject", name) else { return }
         var stream: CGPDFStreamRef?
         guard CGPDFObjectGetValue(object, .stream, &stream), let stream, let dict = CGPDFStreamGetDictionary(stream) else { return }
+        // A whole symbol or picture can belong to a layer too.
+        var group: CGPDFDictionaryRef?
+        if CGPDFDictionaryGetDictionary(dict, "OC", &group), let group, hidden.contains(group) { skipped.insert(HiddenLayers.name(group) ?? "one without a name"); return }
+        guard !isOff, spend(1) else { return }
         var kind: UnsafePointer<CChar>?
         guard CGPDFDictionaryGetName(dict, "Subtype", &kind), String(cString: kind!) == "Form" else {
             if kind.map({ String(cString: $0) == "Image" }) ?? false { pictures += 1 }

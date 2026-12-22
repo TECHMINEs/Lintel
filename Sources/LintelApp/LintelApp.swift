@@ -38,21 +38,28 @@ struct LintelApp: App {
     }
 
     @CommandsBuilder private var menus: some Commands {
+        CommandGroup(replacing: .appInfo) { Button("About Lintel") { About.show() } }
         CommandGroup(replacing: .newItem) {
-            Button("Open Plan…") { project.choose() }.keyboardShortcut("o")
+            Button("Open…") { project.choose() }.keyboardShortcut("o")
             Menu("Open Recent") {
                 ForEach(project.recents, id: \.self) { u in Button(u.lastPathComponent) { project.open(u) } }
+                Divider()
+                Button("Clear This List") { project.forgetRecents() }
             }.disabled(project.recents.isEmpty)
             Button("Open the Sample Flat") { project.openSample() }
             Divider()
+            Button("Save a Copy…") { project.saveAs() }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(project.sheet == nil)
             Button("Close Plan") { project.close() }.keyboardShortcut("w", modifiers: [.command, .shift]).disabled(project.sheet == nil)
         }
         CommandGroup(replacing: .saveItem) {
+            Button("Save") { project.flush() }.keyboardShortcut("s").disabled(project.sheet == nil)
+            Divider()
             ForEach(ProjectModel.Export.allCases) { e in
                 Button("Export \(e.title)…") { project.export(e) }
                     .keyboardShortcut(e == .workbook ? KeyboardShortcut("e") : nil)
                     .disabled(project.sheet?.state != .ready)
             }
+            Button("Export Everything…") { project.exportAll() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(project.sheet?.state != .ready)
         }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") { project.undo.undo() }.keyboardShortcut("z")
@@ -72,12 +79,26 @@ struct LintelApp: App {
             Button("Set the Scale") { project.mode = .plan; project.tool = .measure }.keyboardShortcut("m", modifiers: [.command, .shift])
         }
         CommandGroup(replacing: .help) {
-            Link("TECHMINES on GitHub", destination: URL(string: "https://github.com/TECHMINEs")!)
+            Button("Keys and Mouse") { project.showsKeys = true }.keyboardShortcut("/", modifiers: [.command])
+            Link("Lintel on GitHub", destination: URL(string: "https://github.com/TECHMINEs/Lintel")!)
         }
     }
 }
 
 extension ProjectModel { static let shared = ProjectModel() }
+
+/// The standard About panel, with how this build scores doors, since that decides what it may be used for.
+enum About {
+    @MainActor static func show() {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        let words = "\(Lintel.scoring)\n\nFonts: Chakra Petch, IBM Plex Sans and JetBrains Mono, under the SIL Open Font License."
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: NSAttributedString(string: words, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style]),
+        ])
+        NSApp.activate()
+    }
+}
 
 final class Delegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -85,7 +106,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ n: Notification) { MainActor.assumeIsolated { ProjectModel.shared.flush() } }
+    /// Quitting saves first. If that fails, the person decides, and nothing is thrown away without asking.
+    func applicationShouldTerminate(_ a: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            guard !ProjectModel.shared.flush() else { return .terminateNow }
+            let ask = NSAlert()
+            ask.messageText = "Your last changes aren't saved"
+            ask.informativeText = "Lintel couldn't write them to the disk. Save a copy somewhere else, or they will be lost."
+            ask.addButton(withTitle: "Go back"); ask.addButton(withTitle: "Quit without saving")
+            return ask.runModal() == .alertSecondButtonReturn ? .terminateNow : .terminateCancel
+        }
+    }
     /// Files dropped on the Dock icon, or opened from Finder.
     func application(_ a: NSApplication, open urls: [URL]) { if let u = urls.first { MainActor.assumeIsolated { ProjectModel.shared.open(u) } } }
 }
@@ -94,6 +125,14 @@ struct RootView: View {
     @Bindable var project: ProjectModel
     var control: CanvasControl
     @State private var dropping = false
+
+    private var question: (title: String, detail: String) {
+        switch project.question {
+        case .unusable(let why, let earlier): ("The work saved for this plan can't be used", "\(why) The unreadable file is moved to a folder called Set aside and kept.\(earlier ? " Lintel also has the version saved before it." : "")")
+        case .conflict: ("This project was changed somewhere else", "Both versions are kept. Choose which one to go on with, and the other is saved beside it.")
+        case nil: ("", "")
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -116,5 +155,47 @@ struct RootView: View {
         .alert("Lintel couldn't do that", isPresented: Binding(get: { project.problem != nil }, set: { if !$0 { project.problem = nil } })) {
             Button("OK") {}
         } message: { Text(project.problem ?? "") }
+        .alert(question.title, isPresented: Binding(get: { project.question != nil }, set: { _ in })) {
+            switch project.question {
+            case .unusable(_, let earlier):
+                if earlier { Button("Use the version before it") { project.answer(useEarlier: true) } }
+                Button("Start afresh") { project.answer(useEarlier: false) }
+                Button("Close the plan", role: .cancel) { project.question = nil; project.close() }
+            case .conflict:
+                Button("Keep mine") { project.answer(keepMine: true) }
+                Button("Use the other") { project.answer(keepMine: false) }
+            case nil: EmptyView()
+            }
+        } message: { Text(question.detail) }
+        .sheet(isPresented: $project.showsKeys) { Keys { project.showsKeys = false } }
+    }
+}
+
+/// Every key, and what the mouse and trackpad do.
+struct Keys: View {
+    var done: () -> Void
+    private static let list: [(String, [(String, String)])] = [
+        ("Doors", [("Tab, → ↓", "Next door"), ("Shift Tab, ← ↑", "Previous door"), ("A", "Accept it, or take that back"), ("X", "Leave it out, or take that back"), ("Return", "Zoom to it"), ("Esc", "Let go of it")]),
+        ("Sheet", [("F, ⌘0", "Fit the sheet"), ("+ −", "Zoom in, zoom out"), ("P", "White or dark sheet"), ("N, ⌘N", "Add a door"), ("M", "Set the scale by measuring")]),
+        ("Work", [("⌘1 ⌘2 ⌘3", "Plan, order, compare"), ("⌘Z", "Undo any change"), ("⌘E", "Export the workbook"), ("⇧⌘E", "Export everything"), ("⇧⌘S", "Save a copy to send or move")]),
+        ("Pointer", [("Drag, two fingers", "Move the sheet"), ("Wheel, pinch", "Zoom where you point"), ("Click", "Pick a door"), ("Double-click", "Zoom to a door, or fit the sheet")]),
+    ]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Keys and mouse").font(.display(24)).foregroundStyle(Ink.white)
+            LazyVGrid(columns: [GridItem(.fixed(330), alignment: .top), GridItem(.fixed(330), alignment: .top)], alignment: .leading, spacing: 22) {
+                ForEach(Self.list, id: \.0) { name, keys in
+                    VStack(alignment: .leading, spacing: 5) {
+                        SectionTitle(name)
+                        ForEach(keys, id: \.0) { k, what in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) { Text(k).font(.figure(12, .medium)).foregroundStyle(Ink.white).frame(width: 128, alignment: .leading); Text(what).foregroundStyle(Ink.dim) }.accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+            Text("Letters work on the plan. While you type in a field they are only letters.").foregroundStyle(Ink.dim)
+            HStack { Spacer(); Button("Close", action: done).buttonStyle(SolidButton()).keyboardShortcut(.defaultAction) }
+        }
+        .padding(28).background(Ink.panel).font(.text(13)).onExitCommand(perform: done)
     }
 }

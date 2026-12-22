@@ -1,8 +1,6 @@
-import CryptoKit
 import Foundation
 import LintelCore
 import Observation
-import SwiftUI
 
 /// One page of a drawing set and everything decided about it.
 @MainActor @Observable
@@ -13,66 +11,98 @@ final class SheetModel: Identifiable {
     let label: String
     /// What the sheet calls itself, once it has been read.
     private(set) var title: String?
-    var name: String { title ?? "Sheet \(label)" }
+    var typedName: String?
+    var name: String { typedName ?? title ?? "Sheet \(label)" }
     private(set) var state: State = .waiting
     private(set) var drawing: Drawing?
     private(set) var renderer: PlanRenderer?
+    /// The sheet as read, with nothing a person said.
+    private(set) var fresh: Plan?
+    /// The same with every decision laid over it.
     private(set) var plan: Plan?
-    private(set) var findings: [Finding] = []
+    /// How many floors are built to it.
+    var copies = 1
+    var isLeftOut = false
+    /// The two points a person measured the scale between.
+    private(set) var measured: Segment?
+    /// Decisions whose doors weren't found this time.
+    private(set) var lost: [DoorRecord] = []
     private(set) var readTime: Double = 0
     var selection: Int?
+    /// Doors an issue points at, drawn brighter while it is being looked at.
+    var pointed: Set<Int> = []
     /// Grows each time a sheet is read, so the canvas knows to play the reveal.
     private(set) var readCount = 0
 
-    @ObservationIgnored var saved: SavedSheet?
+    /// What was known before the sheet is read.
+    @ObservationIgnored private var known: SheetRecord
+    @ObservationIgnored private var isOld: Bool
+    @ObservationIgnored private let stopper = Stopper()
     @ObservationIgnored weak var owner: ProjectModel?
 
-    init(id: Int, label: String) {
+    init(id: Int, label: String, known: SheetRecord? = nil, isOld: Bool = false) {
         self.id = id
         self.label = label
+        self.known = known ?? SheetRecord(id: id)
+        self.isOld = isOld
+        typedName = known?.name; copies = known?.copies ?? 1; isLeftOut = known?.isLeftOut ?? false; measured = known?.measured
     }
 
     var openings: [Opening] { plan?.openings ?? [] }
     var selected: Opening? { openings.first { $0.id == selection } }
     var isDoorless: Bool { state == .ready && openings.isEmpty }
 
+    /// Everything decided, ready to be saved.
+    var record: SheetRecord {
+        var r = known
+        r.name = typedName; r.copies = copies; r.isLeftOut = isLeftOut
+        if let plan {
+            r.millimetresPerUnit = plan.scale.source == .manual ? plan.scale.millimetresPerUnit : nil
+            r.measured = plan.scale.source == .manual ? measured : nil
+            r.take(plan, lost: lost)
+        }
+        return r
+    }
+
+    func asSheet() -> Takeoff.Sheet {
+        let s: Takeoff.Sheet.State = switch state {
+        case .ready: .read
+        case .failed(let why): .failed(why)
+        case .waiting, .reading: .waiting
+        }
+        return .init(id: id, name: name, state: s, plan: plan, copies: copies)
+    }
+
+    // MARK: - Reading
+
     func read(data: Data, ext: String) async {
         guard state == .waiting else { return }
         state = .reading
-        let page = id, manual = saved?.millimetresPerUnit.map { Scale(millimetresPerUnit: $0, source: .manual) }
-        let result = await Self.onOwnThread { () -> (Drawing, PlanRenderer, Plan?, Double) in
+        let page = id, manual = known.scale, stopper = stopper
+        let result = await Self.onOwnThread { () -> (Drawing, PlanRenderer, Plan, Double) in
             let began = Date()
-            let drawing = try DrawingFile.read(data, fileExtension: ext, page: page)
+            let drawing = try DrawingFile.read(data, fileExtension: ext, page: page, stop: stopper)
             let renderer = PlanRenderer(drawing: drawing, pdfData: ext.lowercased() == "pdf" ? data : nil, page: page,
                                         picture: ImageReader.extensions.contains(ext.lowercased()) ? ImageReader.image(data) : nil)
-            let plan = Plan.read(drawing, scale: manual)
-            return (drawing, renderer, plan, Date().timeIntervalSince(began))
+            return (drawing, renderer, Plan.read(drawing, scale: manual), Date().timeIntervalSince(began))
         }
         switch result {
         case .success(let (drawing, renderer, plan, time)):
             self.drawing = drawing
             self.renderer = renderer
-            self.plan = plan ?? Plan(drawing: drawing, scale: Scale(millimetresPerUnit: 1, source: .doors(0)), openings: [], schedule: [], orphanTags: [])
             readTime = time
             title = SheetTitle.read(drawing)
-            if let saved { restore(saved) }
-            check()
+            lay(known, over: plan)
+            if isOld, var p = self.plan { ProjectFile.settle(&p); self.plan = p; isOld = false }
             readCount += 1
             state = .ready
         case .failure(let e):
-            state = .failed(e.localizedDescription)
+            state = e is CancellationError ? .waiting : .failed(e.localizedDescription)
         }
     }
 
-    /// Uses the scale of another sheet in the set when this one could only guess.
-    func borrow(_ scale: Scale, from sheet: String) {
-        guard let drawing, let old = plan, !old.scale.isTrusted, old.scale.source != .manual, let s = ScaleReader.borrow(scale, from: sheet, for: drawing), s != old.scale else { return }
-        let keep = SavedSheet(self, scaleToo: false)
-        guard var new = Plan.read(drawing, scale: s) else { return }
-        if !keep.isUntouched { keep.apply(to: &new) }
-        plan = new
-        check()
-    }
+    /// Ends reading early, because the plan has been closed.
+    func stop() { stopper.stop() }
 
     /// Runs long work on a thread of its own. Swift's shared task threads are few, and reading a scan would hold one for seconds.
     private static func onOwnThread<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async -> Result<T, Error> {
@@ -81,39 +111,73 @@ final class SheetModel: Identifiable {
         }
     }
 
-    func check() {
-        guard let plan else { return }
-        findings = plan.openings.isEmpty && plan.orphanTags.isEmpty ? [] : Checker.findings(plan, rules: owner?.widthRules ?? WidthRule.usual)
+    private func lay(_ r: SheetRecord, over p: Plan) {
+        fresh = p
+        (plan, lost) = r.apply(to: p)
+        plan?.link(owner?.otherSchedules(than: self) ?? [])
+        if let s = selection, !openings.contains(where: { $0.id == s }) { selection = nil }
+    }
+
+    /// Takes the scale of another sheet in the set when this one could only guess.
+    func borrow(_ s: Scale) {
+        guard let drawing, let old = plan, old.scale.source != .manual, s != old.scale else { return }
+        lay(record, over: Plan.read(drawing, scale: s))
+    }
+
+    /// Reads the sheet again with a scale a person measured. Decisions stay, and any acceptance the new sizes contradict lapses.
+    func setScale(_ s: Scale, between ends: Segment?) {
+        guard let drawing else { return }
+        let r = record
+        owner?.change("Set scale") {
+            measured = ends
+            lay(r, over: Plan.read(drawing, scale: s))
+        }
+    }
+
+    /// Goes back to the scale Lintel worked out.
+    func forgetScale() {
+        guard let drawing else { return }
+        let r = record
+        owner?.change("Forget scale") {
+            measured = nil
+            lay(r, over: Plan.read(drawing))
+        }
     }
 
     // MARK: - Changes. Every one can be undone.
 
-    func change(_ name: String, _ body: (inout Plan) -> Void) {
-        guard var p = plan else { return }
-        let before = p
-        body(&p)
-        put(p, undoing: before, name)
+    /// The parts of a sheet an undo has to put back.
+    struct Memory {
+        var fresh: Plan?
+        var plan: Plan?
+        var lost: [DoorRecord]
+        var measured: Segment?
+        var name: String?
+        var copies: Int
+        var isLeftOut: Bool
     }
-
-    private func put(_ new: Plan, undoing old: Plan, _ name: String) {
-        plan = new
-        if let s = selection, !new.openings.contains(where: { $0.id == s }) { selection = nil }
-        check()
-        owner?.undo.registerUndo(withTarget: self) { me in MainActor.assumeIsolated { me.put(old, undoing: new, name) } }
-        owner?.undo.setActionName(name)
-        owner?.save()
-    }
-
-    func edit(_ id: Int, _ name: String, _ body: (inout Opening) -> Void) {
-        change(name) { p in
-            guard let i = p.openings.firstIndex(where: { $0.id == id }) else { return }
-            body(&p.openings[i])
+    var memory: Memory {
+        get { Memory(fresh: fresh, plan: plan, lost: lost, measured: measured, name: typedName, copies: copies, isLeftOut: isLeftOut) }
+        set {
+            fresh = newValue.fresh; plan = newValue.plan; lost = newValue.lost; measured = newValue.measured; typedName = newValue.name; copies = newValue.copies; isLeftOut = newValue.isLeftOut
+            if let s = selection, !openings.contains(where: { $0.id == s }) { selection = nil }
         }
     }
 
+    func edit(_ ids: [Int], _ name: String, _ body: (inout Opening) -> Void) {
+        guard var p = plan else { return }
+        let mine = Set(ids)
+        for i in p.openings.indices where mine.contains(p.openings[i].id) { body(&p.openings[i]) }
+        p.link(owner?.otherSchedules(than: self) ?? [])
+        owner?.change(name) { plan = p }
+    }
+    func edit(_ id: Int, _ name: String, _ body: (inout Opening) -> Void) { edit([id], name, body) }
+
+    /// Accepts or rejects, or takes back a decision that is already made.
     func review(_ id: Int, _ r: Opening.Review) {
-        let now = openings.first { $0.id == id }?.review
-        edit(id, r == .accepted ? "Accept door" : "Reject door") { $0.review = now == r ? .pending : r }
+        guard let o = openings.first(where: { $0.id == id }) else { return }
+        let again = r == .accepted ? o.isAccepted : o.review == r
+        edit(id, again ? "Take back" : r == .accepted ? "Accept door" : "Reject door") { $0.review = again ? .pending : r; if again { $0.decision.reason = nil } }
     }
 
     func step(_ by: Int) {
@@ -124,86 +188,27 @@ final class SheetModel: Identifiable {
 
     /// Adds a door the reader missed.
     func add(hinge: Point, latch: Point, side: Point) {
-        guard let plan else { return }
+        guard var p = plan else { return }
         let across = (latch - hinge).unit.perpendicular, away = across.dot(side - hinge) >= 0 ? 1.0 : -1.0
-        let r = hinge.distance(to: latch), id = (openings.map(\.id).max() ?? 0) + 1
+        let r = hinge.distance(to: latch), id = ((openings.map(\.id) + lost.map(\.number)).max() ?? 0) + 1
         let door = Door(id: id, kind: .single, leaves: [Leaf(hinge: hinge, latch: latch, tip: hinge + across * (away * r))], opening: Segment(hinge, latch),
                         confidence: 1, evidence: [.init("Added by you", true)], sources: [])
-        var o = Opening(door: door, drawnWidth: (r * plan.scale.millimetresPerUnit).rounded())
-        o.review = .accepted
+        var o = Opening(door: door, drawnWidth: (r * p.scale.millimetresPerUnit).rounded())
         o.addedByHand = true
         // Take the nearest tag that had no door.
         let mid = door.opening.midpoint
-        let tag = plan.orphanTags.enumerated().min { $0.element.at.distance(to: mid) < $1.element.at.distance(to: mid) }
-        change("Add door") { p in
-            if let tag, tag.element.at.distance(to: mid) * p.scale.millimetresPerUnit < 2500 {
-                o.tag = tag.element.name
-                o.height = p.schedule.first { $0.tag == tag.element.name }?.height
-                p.orphanTags.remove(at: tag.offset)
-            }
-            p.openings.append(o)
-        }
+        if let t = p.orphanTags.min(by: { $0.at.distance(to: mid) < $1.at.distance(to: mid) }), t.at.distance(to: mid) * p.scale.millimetresPerUnit < 2500 { o.tag = t.name }
+        p.openings.append(o)
+        p.link(owner?.otherSchedules(than: self) ?? [])
+        if let i = p.openings.indices.last { p.openings[i].review = .accepted }
+        owner?.change("Add door") { plan = p }
         selection = id
     }
 
-    /// Reads the sheet again with a scale a person measured, keeping what was already decided.
-    func setScale(_ mm: Double) {
-        guard let drawing, let old = plan, mm.isFinite, mm > 0 else { return }
-        let keep = SavedSheet(self, scaleToo: false)
-        guard var new = Plan.read(drawing, scale: Scale(millimetresPerUnit: mm, source: .manual)) else { return }
-        keep.apply(to: &new)
-        put(new, undoing: old, "Set scale")
-    }
-
-    private func restore(_ s: SavedSheet) {
-        guard var p = plan else { return }
-        s.apply(to: &p)
-        plan = p
-    }
-}
-
-/// What a person decided about a sheet. Kept beside the app's settings, never written into the drawing.
-struct SavedSheet: Codable {
-    struct Mark: Codable {
-        var at: Point
-        var review: Opening.Review
-        var tag: String?
-        var tagChanged: Bool
-        var width: Double?
-        var height: Double?
-        var hand: Leaf?
-        var added: Opening?
-    }
-
-    var millimetresPerUnit: Double?
-    var marks: [Mark] = []
-    /// Nothing here differs from what Lintel read by itself.
-    var isUntouched: Bool { marks.allSatisfy { $0.review == .pending && $0.width == nil && $0.added == nil } }
-
-    @MainActor init(_ s: SheetModel, scaleToo: Bool = true) {
-        if scaleToo, s.plan?.scale.source == .manual { millimetresPerUnit = s.plan?.scale.millimetresPerUnit }
-        marks = s.openings.map { o in
-            Mark(at: o.door.opening.midpoint, review: o.review, tag: o.tag, tagChanged: true, width: o.widthOverride, height: o.height, hand: o.door.kind == .single ? o.door.leaves.first : nil, added: o.addedByHand ? o : nil)
-        }
-    }
-
-    func apply(to p: inout Plan) {
-        let mm = p.scale.millimetresPerUnit
-        for m in marks {
-            if var a = m.added {
-                a.door.id = (p.openings.map(\.id).max() ?? 0) + 1
-                a.drawnWidth = (a.door.width * mm).rounded()
-                if let t = a.tag, let i = p.orphanTags.firstIndex(where: { $0.name == t }) { p.orphanTags.remove(at: i) }
-                p.openings.append(a)
-                continue
-            }
-            guard let i = p.openings.indices.min(by: { p.openings[$0].door.opening.midpoint.distance(to: m.at) < p.openings[$1].door.opening.midpoint.distance(to: m.at) }),
-                  p.openings[i].door.opening.midpoint.distance(to: m.at) < p.openings[i].door.width * 0.3 else { continue }
-            p.openings[i].review = m.review
-            p.openings[i].widthOverride = m.width
-            p.openings[i].height = m.height
-            if m.tagChanged { p.openings[i].tag = m.tag }
-            if let h = m.hand, p.openings[i].door.kind == .single { p.openings[i].door.leaves = [h] }
-        }
+    /// Takes away a door that was added by hand. One that was read can only be rejected, so that it stays on record.
+    func remove(_ id: Int) {
+        guard var p = plan, let i = p.openings.firstIndex(where: { $0.id == id && $0.addedByHand }) else { return }
+        p.openings.remove(at: i)
+        owner?.change("Delete door") { plan = p; selection = nil }
     }
 }

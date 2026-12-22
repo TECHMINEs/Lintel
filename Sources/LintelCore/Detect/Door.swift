@@ -36,7 +36,7 @@ public struct Leaf: Hashable, Codable, Sendable {
     }
 }
 
-public struct Door: Identifiable, Codable, Sendable {
+public struct Door: Identifiable, Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case single, double, unequal, sliding, lift
 
@@ -90,6 +90,24 @@ public struct Door: Identifiable, Codable, Sendable {
         kind == .single && !doubleAction ? leaves.first?.closing : nil
     }
 
+    /// The leaf that opens first: the only one, or the wide one of an unequal pair.
+    public var active: Leaf? {
+        switch kind {
+        case .single: leaves.first
+        case .unequal: leaves.max { $0.width < $1.width }
+        default: nil
+        }
+    }
+
+    /// The hand to order. For an unequal pair it is the hand of the wide leaf, without which half of them would be made mirrored.
+    public var hand: Closing? { doubleAction ? nil : active?.closing }
+
+    /// The active leaf's share of the two, a half for an even pair.
+    public var share: Double {
+        guard kind == .unequal, let wide = active?.width, case let all = leaves.reduce(0, { $0 + $1.width }), all > 0 else { return 0.5 }
+        return wide / all
+    }
+
     public var swings: Bool { kind != .sliding && kind != .lift }
 
     /// The side of the wall the leaves open into, as a unit vector.
@@ -97,6 +115,18 @@ public struct Door: Identifiable, Codable, Sendable {
         guard swings, let leaf = leaves.first else { return nil }
         let across = opening.direction.perpendicular
         return across.dot(leaf.tip - leaf.hinge) >= 0 ? across : across * -1
+    }
+
+    /// The leaves this opening would have as another type, opening to the same side.
+    public func leaves(as k: Kind) -> [Leaf] {
+        let u = opening.direction, side = opensToward ?? u.perpendicular, w = opening.length
+        func leaf(_ hinge: Point, _ way: Point, _ r: Double) -> Leaf { Leaf(hinge: hinge, latch: hinge + way * r, tip: hinge + side * r) }
+        switch k {
+        case .single: return leaves.count == 1 && swings ? leaves : [leaf(opening.a, u, w)]
+        case .double: return [leaf(opening.a, u, w / 2), leaf(opening.b, u * -1, w / 2)]
+        case .unequal: return leaves.count == 2 && kind == .unequal ? leaves : [leaf(opening.a, u, w * 2 / 3), leaf(opening.b, u * -1, w / 3)]
+        case .sliding, .lift: return swings ? [] : leaves
+        }
     }
 
     public var bounds: Box {

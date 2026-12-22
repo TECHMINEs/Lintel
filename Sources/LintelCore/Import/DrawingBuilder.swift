@@ -281,6 +281,53 @@ public struct DrawingBuilder {
                 out.append(Stroke(.arc(Arc(center: seed.center, radius: seed.radius, start: j.from - .pi, sweep: sweep)), layer: input[i].layer, sources: ids))
             }
         }
-        return out
+        return joinDashes(out)
+    }
+
+    /// Joins dashes that are too short to agree on a circle.
+    ///
+    /// A dash of four degrees is nearly straight, so its own centre is only roughly known, and the dashes of one swing can seem
+    /// to belong to different circles. What is still in short pieces after the rule above is followed from dash to dash, and kept
+    /// as one arc when a single circle runs through every end and middle.
+    private static func joinDashes(_ all: [Stroke]) -> [Stroke] {
+        var dashes: [(at: Int, arc: Arc)] = []
+        for (i, s) in all.enumerated() { if case .arc(let a) = s.shape, abs(a.sweep) < Angle.radians(11) { dashes.append((i, a)) } }
+        guard dashes.count >= 3, dashes.count < 20_000 else { return all }
+        let index = SpatialIndex(boxes: dashes.map { Box([$0.arc.startPoint, $0.arc.endPoint]) })
+        var spent = Set<Int>(), gone = Set<Int>(), whole: [Stroke] = []
+        for n in dashes.indices where !spent.contains(n) {
+            let first = dashes[n].arc, long = first.length, layer = all[dashes[n].at].layer
+            var chain = [n]
+            /// Follows the curve onwards from one end, turning the same way as it goes.
+            func follow(from start: Point, heading: Point) -> [(dash: Int, near: Point, far: Point)] {
+                var end = start, way = heading, out: [(dash: Int, near: Point, far: Point)] = []
+                while out.count < 60 {
+                    var best: (cost: Double, dash: Int, near: Point, far: Point)?
+                    for m in index.query(around: end, radius: 1.6 * long) where !spent.contains(m) && m != n && !out.contains(where: { $0.dash == m }) {
+                        let a = dashes[m].arc
+                        guard all[dashes[m].at].layer == layer, a.length < 1.7 * long, a.length > 0.4 * long else { continue }
+                        for (p, q) in [(a.startPoint, a.endPoint), (a.endPoint, a.startPoint)] {
+                            let gap = p.distance(to: end)
+                            guard gap < 1.6 * long, gap > 0, (p - end).unit.dot(way) > 0.97, (q - p).unit.dot((p - end).unit) > 0.97 else { continue }
+                            if gap < best?.cost ?? .infinity { best = (gap, m, p, q) }
+                        }
+                    }
+                    guard let best else { return out }
+                    out.append((best.dash, best.near, best.far))
+                    way = (best.far - best.near).unit; end = best.far
+                }
+                return out
+            }
+            let on = follow(from: first.endPoint, heading: (first.endPoint - first.startPoint).unit), back = follow(from: first.startPoint, heading: (first.startPoint - first.endPoint).unit)
+            chain += on.map(\.dash) + back.map(\.dash)
+            guard chain.count >= 3, Set(chain).count == chain.count else { continue }
+            let points = chain.flatMap { m in [0, 0.5, 1].map { dashes[m].arc.point(at: $0) } }
+            guard let fit = Arc.fitCircle(points), fit.worst < 0.003 * fit.radius, fit.radius < 60 * long else { continue }
+            let arc = Arc.through(back.last?.far ?? first.startPoint, first.point(at: 0.5), on.last?.far ?? first.endPoint, center: fit.center, radius: fit.radius)
+            guard abs(arc.sweep) > Angle.radians(16), abs(arc.sweep) < Angle.radians(200) else { continue }
+            spent.formUnion(chain); gone.formUnion(chain.map { dashes[$0].at })
+            whole.append(Stroke(.arc(arc.sweep < 0 ? Arc(center: arc.center, radius: arc.radius, start: arc.end, sweep: -arc.sweep) : arc), layer: layer, sources: Array(Set(chain.flatMap { all[dashes[$0].at].sources })).sorted()))
+        }
+        return gone.isEmpty ? all : all.enumerated().filter { !gone.contains($0.offset) }.map(\.element) + whole
     }
 }

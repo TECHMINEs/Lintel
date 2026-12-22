@@ -27,7 +27,7 @@ import UniformTypeIdentifiers
     static func check(_ image: CGImage) throws {
         let d = try ImageReader.read(image)
         #expect(d.isTraced)
-        let p = try #require(Plan.read(d))
+        let p = Plan.read(d)
         guard case .dimensions = p.scale.source else { Issue.record("the scale should come from the written dimensions"); return }
         let swings = p.openings.filter { $0.door.swings && $0.isOrdered }
         #expect(swings.count == 9)
@@ -57,15 +57,16 @@ import UniformTypeIdentifiers
         let c = try #require(CGContext(consumer: sink, mediaBox: &page, nil))
         c.beginPDFPage(nil); c.draw(image, in: page); c.endPDFPage(); c.closePDF()
         let d = try PDFReader.read(out as Data)
-        #expect(d.isTraced && d.isPaper)
-        #expect(Plan.read(d)?.openings.filter { $0.door.swings && $0.isOrdered }.count == 9)
+        #expect(d.isTraced && d.paperUnit == ScaleReader.paperPoint)
+        #expect(Plan.read(d).openings.filter { $0.door.swings && $0.isOrdered }.count == 9)
     }
 
     @Test func blankAndTinyPicturesExplainThemselves() throws {
         let c = try #require(CGContext(data: nil, width: 800, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
         c.setFillColor(gray: 1, alpha: 1); c.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
         let blank = try #require(c.makeImage()), tiny = try #require(blank.cropping(to: CGRect(x: 0, y: 0, width: 20, height: 20)))
-        #expect(throws: ImportError.self) { try ImageReader.read(blank) }
+        // A blank picture was read, and there is nothing on it. That is an answer, as it is for a blank PDF.
+        #expect(try ImageReader.read(blank).strokes.isEmpty)
         #expect(throws: ImportError.self) { try ImageReader.read(tiny) }
         #expect(throws: ImportError.self) { try ImageReader.read(Data("not a picture".utf8)) }
     }

@@ -1,65 +1,59 @@
 import Foundation
 
-/// A door with everything the sheet says about it.
-public struct Opening: Identifiable, Codable, Sendable {
-    public enum Review: String, Codable, Sendable { case pending, accepted, rejected }
-
-    public var id: Int { door.id }
-    public var door: Door
-    public var tag: String?
-    /// Where the tag is written on the plan, and how tall its letters are.
-    public var tagSpot: Point?
-    public var tagHeight = 0.0
-    /// Opening width in millimetres, as drawn.
-    public var drawnWidth: Double
-    /// Set by a person, and used instead of the drawn width.
-    public var widthOverride: Double?
-    /// From the schedule, or typed in. Plans show no heights.
-    public var height: Double?
-    /// The room the leaves open into, and the one behind.
-    public var into: String?
-    public var from: String?
-    public var review: Review = .pending
-    public var addedByHand = false
-
-    public var width: Double { widthOverride ?? drawnWidth }
-    public var closing: Closing? { door.closing }
-    /// Too doubtful to order until a person says yes or no.
-    public var isUnsure: Bool { review == .pending && door.confidence < Opening.sureness && door.kind != .lift }
-    public static let sureness = 0.75
-    /// Rejected finds, doubtful ones and lift doors never reach an order.
-    public var isOrdered: Bool { review != .rejected && !isUnsure && door.kind != .lift }
-
-    public init(door: Door, tag: String? = nil, drawnWidth: Double, height: Double? = nil, into: String? = nil, from: String? = nil) {
-        self.door = door; self.tag = tag; self.drawnWidth = drawnWidth; self.height = height; self.into = into; self.from = from
-    }
-}
-
 /// Everything Lintel read from one sheet.
 public struct Plan: Sendable {
     public var drawing: Drawing
     public var scale: Scale
     public var openings: [Opening]
     public var schedule: [ScheduleRow]
-    /// Door tags on the plan with no door found beside them.
-    public var orphanTags: [DoorTag]
+    /// Door tags on the plan with no door found beside them when it was read.
+    public var looseTags: [DoorTag]
+    /// How the written sizes voted on the scale, for anyone who wants to check it.
+    public var scaleEvidence: ScaleEvidence?
 
     public init(drawing: Drawing, scale: Scale, openings: [Opening] = [], schedule: [ScheduleRow] = [], orphanTags: [DoorTag] = []) {
-        self.drawing = drawing; self.scale = scale; self.openings = openings; self.schedule = schedule; self.orphanTags = orphanTags
+        self.drawing = drawing; self.scale = scale; self.openings = openings; self.schedule = schedule; looseTags = orphanTags
+        link()
+    }
+
+    /// Tags still waiting for a door. One added by hand, or tagged by hand, answers a loose tag of the same name.
+    public var orphanTags: [DoorTag] {
+        var answers = openings.filter { $0.addedByHand || $0.decision.tag != nil }.compactMap(\.tag)
+        return looseTags.filter { t in
+            guard let i = answers.firstIndex(of: t.name) else { return true }
+            answers.remove(at: i)
+            return false
+        }
+    }
+
+    /// Gives every door its line of the schedule. The sheet's own schedule comes before `others`, from elsewhere in the set.
+    public mutating func link(_ others: [ScheduleRow] = []) {
+        let rows = Dictionary((schedule + others).map { ($0.tag, $0) }, uniquingKeysWith: { a, _ in a })
+        for i in openings.indices {
+            openings[i].scheduled = openings[i].tag.flatMap { rows[$0] }
+            openings[i].scaleIsSure = scale.isTrusted
+        }
     }
 
     /// Reads a sheet from start to finish. Pass a scale to use it instead of the one worked out from the drawing.
-    public static func read(_ drawing: Drawing, scale given: Scale? = nil, detector: DoorDetector = DoorDetector()) -> Plan? {
-        guard let scale = given ?? ScaleReader.read(drawing) else { return nil }
+    ///
+    /// A sheet that was read but shows no doors and no sizes gives an empty plan with an unknown scale. That is a result,
+    /// not a failure: failures are thrown while the file is being opened.
+    public static func read(_ drawing: Drawing, scale given: Scale? = nil, detector: DoorDetector = DoorDetector()) -> Plan {
+        let (own, evidence) = ScaleReader.examine(drawing)
+        guard let scale = given ?? own else {
+            return Plan(drawing: drawing, scale: Scale(millimetresPerUnit: 1, source: .unknown), orphanTags: TagReader.tags(drawing))
+        }
         let k = scale.millimetresPerUnit
         let doors = detector.doors(in: drawing, millimetresPerUnit: k)
         let schedule = TagReader.schedule(drawing)
-        let sizes = Dictionary(schedule.map { ($0.tag, $0) }, uniquingKeysWith: { a, _ in a })
 
         // Tags inside the schedule table are not doors on the plan.
         let table = scheduleArea(drawing, schedule)
         let tags = TagReader.tags(drawing).filter { !(table?.contains($0.at) ?? false) }
-        let (byDoor, unused) = TagReader.assign(tags, to: doors.filter { $0.kind != .lift }, millimetresPerUnit: k)
+        let (byDoor, unused) = TagReader.assign(tags, to: doors.filter { $0.kind != .lift }, millimetresPerUnit: k, lines: drawing)
+        // An enlarged detail or a key plan on the same sheet has dimensions of its own, which agree on a scale of their own.
+        let elsewhere = Self.otherScales(evidence, doors, main: k, drawing)
 
         let finder = RoomFinder(drawing, doors: doors, millimetresPerUnit: k)
         let openings = doors.map { d -> Opening in
@@ -67,15 +61,41 @@ public struct Plan: Sendable {
             let n = d.opensToward ?? d.opening.direction.perpendicular
             let step = 450 / k, m = d.opening.midpoint
             var o = Opening(
-                door: d, tag: tag, drawnWidth: (d.width * k).rounded(), height: tag.flatMap { sizes[$0]?.height },
+                door: d, tag: tag, drawnWidth: (d.width * k).rounded(),
                 into: finder.room(from: m + n * step, leaving: d.opening, toward: n),
                 from: finder.room(from: m - n * step, leaving: d.opening, toward: n * -1)
             )
             o.tagSpot = byDoor[d.id]?.at
             o.tagHeight = byDoor[d.id]?.height ?? 0
+            o.tagDoubts = byDoor[d.id]?.others ?? []
+            o.otherScale = elsewhere[d.id]
             return o
         }
-        return Plan(drawing: drawing, scale: scale, openings: openings, schedule: schedule, orphanTags: unused)
+        var plan = Plan(drawing: drawing, scale: scale, openings: openings, schedule: schedule, orphanTags: unused)
+        plan.scaleEvidence = evidence
+        return plan
+    }
+
+    /// Doors that belong to a part of the sheet with another scale, such as a joinery detail, and that scale.
+    ///
+    /// Dimensions stand beside what they measure. So a door goes with whichever dimensions are nearest to the piece of drawing it
+    /// is part of. When that piece is the whole sheet, because lines join everything up, it goes with the sheet.
+    static func otherScales(_ e: ScaleEvidence?, _ doors: [Door], main k: Double, _ d: Drawing) -> [Int: String] {
+        guard let e, let mine = e.options.first(where: { abs(log($0.millimetresPerUnit / k)) < 0.03 }) else { return [:] }
+        let others = (e.options + [e.secondScale].compactMap { $0 }).filter { abs(log($0.millimetresPerUnit / k)) > 0.2 && $0.sightings.count >= 3 }
+        guard !others.isEmpty, !doors.isEmpty else { return [:] }
+        func gap(_ b: Box, _ o: ScaleEvidence.Option) -> Double {
+            o.sightings.map { s in let m = Box([s.from, s.to]); return Point(max(0, m.minX - b.maxX, b.minX - m.maxX), max(0, m.minY - b.maxY, b.minY - m.maxY)).length }.min() ?? .infinity
+        }
+        let finder = SwingFinder(d, millimetresPerUnit: k)
+        var out: [Int: String] = [:], known: [Box] = []
+        for door in doors {
+            let mid = door.opening.midpoint, area = known.first { $0.contains(mid) } ?? finder.piece(of: door, among: doors, near: 300 / k, most: .infinity, lines: 60_000) ?? d.bounds
+            known.append(area)
+            let near = gap(area, mine)
+            if let o = others.min(by: { gap(area, $0) < gap(area, $1) }), gap(area, o) < near { out[door.id] = Scale(millimetresPerUnit: o.millimetresPerUnit, source: .unknown).ratio(paperUnit: d.paperUnit) ?? "another scale" }
+        }
+        return out
     }
 
     private static func scheduleArea(_ d: Drawing, _ rows: [ScheduleRow]) -> Box? {

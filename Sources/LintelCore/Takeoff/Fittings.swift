@@ -22,7 +22,10 @@ public struct Fitting: Identifiable, Hashable, Sendable {
 }
 
 public enum FittingList {
-    /// Hinges, a lock, a stopper to each leaf, and bolts for the leaf of a pair that normally stays shut.
+    /// Used when the drawing names no room on either side, since guessing a lock would be inventing one.
+    public static let unknownLock = "Lock, to be chosen"
+
+    /// Hinges, a lock to each opening, a stopper to each leaf, and bolts for the leaf of a pair that normally stays shut.
     public static func list(_ openings: [Opening], order: Order, locks: [LockRule] = LockRule.usual) -> [Fitting] {
         var found: [String: Fitting] = [:], names: [String] = []
         func add(_ name: String, _ n: Int, _ id: Int) {
@@ -33,46 +36,32 @@ public enum FittingList {
         }
         let line = Dictionary(order.lines.flatMap { l in l.openings.map { ($0, l) } }, uniquingKeysWith: { a, _ in a })
         for o in openings where o.isOrdered && o.door.swings {
-            let leaves = o.door.leaves.count
-            add("Hinge", leaves * ((line[o.id]?.height ?? 2100) > 2400 ? 4 : 3), o.id)
-            if o.door.doubleAction { add("Pull handle", leaves, o.id) } else { add(lock(o, locks), 1, o.id) }
-            add("Door stopper", leaves, o.id)
-            if leaves == 2, !o.door.doubleAction { add("Tower bolt", 2, o.id) }
+            guard let l = line[o.id] else { continue }
+            let both = o.door.doubleAction, n = o.count
+            add("Hinge", l.hingesEach(order.rules) * n, o.id)
+            if both, o.decision.lock == nil { add("Pull handle", l.leavesEach * n, o.id) } else { add(lock(o, locks), n, o.id) }
+            add("Door stopper", l.leavesEach * n, o.id)
+            if l.leavesEach == 2, !both { add("Tower bolt", 2 * n, o.id) }
         }
         return names.map { found[$0]! }
     }
 
-    /// A bathroom needs its own kind of lock whichever way the door swings, so both rooms are looked at.
-    /// Rules are read top to bottom.
-    static func lock(_ o: Opening, _ rules: [LockRule]) -> String {
+    /// A person's choice first. Then the rules, read top to bottom, against the rooms on both sides: a bathroom needs its own
+    /// kind of lock whichever way the door swings.
+    public static func lock(_ o: Opening, _ rules: [LockRule]) -> String {
+        if let said = o.decision.lock { return said }
         let rooms = [o.into, o.from].compactMap { $0 }
+        guard !rooms.isEmpty else { return unknownLock }
         for r in rules where !r.room.isEmpty && rooms.contains(where: { $0.localizedCaseInsensitiveContains(r.room) }) { return r.lock }
-        return rules.first { $0.room.isEmpty }?.lock ?? "Lock"
-    }
-}
-
-/// Money in the Indian style.
-public enum Rupees {
-    public static func text(_ v: Double, paise: Bool = false) -> String {
-        v.formatted(.currency(code: "INR").precision(.fractionLength(paise ? 2 : 0)).locale(Locale(identifier: "en_IN")))
+        return rules.first { $0.room.isEmpty }?.lock ?? unknownLock
     }
 
-    /// "One lakh twenty three thousand four hundred and five rupees only", as a quotation needs it.
-    public static func words(_ amount: Double) -> String {
-        guard amount.isFinite, amount >= 0, amount < 1e13 else { return "" }
-        let total = Int(amount.rounded())
-        guard total > 0 else { return "Zero rupees only" }
-        let ones = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
-        let tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
-        func small(_ n: Int) -> String { n < 20 ? ones[n] : tens[n / 10] + (n % 10 > 0 ? " " + ones[n % 10] : "") }
-        func say(_ n: Int) -> [String] {
-            var out: [String] = [], left = n
-            if left >= 10_000_000 { out += say(left / 10_000_000) + ["crore"]; left %= 10_000_000 }
-            for (size, name) in [(100_000, "lakh"), (1000, "thousand"), (100, "hundred")] where left >= size { out += [small(left / size), name]; left %= size }
-            if left > 0 { out += (out.isEmpty ? [] : ["and"]) + [small(left)] }
-            return out
-        }
-        let s = say(total).joined(separator: " ")
-        return s.prefix(1).uppercased() + s.dropFirst() + (total == 1 ? " rupee only" : " rupees only")
+    /// Where a lock chosen by hand is not the one the rules would give this room.
+    public static func clash(_ o: Opening, _ rules: [LockRule]) -> String? {
+        guard let said = o.decision.lock else { return nil }
+        var plain = o
+        plain.decision.lock = nil
+        let rule = lock(plain, rules)
+        return rule == unknownLock || rule == said ? nil : rule
     }
 }

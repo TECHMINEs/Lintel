@@ -6,6 +6,8 @@ struct SwingGlyph: View, Animatable {
     var kind: Door.Kind
     var closing: Closing?
     var doubleAction = false
+    /// The wide leaf's share of an unequal pair.
+    var share = 0.68
     nonisolated var open: Double = 1
     var color: Color = Ink.red
     var wall: Color = Ink.dim
@@ -41,7 +43,9 @@ struct SwingGlyph: View, Animatable {
                 let hingeLeft = (closing ?? .clockwise) == .clockwise
                 leaf(hingeLeft ? left : right, hingeLeft ? 1 : -1, min(span, h * 0.78))
             case .double: leaf(left, 1, span / 2); leaf(right, -1, span / 2)
-            case .unequal: leaf(left, 1, span * 0.68); leaf(right, -1, span * 0.32)
+            case .unequal:
+                let wide = min(max(share, 0.55), 0.85), first = (closing ?? .clockwise) == .clockwise ? wide : 1 - wide
+                leaf(left, 1, span * first); leaf(right, -1, span * (1 - first))
             case .sliding, .lift:
                 let t = line * 1.5, slide = span * 0.18 * (1 - open), gap = kind == .lift ? span * 0.06 * open : 0
                 let y2 = kind == .lift ? base - t / 2 : base

@@ -3,7 +3,7 @@ import Foundation
 /// Something on the sheet that would become a wrong door if nobody noticed.
 public struct Finding: Identifiable, Hashable, Codable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case sizeDiffersFromSchedule, tagHasTwoSizes, countDiffersFromSchedule, tagWithoutDoor, doorWithoutTag, tagNotScheduled, swingsCollide, narrow, unsure
+        case sizeDiffersFromSchedule, tagHasTwoSizes, tagDiffersAcrossSheets, schedulesDisagree, countDiffersFromSchedule, tagWithoutDoor, doorWithoutTag, tagNotScheduled, tagHardToRead, swingsCollide, narrow, unsure
     }
 
     public enum Weight: Int, Codable, Sendable, Comparable {
@@ -11,7 +11,7 @@ public struct Finding: Identifiable, Hashable, Codable, Sendable {
         public static func < (a: Weight, b: Weight) -> Bool { a.rawValue < b.rawValue }
     }
 
-    public var id: String { "\(kind.rawValue)|\(subject)|\(openings.map(String.init).joined(separator: ","))" }
+    public var id: String { "\(sheet.map(String.init) ?? "set")|\(kind.rawValue)|\(subject)|\(openings.map(String.init).joined(separator: ","))" }
     public var kind: Kind
     public var weight: Weight
     /// The tag or door it concerns.
@@ -21,6 +21,8 @@ public struct Finding: Identifiable, Hashable, Codable, Sendable {
     public var openings: [Int]
     /// Where to look when no door is involved.
     public var spot: Point?
+    /// The sheet it is on, counted from 0. Nil when it is about several.
+    public var sheet: Int? = 0
     /// Title and detail as running text.
     public var sentence: String { title + (title.hasSuffix("?") ? " " : ". ") + detail }
 }
@@ -38,22 +40,33 @@ public enum Checker {
     /// Widths closer than this are the same door drawn by a different hand.
     public static let tolerance = 40.0
 
-    public static func findings(_ plan: Plan, rules: [WidthRule] = WidthRule.usual) -> [Finding] {
+    private static func mm(_ v: Double) -> String { "\(Int(v.rounded())) mm" }
+    private static func byName(_ a: String, _ b: String) -> Bool { a.localizedStandardCompare(b) == .orderedAscending }
+
+    public static func findings(_ plan: Plan, rules: [WidthRule] = WidthRule.usual, sheet: Int = 0) -> [Finding] {
         let live = plan.openings.filter(\.isOrdered)
         var out: [Finding] = []
-        func mm(_ v: Double) -> String { "\(Int(v.rounded())) mm" }
+        // With a guessed scale a width that looks wrong may only be measured wrong, so it is a question and not a fault.
+        let sure = plan.scale.isTrusted, wrong: Finding.Weight = sure ? .wrong : .check
+        let doubt = sure ? "" : " The scale of this sheet isn't certain, so settle that first."
 
         let byTag = Dictionary(grouping: live.filter { $0.tag != nil }, by: { $0.tag! })
         let rows = Dictionary(plan.schedule.map { ($0.tag, $0) }, uniquingKeysWith: { a, _ in a })
 
-        for (tag, group) in byTag.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
-            if let row = rows[tag] {
-                let off = group.filter { abs($0.width - row.width) > tolerance }
+        for (tag, group) in byTag.sorted(by: { byName($0.key, $1.key) }) {
+            if let row = group.compactMap(\.scheduled).first ?? rows[tag] {
+                // A width set by a person has been decided already.
+                let off = group.filter { $0.decision.width == nil && abs($0.drawnWidth - row.width) > tolerance }
                 if !off.isEmpty {
-                    let drawn = Set(off.map { mm($0.width) }).sorted().joined(separator: ", ")
+                    let drawn = Set(off.map { mm($0.drawnWidth) }).sorted().joined(separator: ", ")
                     out.append(Finding(
-                        kind: .sizeDiffersFromSchedule, weight: .wrong, subject: tag, title: "\(tag) is drawn at a different size from the schedule",
-                        detail: "The schedule says \(mm(row.width)) wide. \(off.count == 1 ? "One is" : "\(off.count) are") drawn \(drawn).", openings: off.map(\.id)))
+                        kind: .sizeDiffersFromSchedule, weight: wrong, subject: tag, title: "\(tag) is drawn at a different size from the schedule",
+                        detail: "The schedule says \(mm(row.width)) wide. \(off.count == 1 ? "One is" : "\(off.count) are") drawn \(drawn).\(doubt)", openings: off.map(\.id)))
+                }
+                let chosen = group.filter { o in o.decision.width.map { abs($0 - row.width) > tolerance } ?? false }
+                if !chosen.isEmpty {
+                    out.append(Finding(kind: .sizeDiffersFromSchedule, weight: .note, subject: tag, title: "\(tag) was set to a size that isn't in the schedule",
+                                       detail: "The schedule says \(mm(row.width)). You set \(Set(chosen.map { mm($0.width) }).sorted().joined(separator: ", ")).", openings: chosen.map(\.id)))
                 }
                 if let q = row.quantity, q != group.count {
                     out.append(Finding(
@@ -64,8 +77,8 @@ public enum Checker {
                 let widths = group.map(\.width).sorted()
                 if let a = widths.first, let b = widths.last, b - a > tolerance {
                     out.append(Finding(
-                        kind: .tagHasTwoSizes, weight: .wrong, subject: tag, title: "\(tag) is drawn at more than one size",
-                        detail: "Widths run from \(mm(a)) to \(mm(b)). One tag should mean one door.", openings: group.map(\.id)))
+                        kind: .tagHasTwoSizes, weight: wrong, subject: tag, title: "\(tag) is drawn at more than one size",
+                        detail: "Widths run from \(mm(a)) to \(mm(b)). One tag should mean one door.\(doubt)", openings: group.map(\.id)))
                 }
                 if !rows.isEmpty {
                     out.append(Finding(kind: .tagNotScheduled, weight: .check, subject: tag, title: "\(tag) isn't in the schedule", detail: "It has no height or quantity to order by.", openings: group.map(\.id)))
@@ -82,6 +95,9 @@ public enum Checker {
                                    detail: "\(o.door.kind.title), \(mm(o.width))\(o.into.map { ", opening into \($0)" } ?? "").", openings: [o.id]))
             }
         }
+        for o in live where !o.tagDoubts.isEmpty && o.decision.tag == nil && !o.isAccepted {
+            out.append(Finding(kind: .tagHardToRead, weight: .check, subject: name(o), title: "The tag of door \(o.id) was hard to read", detail: "It was taken as \(o.readTag ?? "nothing") and could be \(o.tagDoubts.joined(separator: " or ")).", openings: [o.id]))
+        }
         for (i, a) in live.enumerated() {
             for b in live[(i + 1)...] where a.door.bounds.intersects(b.door.bounds) && a.door.swings && b.door.swings {
                 if collide(a.door, b.door) {
@@ -90,7 +106,7 @@ public enum Checker {
                 }
             }
         }
-        for o in live where o.door.kind == .single {
+        for o in live where o.door.kind == .single && (sure || o.decision.width != nil) {
             let names = [o.into, o.from].compactMap { $0 }
             guard let rule = rules.filter({ r in names.contains { $0.localizedCaseInsensitiveContains(r.room) } }).min(by: { $0.least < $1.least }),
                   o.width < rule.least - tolerance / 2 else { continue }
@@ -99,9 +115,41 @@ public enum Checker {
         }
         for o in plan.openings where o.isUnsure {
             out.append(Finding(kind: .unsure, weight: .check, subject: "Door \(o.id)", title: "Is door \(o.id) a door?",
-                               detail: "Lintel is only \(Int(o.door.confidence * 100))% sure, so it stays off the order until you accept it.", openings: [o.id]))
+                               detail: "Lintel is only \(Int(o.read.confidence * 100))% sure, so it stays off the order until you accept it.", openings: [o.id]))
         }
-        return out.sorted { $0.weight != $1.weight ? $0.weight > $1.weight : $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+        for i in out.indices { out[i].sheet = sheet }
+        return out.sorted { $0.weight != $1.weight ? $0.weight > $1.weight : byName($0.id, $1.id) }
+    }
+
+    /// Faults that only show when sheets are read side by side.
+    ///
+    /// The same tag at two sizes is reported with what was measured where. It isn't averaged and nobody is blamed: it may
+    /// be the scale of one sheet, a slip in a tag, or two doors that really differ.
+    public static func across(_ sheets: [(name: String, plan: Plan)]) -> [Finding] {
+        guard sheets.count > 1 else { return [] }
+        var out: [Finding] = []
+        var seen: [String: [(sheet: String, widths: [Double], ids: [Int])]] = [:], rows: [String: [(sheet: String, row: ScheduleRow)]] = [:]
+        for s in sheets {
+            for (tag, group) in Dictionary(grouping: s.plan.openings.filter { $0.isOrdered && $0.tag != nil && $0.decision.width == nil && $0.scaleIsSure }, by: { $0.tag! }) {
+                seen[tag, default: []].append((s.name, group.map(\.drawnWidth).sorted(), group.map(\.id)))
+            }
+            for r in s.plan.schedule { rows[r.tag, default: []].append((s.name, r)) }
+        }
+        for (tag, places) in seen.sorted(by: { byName($0.key, $1.key) }) where places.count > 1 {
+            let middles = places.map { ($0.sheet, $0.widths[$0.widths.count / 2], $0.widths.count) }
+            guard let low = middles.min(by: { $0.1 < $1.1 }), let high = middles.max(by: { $0.1 < $1.1 }), high.1 - low.1 > tolerance else { continue }
+            out.append(Finding(
+                kind: .tagDiffersAcrossSheets, weight: .wrong, subject: tag, title: "\(tag) is \(mm(low.1)) on \(low.0) and \(mm(high.1)) on \(high.0)",
+                detail: "That is \(mm(high.1 - low.1)) apart, measured on \(middles.map { "\($0.2) door\($0.2 == 1 ? "" : "s") on \($0.0)" }.joined(separator: " and ")). One tag should mean one door.",
+                openings: places.flatMap(\.ids), sheet: nil))
+        }
+        for (tag, said) in rows.sorted(by: { byName($0.key, $1.key) }) where said.count > 1 {
+            guard let a = said.first, let b = said.first(where: { abs($0.row.width - a.row.width) > 1 || abs($0.row.height - a.row.height) > 1 }) else { continue }
+            func size(_ r: ScheduleRow) -> String { "\(Int(r.width)) x \(Int(r.height))" }
+            out.append(Finding(kind: .schedulesDisagree, weight: .wrong, subject: tag, title: "Two schedules give \(tag) different sizes",
+                               detail: "\(size(a.row)) on \(a.sheet), \(size(b.row)) on \(b.sheet). Each sheet uses its own.", openings: [], sheet: nil))
+        }
+        return out
     }
 
     static func name(_ o: Opening) -> String { o.tag.map { "\($0) (door \(o.id))" } ?? "Door \(o.id)" }

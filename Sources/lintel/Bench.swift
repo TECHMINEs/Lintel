@@ -118,7 +118,7 @@ enum Bench {
         }
         if let out {
             let body = model.encoded.split(separator: "\n").map { "    " + $0 }.joined(separator: "\n")
-            try "/// Written by `lintel train`. Do not edit by hand.\nenum SwingModelData {\n    static let trees = \"\"\"\n\(body)\n    \"\"\"\n}\n"
+            try "#if !RULES_ONLY\n/// Written by `lintel train`. Do not edit by hand.\nenum SwingModelData {\n    static let trees = \"\"\"\n\(body)\n    \"\"\"\n}\n#endif\n"
                 .write(toFile: out, atomically: true, encoding: .utf8)
             print("Wrote \(out)")
         }

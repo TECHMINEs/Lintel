@@ -13,14 +13,14 @@ struct Sidebar: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 tab(.doors, "Doors", sheet.openings.filter(\.isOrdered).count)
-                tab(.issues, "To settle", sheet.findings.count)
+                tab(.issues, "To settle", project.local.issues.count)
             }
             .frame(height: 42)
             Rule()
             if showing == .doors { doors } else { issues }
         }
         .background(Ink.floor)
-        .onAppear { if sheet.findings.contains(where: { $0.weight == .wrong }) { showing = .doors } }
+        .onChange(of: showing) { _, _ in sheet.pointed = [] }
     }
 
     private func tab(_ p: Pane, _ name: String, _ n: Int) -> some View {
@@ -51,6 +51,9 @@ struct Sidebar: View {
         }
     }
 
+    /// Doors that something serious is said about. Not being checked yet is true of all of them at first, so it doesn't count.
+    private var flagged: Set<Int> { Set(project.local.issues.filter { $0.need != nil && $0.fix != .accept && $0.finding != nil }.flatMap(\.openings)) }
+
     private var doors: some View {
         ScrollViewReader { scroll in
             ScrollView {
@@ -64,7 +67,7 @@ struct Sidebar: View {
                         }
                         .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 6)
                         ForEach(g.doors) { o in
-                            DoorRow(o: o, chosen: sheet.selection == o.id, flagged: sheet.findings.contains { $0.weight == .wrong && $0.openings.contains(o.id) }) { sheet.selection = o.id }
+                            DoorRow(o: o, chosen: sheet.selection == o.id, flagged: flagged.contains(o.id)) { sheet.selection = o.id }
                                 .id(o.id)
                         }
                     }
@@ -85,14 +88,14 @@ struct Sidebar: View {
         var body: some View {
             Button(action: action) {
                 HStack(spacing: 10) {
-                    SwingGlyph(kind: o.door.kind, closing: o.closing, open: chosen ? 1 : 0.92, color: o.isOrdered || o.isUnsure ? Ink.red : Ink.stroke).frame(width: 30, height: 28)
+                    SwingGlyph(kind: o.door.kind, closing: o.hand, share: o.door.share, open: chosen ? 1 : 0.92, color: o.isOrdered || o.isUnsure ? Ink.red : Ink.stroke).frame(width: 30, height: 28)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: "\(Int(o.width.rounded()))").font(.figure(13, .medium)).foregroundStyle(o.isOrdered ? Ink.white : Ink.dim).strikethrough(o.review == .rejected)
                         Text(o.into ?? o.from ?? "Door \(o.id)").font(.text(12)).foregroundStyle(Ink.dim).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     if flagged { Image(systemName: "exclamationmark").font(.system(size: 11, weight: .black)).foregroundStyle(Ink.red).help("Something about this door needs settling") }
-                    else if o.review == .accepted { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Ink.good).help("Checked") }
+                    else if o.isAccepted { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Ink.good).help("Checked") }
                     else if o.isUnsure { Text("?").font(.figure(13, .bold)).foregroundStyle(Ink.dim).help("Lintel isn't sure this is a door") }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 5)
@@ -109,45 +112,16 @@ struct Sidebar: View {
 
     private var issues: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if sheet.findings.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                if project.local.issues.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Nothing to settle").font(.display(17, .semibold)).foregroundStyle(Ink.white)
-                        Text("Sizes, tags and counts agree with each other.").foregroundStyle(Ink.dim)
+                        Text("Every door has been checked, and sizes, tags and counts agree.").foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
                     }.padding(18)
                 }
-                ForEach([Finding.Weight.wrong, .check, .note], id: \.self) { w in
-                    let list = sheet.findings.filter { $0.weight == w }
-                    if !list.isEmpty {
-                        Text(w == .wrong ? "Would make a wrong door" : "Worth a look").font(.text(12, .semibold)).foregroundStyle(w == .wrong ? Ink.red : Ink.dim)
-                            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 4)
-                        ForEach(list) { f in IssueRow(f: f) { look(f) } }
-                    }
-                }
+                IssueList(project: project, takeoff: project.local, control: control)
                 Color.clear.frame(height: 24)
             }
-        }
-    }
-
-    private func look(_ f: Finding) {
-        if let id = f.openings.first { sheet.selection = id; control.send(.show(id)) } else if let p = f.spot { sheet.selection = nil; control.send(.look(p)) }
-    }
-
-    private struct IssueRow: View {
-        var f: Finding
-        var action: () -> Void
-        @State private var over = false
-        var body: some View {
-            Button(action: action) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(f.title).font(.text(13, .semibold)).foregroundStyle(Ink.white).fixedSize(horizontal: false, vertical: true)
-                    Text(f.detail).font(.text(12)).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.vertical, 9).background(over ? Ink.panel : .clear).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).onHover { over = $0 }
         }
     }
 }
