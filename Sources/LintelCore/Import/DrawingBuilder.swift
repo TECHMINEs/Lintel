@@ -39,7 +39,7 @@ public struct DrawingBuilder {
     }
 
     public mutating func line(_ a: Point, _ b: Point, layer: Int32 = 0, source: Int32) {
-        guard a != b else { return }
+        guard a != b, Self.isReal(a), Self.isReal(b) else { return }
         if var last = runs.last, last.layer == layer, last.points.last == a {
             last.points.append(b)
             last.sources.append(source)
@@ -49,13 +49,15 @@ public struct DrawingBuilder {
         }
     }
 
+    static func isReal(_ p: Point) -> Bool { p.x.isFinite && p.y.isFinite && abs(p.x) < 1e15 && abs(p.y) < 1e15 }
+
     public mutating func arc(_ arc: Arc, layer: Int32 = 0, source: Int32) {
-        guard arc.radius > 0, abs(arc.sweep) > 1e-6 else { return }
+        guard arc.radius > 0, abs(arc.sweep) > 1e-6, arc.radius.isFinite, arc.start.isFinite, arc.sweep.isFinite, Self.isReal(arc.center) else { return }
         bezierArcs.append((arc, layer, source))
     }
 
     public mutating func curve(_ points: [Point], layer: Int32 = 0, source: Int32) {
-        guard points.count > 1 else { return }
+        guard points.count > 1, points.allSatisfy(Self.isReal) else { return }
         strokes.append(Stroke(.curve(points), layer: layer, sources: [source]))
     }
 

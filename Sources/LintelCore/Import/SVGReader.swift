@@ -296,6 +296,7 @@ struct PathScanner {
                 i = j
             }
         }
-        return Double(String(decoding: bytes[start..<i], as: UTF8.self))
+        guard let v = Double(String(decoding: bytes[start..<i], as: UTF8.self)), v.isFinite, abs(v) < 1e12 else { return 0 }
+        return v
     }
 }

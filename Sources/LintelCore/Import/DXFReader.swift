@@ -14,8 +14,8 @@ public struct DXFReader {
         var vertices: [Entity] = []
 
         func string(_ code: Int) -> String? { tags.first { $0.code == code }.map { String($0.value) } }
-        func number(_ code: Int) -> Double? { tags.first { $0.code == code }.flatMap { Double($0.value) } }
-        func int(_ code: Int) -> Int { Int(number(code) ?? 0) }
+        func number(_ code: Int) -> Double? { tags.first { $0.code == code }.flatMap { DXFReader.finite($0.value) } }
+        func int(_ code: Int) -> Int { Int(max(-1e9, min(1e9, number(code) ?? 0))) }
         func point(_ x: Int = 10) -> Point { Point(number(x) ?? 0, number(x + 10) ?? 0) }
         /// Entities drawn on a mirrored plane have an extrusion of -1, which flips x.
         var flipped: Bool { (number(230) ?? 1) < 0 }
@@ -24,6 +24,12 @@ public struct DXFReader {
     }
 
     private struct Block { var base: Point; var entities: [Entity] }
+
+    /// Damaged files hold "nan", "inf" and 1e308. None of them is a place on a drawing.
+    static func finite(_ s: Substring) -> Double? {
+        guard let v = Double(s), v.isFinite, abs(v) < 1e12 else { return nil }
+        return v
+    }
 
     private var builder = DrawingBuilder()
     private var blocks: [String: Block] = [:]
@@ -169,7 +175,7 @@ public struct DXFReader {
         case "LWPOLYLINE":
             var pts: [(Point, Double)] = []
             for tag in e.tags {
-                guard let v = Double(tag.value) else { continue }
+                guard let v = Self.finite(tag.value) else { continue }
                 if tag.code == 10 { pts.append((Point(v, 0), 0)) }
                 else if tag.code == 20, !pts.isEmpty { pts[pts.count - 1].0.y = v }
                 else if tag.code == 42, !pts.isEmpty { pts[pts.count - 1].1 = v }
@@ -182,7 +188,7 @@ public struct DXFReader {
         case "SPLINE":
             var fit: [Point] = [], control: [Point] = []
             for tag in e.tags {
-                guard let v = Double(tag.value) else { continue }
+                guard let v = Self.finite(tag.value) else { continue }
                 switch tag.code {
                 case 10: control.append(Point(v, 0))
                 case 20 where !control.isEmpty: control[control.count - 1].y = v

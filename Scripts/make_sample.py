@@ -215,9 +215,9 @@ def build():
     dimension(s, 0, H, -1500, True)
 
     # schedule
-    x0, y0, row = 14300, 9900, 520
+    x0, y0, row = 14150, 9900, 520
     s.text("DOOR SCHEDULE", (x0 + 2100, y0 + 420), 240, bold=True)
-    columns = [0, 700, 1900, 2450, 4350]
+    columns = [0, 650, 1800, 2350, 4150]
     for k in range(len(SCHEDULE) + 2):
         s.line((x0, y0 - k * row), (x0 + columns[-1], y0 - k * row), "A-TABLE", 0.18)
     for c in columns:
@@ -226,12 +226,12 @@ def build():
         for c, words in enumerate(cells):
             s.text(words, (x0 + (columns[c] + columns[c + 1]) / 2, y0 - (k + 0.5) * row), 120, bold=k == 0)
     # title block
-    s.rect(14300, -1500, 18650, 400, "A-TABLE", 0.35)
-    s.line((14300, -500), (18650, -500), "A-TABLE", 0.18)
-    s.text("THREE BEDROOM FLAT", (16475, 60), 240, bold=True)
-    s.text("SAMPLE DRAWING FOR LINTEL", (16475, -290), 130)
-    s.text("GROUND FLOOR PLAN", (15500, -850), 140); s.text("REV A", (18100, -850), 140)
-    s.text("SCALE 1:50", (15150, -1200), 140); s.text("CHECK ALL SIZES ON SITE", (17450, -1200), 110)
+    s.rect(14150, -1500, 18300, 400, "A-TABLE", 0.35)
+    s.line((14150, -500), (18300, -500), "A-TABLE", 0.18)
+    s.text("THREE BEDROOM FLAT", (16225, 60), 230, bold=True)
+    s.text("SAMPLE DRAWING FOR LINTEL", (16225, -290), 130)
+    s.text("GROUND FLOOR PLAN", (15350, -850), 140); s.text("REV A", (17800, -850), 140)
+    s.text("SCALE 1:50", (15010, -1200), 140); s.text("CHECK ALL SIZES ON SITE", (17210, -1200), 105)
     return s
 
 
@@ -244,9 +244,9 @@ def write_pdf(s, path):
     size = landscape(A3)
     c = canvas.Canvas(str(path), pagesize=size, invariant=1)
     c.setTitle("Three bedroom flat, ground floor")
-    ox = (size[0] - (18650 + 1900) * k) / 2 + 1900 * k
+    ox = (size[0] - (18300 + 1750) * k) / 2 + 1750 * k
     oy = (size[1] - (H + 1500 + 1500) * k) / 2 + 1500 * k
-    c.rect(20, 20, size[0] - 40, size[1] - 40)
+    c.rect(14, 14, size[0] - 28, size[1] - 28)
 
     def at(p):
         return ox + p[0] * k, oy + p[1] * k

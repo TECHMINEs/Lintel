@@ -15,12 +15,15 @@ public enum RoomReader {
         "POWDER", "VERANDAH", "COURTYARD", "DECK", "LAUNDRY", "CLOSET", "PLANT", "ENTRANCE", "ENTRY", "PANEL", "CHANGING", "LOCKER", "SECURITY", "SITOUT", "LIBRARY",
     ]
 
+    /// Words that mark a title or a note, even when a room word is in it too.
+    private static let titles: Set<String> = ["FLAT", "PLAN", "FLOOR", "SCHEDULE", "SCALE", "HOUSE", "RESIDENCE", "APARTMENT", "ELEVATION", "SECTION", "DETAIL", "SHEET", "PROJECT", "DOOR", "WINDOW"]
+
     public static func rooms(_ d: Drawing) -> [RoomLabel] {
         d.texts.compactMap { t in
             guard t.text.count >= 2, t.text.count <= 40, TagReader.name(t.text) == nil else { return nil }
             let upper = t.text.uppercased()
             let bits = upper.split(whereSeparator: { !$0.isLetter && $0 != "." }).map(String.init)
-            guard bits.contains(where: { words.contains($0) }), bits.count <= 5 else { return nil }
+            guard bits.contains(where: { words.contains($0) }), bits.count <= 5, !bits.contains(where: { titles.contains($0) }) else { return nil }
             return RoomLabel(name: tidy(t.text), at: t.center)
         }
     }
