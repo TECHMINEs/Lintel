@@ -128,4 +128,15 @@ import Testing
         o.into = "Toilet"
         #expect(FittingList.lock(o, LockRule.usual) == "Mortice lock" && FittingList.clash(o, LockRule.usual) == "Bathroom latch")
     }
+
+    @Test func whatChangedSinceAQuotationWentOut() {
+        func q(_ l: [(String, String, Int, Int64)]) -> IssuedQuote {
+            let lines = l.map { IssuedQuote.Line(name: $0.0, size: $0.1, quantity: $0.2, rate: Money(paise: $0.3), amount: Money(paise: $0.3 * Int64($0.2))) }, sum = Money(paise: lines.reduce(0) { $0 + $1.amount.paise })
+            return IssuedQuote(label: "", client: "", date: .distantPast, lines: lines, goods: sum, discount: .zero, net: sum, tax: .zero, payable: sum)
+        }
+        let then = q([("D1", "900 x 2100", 2, 500_000), ("D2", "800 x 2100", 1, 400_000), ("D3", "750 x 2100", 1, 300_000)])
+        #expect(then.changes(to: then).isEmpty)
+        let c = then.changes(to: q([("D1", "900 x 2100", 3, 500_000), ("D2", "800 x 2100", 1, 450_000), ("D4", "1200 x 2100", 1, 900_000)]))
+        #expect(c.count == 5 && c[0].contains("2 then, 3 now") && c[1].contains("each then") && c[2].contains("D4, 1200 x 2100: new") && c[3].contains("D3, 750 x 2100: no longer") && c[4].hasPrefix("The total was"), "\(c)")
+    }
 }

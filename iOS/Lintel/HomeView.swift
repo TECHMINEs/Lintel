@@ -13,6 +13,8 @@ struct HomeView: View {
     @State private var settings = false
     @State private var fetching = false
     @State private var going: PlanShelf.Item?
+    @Environment(\.openWindow) private var newWindow
+    @Environment(\.supportsMultipleWindows) private var many
 
     var body: some View {
         NavigationStack {
@@ -69,7 +71,7 @@ struct HomeView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 12) {
                 ForEach(shelf.items) { i in
                     Button { project.open(i.url) } label: { PlanRow(item: i, picture: shelf.picture(of: i)) }.buttonStyle(.plain)
-                        .contextMenu { ShareLink(item: i.url) { Label("Share the drawing", systemImage: "square.and.arrow.up") }; Button(role: .destructive) { going = i } label: { Label("Remove", systemImage: "trash") } }
+                        .contextMenu { if many { Button { newWindow(id: "plan", value: i.id) } label: { Label("Open in a new window", systemImage: "macwindow.badge.plus") } }; ShareLink(item: i.url) { Label("Share the drawing", systemImage: "square.and.arrow.up") }; Button(role: .destructive) { going = i } label: { Label("Remove", systemImage: "trash") } }
                         .accessibilityAction(named: "Remove") { going = i }
                 }
             }

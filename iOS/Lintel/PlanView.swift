@@ -98,7 +98,10 @@ final class PlanSurface: UIView, UIGestureRecognizerDelegate {
         scene.bounds = bounds
         lay()
     }
-    override func didMoveToWindow() { super.didMoveToWindow(); if window == nil { link?.invalidate(); link = nil } else { scene.render() } }
+    override func didMoveToWindow() { super.didMoveToWindow(); if window == nil { link?.invalidate(); link = nil } else { scene.render(); becomeFirstResponder() } }
+    // Three fingers to the left undo and to the right redo, as everywhere on iPhone and iPad.
+    override var canBecomeFirstResponder: Bool { true }
+    override var undoManager: UndoManager? { scene.project?.undo }
 
     func refresh() { backgroundColor = scene.paper ? .white : .black; lay() }
 

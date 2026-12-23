@@ -12,8 +12,8 @@ struct LintelMobile: App {
     }
 
     var body: some Scene {
-        WindowGroup {
-            Root().environment(shelf).preferredColorScheme(TestRun.scheme ?? appearance.scheme).font(.text()).foregroundStyle(Ink.body).tint(Ink.redText)
+        WindowGroup(id: "plan", for: String.self) { name in
+            Root(asked: name.wrappedValue).environment(shelf).preferredColorScheme(TestRun.scheme ?? appearance.scheme).font(.text()).foregroundStyle(Ink.body).tint(Ink.redText)
         }
         .commands { PlanCommands() }
     }
@@ -37,6 +37,8 @@ struct LintelMobile: App {
 }
 
 struct Root: View {
+    /// The plan this window was opened for, on an iPad with several.
+    var asked: String?
     @Environment(PlanShelf.self) private var shelf
     @Environment(\.scenePhase) private var phase
     @State private var project = ProjectModel()
@@ -61,6 +63,8 @@ struct Root: View {
         }
         .alert("That didn't work", isPresented: Binding(get: { project.problem != nil }, set: { if !$0 { project.problem = nil } })) { Button("OK") {} } message: { Text(project.problem ?? "") }
         .modifier(Questions(project: project))
+        // On an iPad a drawing can be dragged in from the Files app beside it.
+        .onDrop(of: PlanShelf.kinds, isTargeted: nil, perform: drop)
         .fullScreenCover(isPresented: $showsWelcome) { Welcome { welcomed = true; showsWelcome = false } }
     }
 
@@ -72,13 +76,27 @@ struct Root: View {
         case "welcome": showsWelcome = true
         case .some: break
         case nil:
-            showsWelcome = !welcomed
+            showsWelcome = !welcomed && asked == nil
+            if let asked, let i = shelf.items.first(where: { $0.id == asked }) { return project.open(i.url) }
             // The app may have been closed by the system with a plan open.
             if Switches.shared.isOn(.reopen), !last.isEmpty, let i = shelf.items.first(where: { $0.id == last }) { project.open(i.url) }
         }
     }
 
     private func open(sample: Bool) { do { project.open(try shelf.takeSample()) } catch { project.problem = error.localizedDescription } }
+    private func drop(_ all: [NSItemProvider]) -> Bool {
+        guard let p = all.first, let kind = PlanShelf.kinds.first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { return false }
+        let name = p.suggestedName ?? "Dropped plan", ext = kind.preferredFilenameExtension ?? "pdf"
+        // The file is only there for as long as this lasts, so it is read here and now.
+        p.loadFileRepresentation(forTypeIdentifier: kind.identifier) { u, e in
+            let data = u.flatMap { try? Data(contentsOf: $0) }, file = u.map { $0.pathExtension.isEmpty ? "\(name).\(ext)" : "\((name as NSString).deletingPathExtension).\($0.pathExtension)" } ?? name, why = e?.localizedDescription
+            Task { @MainActor in
+                guard let data else { project.problem = why ?? "That file couldn't be read."; return }
+                do { let at = try shelf.take(data, named: file); project.close(); project.open(at) } catch { project.problem = error.localizedDescription }
+            }
+        }
+        return true
+    }
     private func bring(_ u: URL) { do { let at = try shelf.take(u); project.close(); project.open(at) } catch { project.problem = error.localizedDescription } }
 }
 

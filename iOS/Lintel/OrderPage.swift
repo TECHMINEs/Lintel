@@ -211,7 +211,7 @@ struct TermsPage: View {
             Section("Tax and discount") { TaxRows(project: project) }
             Section("For") { ClientRows(project: project) }
             Section("From") { FirmRows(project: project) }
-            if !project.takeoff.issued.isEmpty { Section("Sent out") { ForEach(project.takeoff.issued) { IssuedRow(i: $0) } } }
+            if !project.takeoff.issued.isEmpty { Section("Sent out") { ForEach(project.takeoff.issued) { IssuedRow(i: $0, now: project.takeoff.quotation) } } }
         }
         .scrollContentBackground(.hidden).background(Ink.floor).navigationTitle("Quotation").navigationBarTitleDisplayMode(.inline)
     }
@@ -264,10 +264,16 @@ private struct FirmRows: View {
 
 private struct IssuedRow: View {
     var i: IssuedQuote
+    var now: IssuedQuote?
     var body: some View {
         VStack(alignment: .leading) {
             Text(i.label.isEmpty ? "Quotation" : i.label).foregroundStyle(Ink.white)
             Text("\(i.payable.text(short: true)), \(i.date.formatted(date: .abbreviated, time: .omitted))").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim)
+            if let now {
+                let changes = i.changes(to: now)
+                if changes.isEmpty { Text("Nothing has changed since.").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.good) }
+                ForEach(changes, id: \.self) { Text($0).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.redText) }
+            }
         }
     }
 }

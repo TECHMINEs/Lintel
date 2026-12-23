@@ -71,3 +71,19 @@ extension OrderLine {
     }
     public var sizeText: String { "\(Int(width.rounded())) x \(Int(height.rounded()))" }
 }
+
+extension IssuedQuote {
+    /// What has changed on an order since this quotation went out, line by line, for the person who has to send the next one.
+    public func changes(to now: IssuedQuote) -> [String] {
+        func key(_ l: Line) -> String { "\(l.name)|\(l.size)" }
+        var was = Dictionary(lines.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a }), out: [String] = []
+        for l in now.lines {
+            guard let w = was.removeValue(forKey: key(l)) else { out.append("\(l.name), \(l.size): new, \(l.quantity) of them"); continue }
+            if w.quantity != l.quantity { out.append("\(l.name), \(l.size): \(w.quantity) then, \(l.quantity) now") }
+            if w.rate != l.rate { out.append("\(l.name), \(l.size): \(w.rate.text(short: true)) each then, \(l.rate.text(short: true)) now") }
+        }
+        for l in lines where was[key(l)] != nil { out.append("\(l.name), \(l.size): no longer on it, \(l.quantity) then") }
+        if payable != now.payable { out.append("The total was \(payable.text(short: true)) and is \(now.payable.text(short: true))") }
+        return out
+    }
+}
