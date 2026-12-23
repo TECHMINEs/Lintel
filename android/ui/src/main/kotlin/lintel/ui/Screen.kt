@@ -78,6 +78,8 @@ private fun Tabs(app: App, upright: Boolean) {
 @Composable
 private fun PlanPage(app: App, beside: Boolean) {
     val p = app.project ?: return; val view = app.view; val chosen = p.openings.firstOrNull { it.id == app.selected }; val density = LocalDensity.current
+    val below = !beside && chosen != null && app.tool == Tool.LOOK
+    LaunchedEffect(below) { if (!below) view.covered = 0f }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val half = maxHeight * 0.55f
         Row(Modifier.fillMaxSize()) {

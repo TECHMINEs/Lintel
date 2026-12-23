@@ -14,7 +14,6 @@ import lintel.ui.*
 import org.junit.*
 import java.io.File
 import java.nio.file.Files
-import kotlin.math.abs
 import kotlin.test.*
 import kotlin.test.Test
 
@@ -108,8 +107,9 @@ class ScreensTest {
         show(); named("Settings").performClick(); press("Dark"); assertEquals(Theme.DARK, App(phone).theme); named("All plans").performClick(); press("Sample")
         rule.runOnIdle { app.selected = app.project!!.openings.first { it.door.kind == Kind.SINGLE }.id }
         for (w in listOf(DpSize(860.dp, 400.dp), DpSize(1180.dp, 800.dp), DpSize(320.dp, 560.dp), DpSize(400.dp, 860.dp))) {
-            window = w; rule.waitForIdle(); val o = app.project!!.openings.first { it.id == app.selected }; val at = app.view.toScreen(o.door.box.let { Point((it.minX + it.maxX) / 2, (it.minY + it.maxY) / 2) })
-            assertTrue(at.x in 0f..app.view.size.width.toFloat() && at.y in 0f..(app.view.size.height - app.view.covered), "the chosen door is in sight at $w: $at in ${app.view.size}, ${app.view.covered} covered"); assertTrue(abs(app.view.zoom) > 0)
+            window = w; rule.waitForIdle(); val o = app.project!!.openings.first { it.id == app.selected }; val b = o.door.box
+            if (w.width > 720.dp || w.height < 480.dp) assertEquals(0f, app.view.covered, "nothing lies over the plan when the panel stands beside it")
+            for (p in listOf(Point(b.minX, b.minY), Point(b.maxX, b.maxY))) { val at = app.view.toScreen(p); assertTrue(at.x in 0f..app.view.size.width.toFloat() && at.y in 0f..(app.view.size.height - app.view.covered), "the whole door is in sight at $w: $at in ${app.view.size}, ${app.view.covered} covered") }
         }
     }
 
