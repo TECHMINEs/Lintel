@@ -416,6 +416,14 @@ final class ProjectModel {
         }
     }
 
+    /// Settles a size that is different in the building: orders what was measured, or keeps the size all the same.
+    func chooseSite(_ i: Issue, in t: Takeoff, measured: Bool) {
+        let all = Dictionary(grouping: i.openings.map { t.locate($0) }, by: \.sheet)
+        change(measured ? "Order what was measured" : "Keep the size") {
+            for (id, list) in all { sheets.first { $0.id == id }?.quietly(list.map(\.door)) { $0.settleSite(measured: measured) } }
+        }
+    }
+
     /// Leaves a finding as it is. If what it says changes, it comes back.
     func leave(_ f: Finding) { change("Leave as it is") { setup.settled.append(Settled(f)) } }
 

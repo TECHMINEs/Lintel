@@ -157,6 +157,7 @@ struct DoorPanel: View {
             Entry("Width", o.decision.width.map(whole) ?? "", prompt: whole(s.width), unit: "mm", numbers: true, fault: { check($0, 300...8000) }) { v in sheet.edit(o.id, "Change width") { $0.decision.width = Typed.length(v, 300...8000) } }
             Text(s.widthStory(drawn: o.drawnWidth)).font(.text(13, .regular, .footnote)).foregroundStyle(s.widthFrom.isSure ? Ink.dim : Ink.redText)
             Entry("Height", o.decision.height.map(whole) ?? "", prompt: whole(s.height), unit: "mm", numbers: true, fault: { check($0, 1200...6000) }) { v in sheet.edit(o.id, "Change height") { $0.decision.height = Typed.length(v, 1200...6000) } }
+            if let gap = o.siteGap(project.rules) { Text(gap + ".").font(.text(14, .medium, .footnote)).foregroundStyle(Ink.redText) } else if let m = o.decision.site?.width { Text("\(Int(m)) mm wide on site.").font(.text(13, .regular, .footnote)).foregroundStyle(Ink.good) }
             if s.heightFrom != .schedule, o.decision.height == nil { Text("Your usual height. The drawing doesn't give one.").font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim) }
         }
     }

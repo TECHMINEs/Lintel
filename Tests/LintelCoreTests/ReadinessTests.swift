@@ -216,4 +216,22 @@ import Testing
         // A picture that simply has no words on it is no such case.
         #expect(try !ImageReader.read(image, words: false).wordsAreMissing)
     }
+
+    /// What the tape says is kept beside the drawn size. Where they differ, nothing is final until somebody has chosen.
+    @Test func whatWasMeasuredOnSiteHoldsUpADoorThatWouldNotFit() throws {
+        var p = Plan.read(try SVGReader.read(KnownPlan.first.svg), scale: Scale(millimetresPerUnit: 1, source: .manual))
+        for i in p.openings.indices { p.openings[i].review = .accepted; p.openings[i].decision.height = 2100 }
+        func site() -> [LintelCore.Issue] { Takeoff(project: "T", sheets: [.init(name: "G", plan: p)]).issues.filter { $0.fix == .site } }
+        let ordered = p.openings[0].size(ShopRules()).width
+        p.openings[0].decision.site = SiteSize(width: ordered + 4)
+        #expect(site().isEmpty, "four millimetres are plaster")
+        p.openings[0].decision.site = SiteSize(width: ordered - 20, height: 2100)
+        let i = try #require(site().first)
+        #expect(site().count == 1 && i.need == .width && i.outputs.contains(.order) && i.detail.contains("\(Int(ordered) - 20) mm wide on site"))
+        #expect(p.openings[0].size(ShopRules()).width == ordered, "measuring changes nothing by itself")
+        p.openings[0].decision.site?.isOverruled = true
+        #expect(site().isEmpty)
+        let back = try JSONDecoder().decode(Decision.self, from: JSONEncoder().encode(p.openings[0].decision))
+        #expect(back.site?.width == ordered - 20 && back.site?.isOverruled == true)
+    }
 }

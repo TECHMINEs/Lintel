@@ -44,7 +44,7 @@ public enum Output: String, Codable, Sendable, CaseIterable, Identifiable {
 public struct Issue: Identifiable, Hashable, Sendable {
     /// The kind of action that settles it, so that a button can offer it.
     public enum Fix: Hashable, Sendable {
-        case readSheet, setScale, look, accept, height, size, tag, workshop, timber, price(line: String), rates, terms
+        case readSheet, setScale, look, accept, height, size, site, tag, workshop, timber, price(line: String), rates, terms
     }
 
     public var id: String
@@ -106,6 +106,10 @@ enum Readiness {
             }
             if plan.scale.source == .manual, !plan.scaleIsChecked, !live.isEmpty, plan.scaleEvidence?.supports(plan.scale.millimetresPerUnit) != true {
                 out.append(Issue(id: "one measure|\(s.id)", need: nil, sheet: s.id, title: "The scale\(at(s)) rests on one measurement", detail: "If its length was mistyped, every width is wrong by as much.", advice: "Measure a second thing you know.", fix: .setScale))
+            }
+            for o in live {
+                guard let gap = o.siteGap(t.setup.rules) else { continue }
+                out.append(Issue(id: "site|\(o.id)", need: .width, sheet: s.id, title: "\(o.tag ?? "Door \(t.locate(o.id).door)") doesn't fit its opening\(at(s))", detail: gap + ".", advice: "Order what was measured, or keep the size and note why.", fix: .site, openings: [o.id]))
             }
             let unsure = mine.filter(\.isUnsure)
             if !unsure.isEmpty {

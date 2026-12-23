@@ -71,6 +71,10 @@ struct IssueRow: View {
                 small("Show") { project.look(i, in: takeoff, control) }
                 leave
             }
+        case .site:
+            small("Order what was measured") { project.chooseSite(i, in: takeoff, measured: true) }
+            small("Keep the size") { project.chooseSite(i, in: takeoff, measured: false) }
+            small("Show") { project.look(i, in: takeoff, control) }
         case .tag:
             small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor }
             leave

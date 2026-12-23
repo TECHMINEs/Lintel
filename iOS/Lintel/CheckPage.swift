@@ -88,6 +88,10 @@ struct IssueCard: View {
                 small("Use the schedule") { project.chooseSize(i, in: takeoff, scheduled: true) }
                 small("Keep as drawn") { project.chooseSize(i, in: takeoff, scheduled: false) }
             } else { show; leave }
+        case .site:
+            small("Order what was measured") { project.chooseSite(i, in: takeoff, measured: true) }
+            small("Keep the size") { project.chooseSite(i, in: takeoff, measured: false) }
+            small("Show") { project.look(i, in: takeoff, control) }
         case .tag:
             small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor }
             leave

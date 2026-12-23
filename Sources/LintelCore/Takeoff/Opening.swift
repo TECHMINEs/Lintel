@@ -1,5 +1,18 @@
 import Foundation
 
+/// What a tape measure said at the opening itself.
+public struct SiteSize: Codable, Hashable, Sendable {
+    public var width: Double?
+    public var height: Double?
+    public var on: Date
+    /// It differs, and a person chose to order the other size all the same.
+    public var isOverruled = false
+    public init(width: Double? = nil, height: Double? = nil, on: Date = .now) { self.width = width; self.height = height; self.on = on }
+
+    /// Less than this is plaster and the thickness of a pencil line.
+    public static let slack = 5.0
+}
+
 /// What a person has said about one door.
 ///
 /// Nil means nobody has said anything, so whatever was read still stands. An empty string is an answer: it means "none".
@@ -23,11 +36,13 @@ public struct Decision: Codable, Hashable, Sendable {
     public var bothWays: Bool?
     /// How many floors have this door, when that differs from the rest of its sheet.
     public var copies: Int?
+    /// Measured in the building.
+    public var site: SiteSize?
 
     public init() {}
     public var isEmpty: Bool { self == Decision() }
 
-    enum CodingKeys: String, CodingKey { case review, accepted, reason, width, height, tag, into, from, make, lock, note, kind, leaves, bothWays, copies }
+    enum CodingKeys: String, CodingKey { case review, accepted, reason, width, height, tag, into, from, make, lock, note, kind, leaves, bothWays, copies, site }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         review = try c.decodeIfPresent(Opening.Review.self, forKey: .review) ?? .pending
@@ -45,6 +60,7 @@ public struct Decision: Codable, Hashable, Sendable {
         leaves = try c.decodeIfPresent([Leaf].self, forKey: .leaves)
         bothWays = try c.decodeIfPresent(Bool.self, forKey: .bothWays)
         copies = try c.decodeIfPresent(Int.self, forKey: .copies)
+        site = try c.decodeIfPresent(SiteSize.self, forKey: .site)
     }
 }
 
@@ -204,4 +220,17 @@ public struct Opening: Identifiable, Hashable, Sendable {
         return count == 0 ? .noFloors : nil
     }
     public var isOrdered: Bool { exclusion == nil }
+}
+
+extension Opening {
+    /// How what was measured in the building differs from what would be ordered, in words, or nil when it agrees or wasn't measured.
+    public func siteGap(_ r: ShopRules) -> String? {
+        guard let s = decision.site, !s.isOverruled else { return nil }
+        let z = size(r)
+        var out: [String] = []
+        if let w = s.width, abs(w - z.width) > SiteSize.slack { out.append("\(Int(w.rounded())) mm wide on site, and \(Int(z.width.rounded())) is ordered") }
+        if let h = s.height, abs(h - z.height) > SiteSize.slack { out.append("\(Int(h.rounded())) mm high on site, and \(Int(z.height.rounded())) is ordered") }
+        return out.isEmpty ? nil : out.joined(separator: ". ")
+    }
+    public var isMeasured: Bool { decision.site?.width != nil }
 }

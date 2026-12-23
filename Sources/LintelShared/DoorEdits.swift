@@ -36,6 +36,13 @@ extension SheetModel {
     func forgetCorrections(_ id: Int) { edit(id, "Undo corrections") { $0.decision = Decision() } }
 }
 
+extension Opening {
+    mutating func settleSite(measured: Bool) {
+        guard let s = decision.site else { return }
+        if measured { if let w = s.width { decision.width = w }; if let h = s.height { decision.height = h } } else { decision.site?.isOverruled = true }
+    }
+}
+
 extension OrderedSize {
     /// Where the width comes from, and what else was seen.
     func widthStory(drawn: Double) -> String {

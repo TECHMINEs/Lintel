@@ -22,6 +22,7 @@ struct OrderPage: View {
                     ForEach(ProjectModel.Export.allCases) { e in NavigationLink { DocumentPage(project: project, e: e) } label: { DocumentRow(project: project, e: e, t: t) } }
                 }
                 Section("Behind the order") {
+                    NavigationLink { SitePage(project: project) } label: { row("On site", "\(o.lines.isEmpty ? 0 : t.openings.filter { $0.isOrdered && $0.isMeasured }.count) of \(t.openings.filter(\.isOrdered).count) measured", "ruler.fill") }.accessibilityIdentifier("on site")
                     NavigationLink { TermsPage(project: project) } label: { row("Quotation and GST", t.quote.map { $0.isComplete ? $0.payable.text(short: true) : "\($0.missing.count) without a price" } ?? "", "indianrupeesign") }.accessibilityIdentifier("quotation")
                     NavigationLink { CutPage(project: project) } label: { row("Cutting the frames", o.lines.isEmpty ? "" : "\(t.cutting.bars) lengths", "ruler") }.accessibilityIdentifier("cutting")
                     NavigationLink { FittingsPage(project: project) } label: { row("Fittings", "\(t.fittings.reduce(0) { $0 + $1.quantity }) pieces", "lock") }.accessibilityIdentifier("fittings")
