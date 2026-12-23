@@ -41,10 +41,12 @@ public struct Takeoff: Sendable {
         public var plan: Plan?
         /// How many floors are built to this sheet.
         public var copies: Int
+        /// Earlier decisions whose doors aren't on it any more.
+        public var lost: [DoorRecord]
         public internal(set) var findings: [Finding] = []
 
-        public init(id: Int = 0, name: String, state: State = .read, plan: Plan?, copies: Int = 1) {
-            self.id = id; self.name = name; self.state = state; self.plan = plan; self.copies = max(1, copies)
+        public init(id: Int = 0, name: String, state: State = .read, plan: Plan?, copies: Int = 1, lost: [DoorRecord] = []) {
+            self.id = id; self.name = name; self.state = state; self.plan = plan; self.copies = max(1, copies); self.lost = lost
         }
 
         /// What a sheet without doors is, which is one of several different things.

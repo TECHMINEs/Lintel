@@ -223,8 +223,10 @@ struct CanvasBar: View {
             ToolButton(icon: "plus", help: "Zoom in") { control.send(.zoom(1.4)) }
             Rule(vertical: true).frame(height: 18).padding(.horizontal, 6)
             ToolButton(icon: project.paper ? "moon" : "sun.max", help: project.paper ? "Dark sheet (P)" : "White sheet (P)") { project.paper.toggle() }
-            ToolButton(icon: "ruler", help: "Set the scale (M)", active: project.tool == .measure) { project.tool = project.tool == .measure ? .select : .measure }
-            ToolButton(icon: "door.left.hand.open", help: "Add a door (N)", active: project.tool == .addDoor) { project.tool = project.tool == .addDoor ? .select : .addDoor }
+            if !project.isListed {
+                ToolButton(icon: "ruler", help: "Set the scale (M)", active: project.tool == .measure) { project.tool = project.tool == .measure ? .select : .measure }
+                ToolButton(icon: "door.left.hand.open", help: "Add a door (N)", active: project.tool == .addDoor) { project.tool = project.tool == .addDoor ? .select : .addDoor }
+            }
         }
         .padding(4).background(Chamfer(cut: 9).fill(Ink.panel.opacity(0.96))).overlay(Chamfer(cut: 9).strokeBorder(Ink.line))
     }

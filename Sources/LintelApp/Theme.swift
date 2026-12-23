@@ -14,6 +14,8 @@ enum Ink {
     static let body = Color(white: 0.886)
     static let dim = Color(white: 0.663)
     static let red = Color(red: 1, green: 0.149, blue: 0.149)
+    /// Red lettering. On black the brand's own red can be read, which it can't on white.
+    static let alarm = red
     static let deep = Color(red: 0.961, green: 0.078, blue: 0.122)
     static let good = Color(red: 0.224, green: 1, blue: 0.078)
 
@@ -55,6 +57,16 @@ extension Font {
         .custom(weight == .bold ? "JetBrainsMono-Bold" : weight == .medium ? "JetBrainsMono-Medium" : "JetBrainsMono-Regular", fixedSize: size)
     }
 }
+
+/// Views that are shared with the iPhone name a text style, so that their letters can grow there. A Mac shows them at one size.
+extension Font {
+    static func display(_ size: CGFloat, _ style: TextStyle) -> Font { display(size * 0.86) }
+    static func text(_ size: CGFloat, _ weight: Font.Weight, _ style: TextStyle) -> Font { text(size * 0.86, weight) }
+    static func figure(_ size: CGFloat, _ weight: Font.Weight, _ style: TextStyle) -> Font { figure(size * 0.86, weight) }
+}
+
+/// A Mac has no taps to give.
+enum Touch { static func pick() {}; static func done() {} }
 
 /// A rectangle with two corners cut at 45°, the TECHMINES chamfer.
 struct Chamfer: InsettableShape {

@@ -32,7 +32,9 @@ final class ProjectModel {
     private(set) var sheets: [SheetModel] = []
     var current = 0 { didSet { if oldValue != current { tool = .select; refresh(); readCurrent() } } }
     var mode: Mode = .plan
-    var tool: Tool = .select
+    /// Nothing is measured or added on a plan that was drawn from a list. The list is changed instead.
+    var tool: Tool = .select { didSet { if tool != .select, isListed { tool = .select } } }
+    var isListed: Bool { sheet?.drawing?.list != nil }
     var paper = Preferences.object("paper") as? Bool ?? false { didSet { Preferences.set(paper, "paper") } }
     /// Workshop, prices, terms and settled questions. Changed only through `change`, so that every change can be undone.
     private(set) var setup = Preferences.usual
@@ -46,6 +48,14 @@ final class ProjectModel {
     var question: Question?
     var problem: String?
     var showsKeys = false
+    /// A list of sizes that is being gone through, on the Mac, where it has a window of its own.
+    struct ListDraft: Identifiable {
+        let id = UUID()
+        var text = ""
+        /// It is the list of the plan that is open, about to be changed. Any other list begins a new plan.
+        var follows = false
+    }
+    var draft: ListDraft?
     private(set) var recents = Preferences.recents
 
     /// What the order covers, and the sheet in view by itself. They are the same thing unless the whole set is ordered.
@@ -105,6 +115,22 @@ final class ProjectModel {
         } catch {
             problem = error.localizedDescription
         }
+    }
+
+    /// Opens a list that has been changed. It is the same job: every door that is still on the list keeps what was decided about it, and
+    /// the workshop's numbers, the prices, the client and the quotations go along.
+    func follow(with list: DoorList, at u: URL) throws {
+        let bytes = Data(list.settled.utf8), new = Plan.read(try DrawingFile.read(bytes, fileExtension: DoorList.fileExtension))
+        try bytes.write(to: u, options: .atomic)
+        guard var p = whole, let s = sheets.first, let old = s.plan, s.drawing?.list != nil else { return open(u) }
+        p.source = Project.Source(name: u.lastPathComponent, data: bytes, pages: 1)
+        p.id = UUID(); p.name = u.deletingPathExtension().lastPathComponent; p.sheets = [s.record.carried(from: old, to: new)]
+        // The same list may have been worked on before. That work is replaced, and Lintel keeps the version before it.
+        let stamp: ProjectStore.Stamp? = if case .project(_, let at) = Preferences.library.find(p.source) { at } else { nil }
+        try start(p, drawing: bytes, at: u, document: nil, stamp: stamp)
+        isDirty = true
+        save()
+        remember(u)
     }
 
     private func start(_ given: Project?, drawing: Data, at u: URL, document: URL?, stamp: ProjectStore.Stamp?) throws {
@@ -398,6 +424,11 @@ final class ProjectModel {
         switch i.fix {
         case .workshop, .timber, .price, .rates, .terms: mode = .order
         case .sheets: break
+        case .lost:
+            guard let s else { return }
+            current = sheets.firstIndex { $0 === s } ?? current
+            mode = .plan; s.selection = nil
+            if let p = i.spot { control.send(.look(p)) }
         case .readSheet: if let s { current = sheets.firstIndex { $0 === s } ?? current }
         default:
             guard let s else { return }

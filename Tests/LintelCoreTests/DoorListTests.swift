@@ -136,6 +136,74 @@ import Testing
         #expect(page.contains("6 hung on site"), "\(page.prefix(600))")
     }
 
+    // MARK: - A list that changes
+
+    private static func plan(_ text: String) throws -> Plan { Plan.read(try DoorList(text).drawing()) }
+    private static func carry(_ was: Plan, _ to: String) throws -> (plan: Plan, lost: [DoorRecord]) {
+        var r = SheetRecord(id: 0)
+        r.take(was)
+        let new = try plan(to)
+        return r.carried(from: was, to: new).apply(to: new)
+    }
+
+    /// One line more, and one line fewer: what was measured in the building stays with its door, under the same number.
+    @Test func workOnADoorStaysWhenTheListChanges() throws {
+        var was = try Self.plan("# left = clockwise\nD1 1050x2100 1 no left\nD2 900x2100 4 nos 3L 1R\nD3 750x2100 2 nos right")
+        was.openings[2].decision.site = SiteSize(width: 912, height: 2095); was.openings[2].decision.note = "Tight corner"   // D2, the second
+        was.openings[5].decision.site = SiteSize(width: 741)                                                                // D3, the first
+        var (p, lost) = try Self.carry(was, "# left = clockwise\nSD1 2400x2400 sliding 1\nD1 1050x2100 1 no left\nD2 900x2100 5 nos 3L 2R\nD3 750x2100 2 nos right")
+        #expect(lost.isEmpty && p.openings.count == 9 && Set(p.openings.map(\.id)).count == 9)
+        let d = try #require(p.openings.first { $0.id == 3 })
+        #expect(d.tag == "D2" && d.hand == .clockwise && d.decision.site?.width == 912 && d.decision.note == "Tight corner" && d.isAccepted)
+        #expect(p.openings.first { $0.id == 6 }?.decision.site?.width == 741 && p.openings.filter { $0.decision.site != nil }.count == 2 && p.openings.allSatisfy(\.isAccepted))
+        #expect(p.openings.first { $0.tag == "SD1" }?.id == 8)
+        // Two of the D2 go. The one that was measured isn't among them.
+        (p, lost) = try Self.carry(was, "# left = clockwise\nD1 1050x2100 1 no left\nD2 900x2100 2 nos 1L 1R\nD3 750x2100 2 nos right")
+        #expect(lost.isEmpty && p.openings.count == 5 && p.openings.first { $0.id == 3 }?.decision.site?.width == 912)
+    }
+
+    /// Another size on the list doesn't change the hole in the wall. The new size stands, and what was measured there is still known.
+    @Test func aNewSizeKeepsWhatWasMeasured() throws {
+        var was = try Self.plan("# left = clockwise\nD2 900x2100 2 nos left")
+        was.openings[0].decision.site = SiteSize(width: 955, height: 2100); was.openings[1].decision.width = 910
+        let (p, lost) = try Self.carry(was, "# left = clockwise\nD2 950x2100 2 nos right")
+        #expect(p.openings.map { $0.width } == [950, 950] && p.openings.allSatisfy { $0.hand == .anticlockwise && $0.isAccepted } && p.openings[0].decision.site?.width == 955 && p.openings[1].decision.width == nil && lost.isEmpty)
+        let t = Takeoff(project: "T", sheets: [.init(name: "List", plan: p)], setup: .ready())
+        #expect(t.isFinal(.order), "\(t.issues.map(\.title))")
+    }
+
+    /// A door that was left out goes first when there is one fewer, or the order would be a door short.
+    @Test func aRejectedDoorGoesFirst() throws {
+        var was = try Self.plan("D3 750x2100 4 nos clockwise")
+        was.openings[1].review = .rejected
+        #expect(try Self.carry(was, "D3 750x2100 3 nos clockwise").plan.openings.filter(\.isOrdered).count == 3)
+        #expect(try Self.carry(was, "D3 750x2100 4 nos clockwise\nD4 800x2100 1 no clockwise").plan.openings.filter(\.isOrdered).count == 4)
+    }
+
+    /// Work on a door that is taken off the list isn't dropped without a word.
+    @Test func workOnADoorThatIsGoneIsReported() throws {
+        var was = try Self.plan("# left = clockwise\nD1 1050x2100 1 no left\nD3 750x2100 1 no right")
+        was.openings[1].decision.site = SiteSize(width: 741, height: 2080)
+        let (p, lost) = try Self.carry(was, "# left = clockwise\nD1 1050x2100 1 no left")
+        #expect(lost.map(\.number) == [2] && p.openings.count == 1)
+        let t = Takeoff(project: "T", sheets: [.init(name: "List", plan: p, lost: lost)], setup: .ready()), i = try #require(t.issues.first { $0.fix == .lost })
+        #expect(!t.isFinal(.order) && i.sentence.contains("isn't on the list any more") && i.detail.contains("741 x 2080 mm in the building"), "\(i.sentence)")
+        #expect(Takeoff(project: "T", sheets: [.init(name: "List", plan: p)], setup: .ready()).isFinal(.order))
+        // A plain door that is taken off was taken off on purpose.
+        #expect(try Self.carry(was, "D3 750x2100 1 no anticlockwise").lost.isEmpty)
+    }
+
+    /// A hand that was turned round on the plan stays turned, wherever the door is drawn now.
+    @Test func aCorrectionMovesWithItsDoor() throws {
+        var was = try Self.plan("D3 750x2100 2 nos clockwise")
+        // The same leaf, hung on the other jamb.
+        was.openings[1].decision.leaves = was.openings[1].read.leaves.map { l in Leaf(hinge: l.latch, latch: l.hinge, tip: l.latch + (l.tip - l.hinge)) }
+        #expect(was.openings.map(\.hand) == [.clockwise, .anticlockwise])
+        let p = try Self.carry(was, "D9 1200x2100 double 9 nos\nD3 750x2100 2 nos clockwise").plan, mine = p.openings.filter { $0.tag == "D3" }
+        #expect(mine.map(\.hand) == [.clockwise, .anticlockwise])
+        for o in mine { #expect(o.door.leaves.allSatisfy { o.door.opening.midpoint.distance(to: $0.hinge) < 400 }) }
+    }
+
     @Test func aMistakenNumberDoesNotFillTheMemory() { #expect(throws: ImportError.self) { try DoorList("900x2100 99999 nos (checked)").drawing() } }
 
     /// Whatever is typed, reading it ends and never crashes.

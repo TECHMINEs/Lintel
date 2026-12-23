@@ -65,6 +65,7 @@ enum Snapshots {
         project.compareWithSample()
         await wait(1.8); shot("11-compare", folder)
         if part == nil { await saving(folder) }
+        await lists(folder)
         // A photograph of a plan, or a set of sheets, when one is given.
         if let path = ProcessInfo.processInfo.environment["LINTEL_PICTURE"] {
             CanvasView.still = false
@@ -294,11 +295,51 @@ enum Snapshots {
         expect(project.question == nil && !project.takeoff.openings.contains { $0.tag == "D79" } && project.takeoff.openings.contains(where: \.isAccepted), "the earlier version comes back")
         project.close()
 
+        // A list, worked on, and then changed: the work stays with its doors, and what belonged to a door that is gone is reported.
+        let list = folder.appendingPathComponent("A list.\(DoorList.fileExtension)"), longer = folder.appendingPathComponent("A longer list.\(DoorList.fileExtension)")
+        for l in [list, longer] { try? files.removeItem(at: l) }
+        try? Data("# left = clockwise\nD1 1050 x 2100 mm, 1 nos, 1 left\nD2 900 x 2100 mm, 4 nos, 3 left, 1 right".utf8).write(to: list)
+        project.open(list); await ready()
+        expect(project.takeoff.order.quantity == 5 && project.takeoff.openings.allSatisfy(\.isAccepted), "a list opens as a plan with its doors accepted")
+        project.tool = .measure
+        expect(project.tool == .select, "nothing is measured on a list")
+        project.sheet!.edit(3, "Site size") { $0.decision.site = SiteSize(width: 912, height: 2095) }
+        project.setUp(\.terms.client, "Client A", "Client")
+        do { try project.follow(with: DoorList("# left = clockwise\nD9 1200 x 2100 mm, 1 nos, double\nD1 1050 x 2100 mm, 1 nos, 1 left\nD2 900 x 2100 mm, 5 nos, 3 left, 2 right"), at: longer) } catch { expect(false, "the changed list opens: \(error)") }
+        await ready()
+        expect(project.takeoff.order.quantity == 7 && project.sheet!.openings.first { $0.id == 3 }?.decision.site?.width == 912, "a changed list keeps what was measured")
+        expect(project.setup.terms.client == "Client A" && project.url == longer && project.name == "A longer list", "and the client goes along")
+        project.flush(); project.close(); project.open(longer); await ready()
+        expect(project.sheet!.openings.first { $0.id == 3 }?.decision.site?.width == 912, "and all of it is saved")
+        do { try project.follow(with: DoorList("# left = clockwise\nD1 1050 x 2100 mm, 1 nos, 1 left"), at: longer) } catch { expect(false, "the shorter list opens: \(error)") }
+        await ready()
+        expect(project.takeoff.issues.contains { $0.fix == .lost } && !project.takeoff.isFinal(.quantities), "work on a door that left the list is reported")
+        project.sheet!.forgetLost()
+        expect(!project.takeoff.issues.contains { $0.fix == .lost }, "and can be forgotten")
+        project.close()
+        for l in [list, longer] { try? files.removeItem(at: l) }
+
         // Opening another plan while one is being read.
         project.open(plan); project.openSample(); await ready(); await wait(0.5)
         expect(project.isSample && project.sheets.count == 1 && project.sheet?.state == .ready, "a plan opened over another replaces it cleanly")
         try? files.removeItem(at: plan); try? files.removeItem(at: copy)
         print(failures == 0 ? "saving: all passed" : "saving: \(failures) failed")
+    }
+
+    /// The window for a list of sizes, and the plan that is drawn from one.
+    private static func lists(_ folder: URL) async {
+        let text = "Site: Lake View, tower B\nD1 3'-6\" x 7'-0\" 1 no left teak\nD2 900x2100 4 nos 3L 1R\nD3 2.6 x 7 6 nos bathroom\nSD1 2400 x 2400 sliding"
+        let page = NSWindow(contentRect: NSRect(x: -5000, y: 0, width: 960, height: 680), styleMask: .borderless, backing: .buffered, defer: false)
+        page.isReleasedWhenClosed = false
+        page.contentView = NSHostingView(rootView: ListSheet(project: project, text: text, name: nil).font(.text(14)).foregroundStyle(Ink.body).environment(\.colorScheme, .dark))
+        page.orderBack(nil); await wait(1.5); shot("15-list", folder, of: page.contentView); page.close()
+        let u = folder.appendingPathComponent("Lake View.\(DoorList.fileExtension)")
+        try? Data(DoorList("# left = clockwise\nD1 1050x2100 1 no left teak\nD2 900x2100 4 nos 3L 1R\nD3 750x2100 6 nos 4L 2R\nSD1 2400x2400 sliding 1").settled.utf8).write(to: u)
+        CanvasView.still = true
+        project.open(u)
+        for _ in 0..<60 where project.sheet?.state != .ready { await wait(0.1) }
+        await wait(1); shot("16-from-list", folder)
+        project.close()
     }
 
     private static func find<T: NSView>(_ t: T.Type, in v: NSView) -> T? {

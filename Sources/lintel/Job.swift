@@ -49,9 +49,9 @@ struct Job {
             let record = project?.sheet(n) ?? old.first { $0.id == n } ?? SheetRecord(id: n)
             do {
                 let drawing = a.has("--no-words") && ImageReader.extensions.contains(ext) ? try ImageReaderAccess.read(data) : try DrawingFile.read(data, fileExtension: ext, page: n)
-                var plan = record.apply(to: Plan.read(drawing, scale: given ?? record.scale)).plan
+                var (plan, lost) = record.apply(to: Plan.read(drawing, scale: given ?? record.scale))
                 if !old.isEmpty { ProjectFile.settle(&plan) }
-                sheets.append(.init(id: n, name: record.name ?? SheetTitle.read(drawing) ?? "Sheet \(n + 1)", plan: plan, copies: record.copies))
+                sheets.append(.init(id: n, name: record.name ?? SheetTitle.read(drawing) ?? "Sheet \(n + 1)", plan: plan, copies: record.copies, lost: lost))
             } catch {
                 // One bad page doesn't spoil the rest. It is named, and it keeps the order from being final.
                 guard wanted.count > 1 else { throw error }

@@ -48,6 +48,10 @@ struct SheetSummary: View {
                     hand(.anticlockwise, anti)
                 }
             }
+            if let l = sheet.drawing?.list {
+                Text("Drawn from your list, so that hands and sizes can be checked by eye.").foregroundStyle(Ink.dim).padding(.top, 18).fixedSize(horizontal: false, vertical: true)
+                Button("Change the list…") { project.draft = .init(text: l.text, follows: true) }.buttonStyle(LineButton()).padding(.top, 8)
+            }
             SectionTitle("Widths").padding(.top, 30).padding(.bottom, 10)
             WidthBars(openings: live)
 
@@ -67,11 +71,6 @@ struct SheetSummary: View {
                     Button("Accept all \(live.count - checked)") { sheet.edit(live.filter { !$0.isAccepted }.map(\.id), "Accept \(live.count - checked) doors") { $0.review = .accepted } }.buttonStyle(LineButton())
                         .help("Accepts every door marked in red. Doubtful ones stay out until you look at them.")
                 }.padding(.top, 12)
-            }
-            if !sheet.lost.isEmpty {
-                SectionTitle("Work without a door").padding(.top, 30).padding(.bottom, 6)
-                Text("\(sheet.lost.count == 1 ? "One earlier decision belongs" : "\(sheet.lost.count) earlier decisions belong") to a door that wasn't found this time: \(sheet.lost.map { "door \($0.number)\($0.decision?.tag.map { $0.isEmpty ? "" : " (\($0))" } ?? "")" }.joined(separator: ", ")). \(sheet.lost.count == 1 ? "It is" : "They are") kept, and come\(sheet.lost.count == 1 ? "s" : "") back if the door does.")
-                    .foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)

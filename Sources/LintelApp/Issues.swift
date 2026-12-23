@@ -78,6 +78,10 @@ struct IssueRow: View {
         case .tag:
             small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor }
             leave
+        case .lost:
+            if i.spot != nil { small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor } }
+            else if let l = project.sheet?.drawing?.list { small("Change the list…") { project.draft = .init(text: l.text, follows: true) } }
+            small("Forget \(i.title.hasPrefix("One") ? "it" : "them")") { project.sheets.first { $0.id == i.sheet }?.forgetLost() }
         case .setScale: small("Measure something") { project.look(i, in: takeoff, control) }
         case .sheets:
             small("Order every sheet") { project.coverAll(true) }

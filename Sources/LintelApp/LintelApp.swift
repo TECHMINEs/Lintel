@@ -45,6 +45,7 @@ struct LintelApp: App {
     @CommandsBuilder private var menus: some Commands {
         CommandGroup(replacing: .appInfo) { Button("About Lintel") { About.show() } }
         CommandGroup(replacing: .newItem) {
+            Button("New from a List…") { project.draft = .init() }.keyboardShortcut("l", modifiers: [.command, .shift])
             Button("Open…") { project.choose() }.keyboardShortcut("o")
             Menu("Open Recent") {
                 ForEach(project.recents, id: \.self) { u in Button(u.lastPathComponent) { project.open(u) } }
@@ -80,8 +81,8 @@ struct LintelApp: App {
             Button("Zoom Out") { control.send(.zoom(1 / 1.4)) }.keyboardShortcut("-")
             Button(project.paper ? "Dark Sheet" : "White Sheet") { project.paper.toggle() }.keyboardShortcut("p", modifiers: [.command, .shift])
             Divider()
-            Button("Add a Door") { project.mode = .plan; project.tool = .addDoor }.keyboardShortcut("n")
-            Button("Set the Scale") { project.mode = .plan; project.tool = .measure }.keyboardShortcut("m", modifiers: [.command, .shift])
+            Button("Add a Door") { project.mode = .plan; project.tool = .addDoor }.keyboardShortcut("n").disabled(project.isListed)
+            Button("Set the Scale") { project.mode = .plan; project.tool = .measure }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(project.isListed)
         }
         CommandGroup(replacing: .help) {
             Button("Keys and Mouse") { project.showsKeys = true }.keyboardShortcut("/", modifiers: [.command])
@@ -154,7 +155,7 @@ struct RootView: View {
         .font(.text(13))
         .dropDestination(for: URL.self) { urls, _ in
             guard let u = urls.first else { return false }
-            project.open(u)
+            project.bring(u)
             return true
         } isTargeted: { dropping = $0 }
         .alert("Lintel couldn't do that", isPresented: Binding(get: { project.problem != nil }, set: { if !$0 { project.problem = nil } })) {
@@ -173,6 +174,7 @@ struct RootView: View {
             }
         } message: { Text(question.detail) }
         .sheet(isPresented: $project.showsKeys) { Keys { project.showsKeys = false } }
+        .sheet(item: $project.draft) { d in ListSheet(project: project, text: d.text, name: d.follows ? project.name : nil) }
     }
 }
 

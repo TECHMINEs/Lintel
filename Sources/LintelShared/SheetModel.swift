@@ -74,7 +74,7 @@ final class SheetModel: Identifiable {
         case .failed(let why): .failed(why)
         case .waiting, .reading: .waiting
         }
-        return .init(id: id, name: name, state: s, plan: plan, copies: copies)
+        return .init(id: id, name: name, state: s, plan: plan, copies: copies, lost: lost)
     }
 
     // MARK: - Reading
@@ -216,13 +216,19 @@ final class SheetModel: Identifiable {
         o.addedByHand = true
         // Take the nearest tag that had no door.
         let mid = door.opening.midpoint
-        if let t = p.orphanTags.min(by: { $0.at.distance(to: mid) < $1.at.distance(to: mid) }), t.at.distance(to: mid) * p.scale.millimetresPerUnit < 2500 { o.tag = t.name }
+        // Where an earlier decision has lost its door, this is that door.
+        let found = lost.firstIndex { $0.at.distance(to: mid) < 0.5 * max($0.span, r) }
+        if let found, var d = lost[found].decision { d.leaves = nil; d.kind = nil; d.accepted = nil; o.decision = d; o.read.id = lost[found].number }
+        if o.tag == nil, let t = p.orphanTags.min(by: { $0.at.distance(to: mid) < $1.at.distance(to: mid) }), t.at.distance(to: mid) * p.scale.millimetresPerUnit < 2500 { o.tag = t.name }
         p.openings.append(o)
         p.link(owner?.otherSchedules(than: self) ?? [])
         if let i = p.openings.indices.last { p.openings[i].review = .accepted }
-        owner?.change("Add door") { plan = p }
-        selection = id
+        owner?.change("Add door") { plan = p; if let found { lost.remove(at: found) } }
+        selection = p.openings.last?.id
     }
+
+    /// Lets go of decisions whose doors are gone.
+    func forgetLost() { owner?.change(lost.count == 1 ? "Forget the lost door" : "Forget the lost doors") { lost = [] } }
 
     /// Takes away a door that was added by hand. One that was read can only be rejected, so that it stays on record.
     func remove(_ id: Int) {

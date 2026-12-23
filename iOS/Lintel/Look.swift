@@ -22,6 +22,8 @@ enum Ink {
     static let dim = pair(0x575757, 0xABABAB)
     static let red = Color(red: 1, green: 0.149, blue: 0.149)
     static let redText = pair(0xC40D16, 0xFF5A5A)
+    /// The same under the name that views shared with the Mac use.
+    static let alarm = redText
     static let good = pair(0x12780A, 0x39FF14)
 }
 

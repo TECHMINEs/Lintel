@@ -53,10 +53,11 @@ struct WelcomeView: View {
                 .padding(.top, 18)
             HStack(spacing: 14) {
                 Button("Open a plan") { project.choose() }.buttonStyle(SolidButton()).keyboardShortcut(.defaultAction)
-                Button("Try the sample flat") { project.openSample() }.buttonStyle(LineButton())
+                Button("Start from a list of sizes") { project.draft = .init() }.buttonStyle(LineButton())
+                Button("Try the sample") { project.openSample() }.buttonStyle(LineButton())
             }
             .padding(.top, 30)
-            Text("PDF, DXF, SVG, or a scan. Drawings stay on this Mac.").font(.text(12)).foregroundStyle(Ink.dim).padding(.top, 14)
+            Text("PDF, DXF, SVG, a scan, or a list of sizes. Everything stays on this Mac.").font(.text(12)).foregroundStyle(Ink.dim).padding(.top, 14)
             Spacer()
             if !project.recents.isEmpty {
                 Rule()

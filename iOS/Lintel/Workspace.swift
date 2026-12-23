@@ -132,8 +132,11 @@ struct PlanPage: View {
 
     private var tools: some View {
         VStack(spacing: 0) {
-            tool("plus.square", "Add a door", .addDoor)
-            tool("ruler", "Measure, or set the scale", .measure)
+            // What a list says is changed on the list.
+            if !project.isListed {
+                tool("plus.square", "Add a door", .addDoor)
+                tool("ruler", "Measure, or set the scale", .measure)
+            }
             Button { control.send(.fit) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 48, height: 48) }.accessibilityLabel("Fit the sheet")
             Button { alwaysPaper.toggle() } label: { Image(systemName: alwaysPaper ? "sun.max.fill" : "sun.max").frame(width: 48, height: 48) }.accessibilityLabel(alwaysPaper ? "Plan follows the app's colours" : "Plan always on white").opacity(scheme == .dark ? 1 : 0.35).disabled(scheme == .light)
         }
@@ -210,13 +213,12 @@ private struct ListNote: View {
         .padding(12).background(Chamfer().fill(Ink.panel)).overlay(Chamfer().strokeBorder(Ink.stroke)).frame(maxWidth: 520)
         .fullScreenCover(isPresented: $editing) { ListEditor(start: list.text, name: project.name) { made in editing = false; if let made { change(made.text, made.name) } } }
     }
-    /// Another list is another plan. What was set about the workshop, the prices and the client goes along with it.
+    /// Another list is another plan of the same job.
     private func change(_ text: String, _ name: String) {
         guard text != list.text, let old = project.url else { return }
-        let setup = project.setup
         do {
             let u = try shelf.take(Data(text.utf8), named: "\(name).\(DoorList.fileExtension)")
-            project.flush(); project.open(u); project.change("Change the list") { project.replaceSetup(setup) }
+            try project.follow(with: DoorList(text), at: u)
             if u != old, let i = shelf.items.first(where: { $0.url == old }) { shelf.remove(i) }
         } catch { project.problem = error.localizedDescription }
     }

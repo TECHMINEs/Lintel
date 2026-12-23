@@ -99,6 +99,9 @@ struct IssueCard: View {
         case .tag:
             small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor }
             leave
+        case .lost:
+            if i.spot != nil { small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor } }
+            small("Forget \(i.title.hasPrefix("One") ? "it" : "them")") { project.sheets.first { $0.id == i.sheet }?.forgetLost(); Touch.pick() }
         case .setScale: small("Measure something") { project.look(i, in: takeoff, control) }
         case .sheets:
             Button("Order every sheet") { project.coverAll(true) }.buttonStyle(LineButton(active: true)).accessibilityIdentifier("every sheet")

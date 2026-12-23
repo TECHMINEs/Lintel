@@ -7,8 +7,13 @@ extension ProjectModel {
     func choose() {
         let p = NSOpenPanel()
         p.allowedContentTypes = Self.types
-        p.message = "Choose a floor plan (PDF, DXF, SVG or a picture) or a Lintel project"
-        if p.runModal() == .OK, let u = p.url { open(u) }
+        p.message = "Choose a floor plan (PDF, DXF, SVG or a picture), a list of sizes, or a Lintel project"
+        if p.runModal() == .OK, let u = p.url { bring(u) }
+    }
+
+    /// Opens a drawing or a project. Plain words are taken for a list of sizes, to be gone through first.
+    func bring(_ u: URL) {
+        if ["txt", "csv", "tsv"].contains(u.pathExtension.lowercased()), let d = try? Data(contentsOf: u) { draft = .init(text: String(decoding: d, as: UTF8.self)) } else { open(u) }
     }
 
     /// Writes a file that holds the drawing and all the work on it. From then on, that file is the project.

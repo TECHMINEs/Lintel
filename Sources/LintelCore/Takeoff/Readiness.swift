@@ -45,6 +45,8 @@ public struct Issue: Identifiable, Hashable, Sendable {
     /// The kind of action that settles it, so that a button can offer it.
     public enum Fix: Hashable, Sendable {
         case sheets, readSheet, setScale, look, accept, height, size, site, tag, workshop, timber, price(line: String), rates, terms
+        /// Decisions without a door. The door is added again, or they are forgotten.
+        case lost
     }
 
     public var id: String
@@ -139,6 +141,14 @@ enum Readiness {
             if !unseen.isEmpty {
                 out.append(Issue(id: "unseen|\(s.id)", need: .count, sheet: s.id, title: "\(n(unseen.count, "door hasn't", "doors haven't")) been checked by a person\(at(s))", detail: "Lintel found \(unseen.count == 1 ? "it" : "them") by itself.",
                                  advice: "Look over the plan, then accept them together.", fix: .accept, openings: unseen.map(\.id)))
+            }
+            // A door that a person had settled and that isn't there this time would go missing from the order without a word.
+            let gone = s.lost.filter { $0.decision.map { $0.review != .rejected } ?? false }
+            if let first = gone.first {
+                let isList = plan.drawing.list != nil, names = gone.prefix(4).map { g in "door \(g.number)\((g.decision?.accepted?.tag ?? g.decision?.tag).flatMap { $0.isEmpty ? nil : " (\($0))" } ?? "")" }
+                out.append(Issue(id: "lost|\(s.id)", need: .count, sheet: s.id, title: "\(n(gone.count, "door", "doors")) you had settled \(gone.count == 1 ? "isn't" : "aren't") \(isList ? "on the list any more" : "found this time")\(isList ? "" : at(s))",
+                                 detail: gone.count == 1 ? "\(names[0].prefix(1).uppercased() + names[0].dropFirst()) was \(first.inWords)." : names.joined(separator: ", ").prefix(1).uppercased() + names.joined(separator: ", ").dropFirst() + (gone.count > 4 ? " and \(gone.count - 4) more." : "."),
+                                 advice: isList ? "Put it back on the list, or forget it." : "Add it by hand if it is there, or forget it.", fix: .lost, spot: isList ? nil : first.at))
             }
             let short = sizes.filter { $0.1.heightFrom == .usual }.map(\.0.id)
             if !short.isEmpty {
