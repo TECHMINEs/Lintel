@@ -7,5 +7,6 @@ tasks.register<JavaExec>("shots") { classpath = sourceSets.main.get().runtimeCla
 /** Writes a program that reads pictures, for `python3 Scripts/exam.py pictures android/desk/build/read --pictures 160`. */
 tasks.register("reader") {
     val classes = sourceSets.main.get().runtimeClasspath; val to = layout.buildDirectory.file("read"); inputs.files(classes); outputs.file(to)
-    doLast { val f = to.get().asFile; f.writeText("#!/bin/sh\nexec java -Djava.awt.headless=true -Xmx3g -cp '${classes.asPath}' lintel.desk.ReadKt \"$@\"\n"); f.setExecutable(true) }
+    doLast { val f = to.get().asFile; f.writeText("#!/bin/sh\nexec java -Djava.awt.headless=true -Xmx3g -cp '${classes.asPath}' lintel.desk.ReadKt \"$@\"\n"); f.setExecutable(true)
+        File(f.parentFile, "whole").also { w -> w.writeText(f.readText().replace("ReadKt", "Whole")); w.setExecutable(true) } }
 }
