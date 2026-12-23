@@ -6,6 +6,8 @@ struct CheckPage: View {
     var project: ProjectModel
     var control: CanvasControl
     var close: () -> Void
+    @State private var checking = false
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         let t = project.takeoff, open = t.issues.filter { $0.need != nil }, look = t.issues.filter { $0.need == nil }
@@ -21,6 +23,7 @@ struct CheckPage: View {
             }
             .background(Ink.floor).navigationTitle("Check").toolbar { PlanBar(project: project, close: close) }
         }
+        .fullScreenCover(isPresented: $checking) { CheckSheet(project: project, roomy: width == .regular) { odd in checking = false; if let first = odd.first { project.look(atDoor: first, control) } } }
     }
 
     private func summary(_ t: Takeoff) -> some View {
@@ -30,7 +33,8 @@ struct CheckPage: View {
             if t.quantity > 0 { ProgressView(value: Double(live.count - left.count), total: Double(max(1, live.count))).tint(Ink.red) }
             if !left.isEmpty {
                 Flow {
-                    Button("Check them one by one") { next(left) }.buttonStyle(LineButton(active: true)).accessibilityIdentifier("check one by one")
+                    Button("Check them side by side") { checking = true }.buttonStyle(LineButton(active: true)).accessibilityIdentifier("check side by side")
+                    Button("One by one") { next(left) }.buttonStyle(LineButton()).accessibilityIdentifier("check one by one")
                     Button("Accept all \(left.count)") { project.acceptAll() ; Touch.done() }.buttonStyle(LineButton()).accessibilityIdentifier("accept all")
                 }
                 Text("Accepting them all takes the drawing at its word. Doubtful ones stay out until you look at them.").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim)
@@ -96,6 +100,9 @@ struct IssueCard: View {
             small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor }
             leave
         case .setScale: small("Measure something") { project.look(i, in: takeoff, control) }
+        case .sheets:
+            Button("Order every sheet") { project.coverAll(true) }.buttonStyle(LineButton(active: true)).accessibilityIdentifier("every sheet")
+            small("Only this one") { project.coverAll(false) }
         case .readSheet:
             if let s = project.sheets.first(where: { $0.id == i.sheet }) {
                 if s.state == .waiting { small("Read it") { Task { await project.readAll() } } }

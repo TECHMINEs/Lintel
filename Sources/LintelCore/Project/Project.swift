@@ -121,6 +121,8 @@ public struct Project: Codable, Hashable, Sendable, Identifiable {
     public var issued: [IssuedQuote] = []
     /// The order covers every sheet and not only the one in view.
     public var wholeSet = false
+    /// Somebody has said whether the order covers every sheet or only one.
+    public var coverageIsChosen = false
     /// The drawing itself, in a file made to be moved or sent. Nil in Lintel's own library.
     public var drawing: Data?
 
@@ -137,7 +139,7 @@ public struct Project: Codable, Hashable, Sendable, Identifiable {
 
     public func sheet(_ id: Int) -> SheetRecord { sheets.first { $0.id == id } ?? SheetRecord(id: id) }
 
-    enum CodingKeys: String, CodingKey { case id, name, made, saved, source, sheets, setup, issued, wholeSet, drawing }
+    enum CodingKeys: String, CodingKey { case id, name, made, saved, source, sheets, setup, issued, wholeSet, coverageIsChosen, drawing }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -149,6 +151,7 @@ public struct Project: Codable, Hashable, Sendable, Identifiable {
         setup = try c.decodeIfPresent(Setup.self, forKey: .setup) ?? Setup()
         issued = try c.decodeIfPresent([IssuedQuote].self, forKey: .issued) ?? []
         wholeSet = try c.decodeIfPresent(Bool.self, forKey: .wholeSet) ?? false
+        coverageIsChosen = try c.decodeIfPresent(Bool.self, forKey: .coverageIsChosen) ?? wholeSet
         drawing = try c.decodeIfPresent(Data.self, forKey: .drawing)
     }
 }

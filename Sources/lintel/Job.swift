@@ -61,7 +61,9 @@ struct Job {
         }
         guard sheets.contains(where: { $0.plan != nil }) else { throw Stop.because("None of the pages of \(u.lastPathComponent) could be read.") }
         let name = project?.name ?? u.deletingPathExtension().lastPathComponent
-        return Job(name: name, data: data, ext: ext, takeoff: Takeoff(project: name, sheets: shared(sheets), setup: project?.setup ?? Setup(), issued: project?.issued ?? []))
+        let onePage = try a.page != nil
+        return Job(name: name, data: data, ext: ext, takeoff: Takeoff(project: name, sheets: shared(sheets), setup: project?.setup ?? Setup(), issued: project?.issued ?? [],
+                                                                  uncovered: all || onePage || project?.coverageIsChosen == true ? [] : (0..<pages).filter { !wanted.contains($0) }.map { "page \($0 + 1)" }))
     }
 
     /// Sheets of a set are plotted alike, so one sure scale can serve the others of the same size, as in the app.

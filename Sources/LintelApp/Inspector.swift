@@ -9,7 +9,7 @@ struct Inspector: View {
     var body: some View {
         ScrollView {
             if let o = sheet.selected { DoorCard(project: project, sheet: sheet, o: o, control: control).id(o.id) }
-            else { SheetSummary(project: project, sheet: sheet) }
+            else { SheetSummary(project: project, sheet: sheet, control: control) }
         }
         .background(Ink.floor)
     }
@@ -19,6 +19,8 @@ struct Inspector: View {
 struct SheetSummary: View {
     var project: ProjectModel
     var sheet: SheetModel
+    var control: CanvasControl
+    @State private var checking = false
 
     private var live: [Opening] { sheet.openings.filter(\.isOrdered) }
 
@@ -60,6 +62,7 @@ struct SheetSummary: View {
                 .foregroundStyle(Ink.dim).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
             if checked < live.count {
                 Flow(spacing: 8) {
+                    Button("Check them side by side") { checking = true }.buttonStyle(LineButton(active: true)).help("Doors that should look alike, a page at a time")
                     Button("Check the next door") { sheet.selection = live.first { !$0.isAccepted }?.id }.buttonStyle(LineButton())
                     Button("Accept all \(live.count - checked)") { sheet.edit(live.filter { !$0.isAccepted }.map(\.id), "Accept \(live.count - checked) doors") { $0.review = .accepted } }.buttonStyle(LineButton())
                         .help("Accepts every door marked in red. Doubtful ones stay out until you look at them.")
@@ -72,6 +75,7 @@ struct SheetSummary: View {
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        .sheet(isPresented: $checking) { CheckSheet(project: project, roomy: true) { odd in checking = false; if let first = odd.first { project.look(atDoor: first, control) } }.frame(width: 1000, height: 740) }
     }
 
     private func hand(_ c: Closing, _ n: Int) -> some View {

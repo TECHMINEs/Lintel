@@ -80,6 +80,10 @@ enum Snapshots {
                 print(String(format: "whole set read in %.1f s: %d sheets, %d doors ordered", Date().timeIntervalSince(began), project.sheets.count, project.order.quantity))
                 for s in project.sheets { print("  \(s.name): \(s.openings.count) openings, \(s.state == .ready ? s.plan!.scale.explanation : "\(s.state)")") }
                 await wait(1); shot("13-whole-set", folder)
+                let page = NSWindow(contentRect: NSRect(x: -5000, y: 0, width: 1000, height: 740), styleMask: .borderless, backing: .buffered, defer: false)
+                page.isReleasedWhenClosed = false
+                page.contentView = NSHostingView(rootView: CheckSheet(project: project, roomy: true) { _ in }.frame(width: 1000, height: 740).font(.text(14)).foregroundStyle(Ink.body).environment(\.colorScheme, .dark))
+                page.orderBack(nil); await wait(2.5); shot("14-side-by-side", folder, of: page.contentView); page.close()
             }
         }
         print("done")
@@ -305,8 +309,8 @@ enum Snapshots {
 
     static func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
 
-    static func shot(_ name: String, _ folder: URL) {
-        guard let v = window.contentView else { return }
+    static func shot(_ name: String, _ folder: URL, of other: NSView? = nil) {
+        guard let v = other ?? window.contentView else { return }
         v.layoutSubtreeIfNeeded()
         let k = 2.0, w = Int(v.bounds.width * k), h = Int(v.bounds.height * k)
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }

@@ -206,6 +206,13 @@ import Testing
         #expect(door(1, .double, width: 1200).leaves(as: .double).count == 2)
     }
 
+    /// An order for one floor of six looks as complete as one for all of them.
+    @Test func anOrderSaysWhenOtherSheetsAreLeftAside() {
+        let floor = [opening(1, tag: "D1")], sheets = [Takeoff.Sheet(id: 0, name: "Ground", plan: plan(floor))]
+        let open = Takeoff(project: "T", sheets: sheets, setup: .ready(), uncovered: ["First Floor", "Second Floor"]), chosen = Takeoff(project: "T", sheets: sheets, setup: .ready())
+        #expect(!open.isFinal(.order) && open.blocking(.order).map(\.fix) == [.sheets] && open.blocking(.order)[0].detail.contains("First Floor") && chosen.isFinal(.order))
+    }
+
     /// Text recognition that doesn't answer leaves out tags, sizes and the schedule. An order made without them looks complete and isn't.
     @Test func wordsThatCouldNotBeReadHoldUpTheOrder() throws {
         let image = KnownPlan.first.image(pixelsPerMetre: 160)

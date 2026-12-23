@@ -38,6 +38,8 @@ final class ProjectModel {
     private(set) var setup = Preferences.usual
     /// The order covers every sheet and not only the one in view.
     private(set) var wholeSet = false
+    /// Somebody has said which sheets the order covers. Until then it stays a draft, so that no floor is forgotten.
+    private(set) var coverageIsChosen = false
     /// Today's workshop numbers, when the project was saved with others.
     private(set) var newer: Setup?
     private(set) var saving: Saving = .nothing
@@ -129,7 +131,7 @@ final class ProjectModel {
         undo.removeAllActions()
         data = drawing
         project = p; self.document = document; self.stamp = s
-        url = u; setup = p.setup; wholeSet = p.wholeSet && pages.count > 1
+        url = u; setup = p.setup; wholeSet = p.wholeSet && pages.count > 1; coverageIsChosen = p.coverageIsChosen
         newer = s != nil && !p.setup.isLike(usual) ? usual : nil
         isDirty = false; saving = s == nil ? .nothing : .saved; question = ask
         sheets = pages.map { i, label in
@@ -205,7 +207,7 @@ final class ProjectModel {
     /// Works everything out again. Every view and every export reads the result.
     func refresh() {
         let covered = wholeSet ? sheets.filter { !$0.isLeftOut } : [sheet].compactMap { $0 }
-        takeoff = Takeoff(project: name, sheets: covered.map { $0.asSheet() }, setup: setup, issued: project?.issued ?? [])
+        takeoff = Takeoff(project: name, sheets: covered.map { $0.asSheet() }, setup: setup, issued: project?.issued ?? [], uncovered: wholeSet || coverageIsChosen ? [] : sheets.filter { $0 !== sheet && !$0.isLeftOut }.map(\.name))
         local = wholeSet ? Takeoff(project: name, sheets: [sheet].compactMap { $0?.asSheet() }, setup: setup) : takeoff
         if mode == .compare { refreshComparison() }
     }
@@ -215,9 +217,10 @@ final class ProjectModel {
     private struct Memory {
         var setup: Setup
         var wholeSet: Bool
+        var coverageIsChosen: Bool
         var sheets: [SheetModel.Memory]
     }
-    private var memory: Memory { Memory(setup: setup, wholeSet: wholeSet, sheets: sheets.map(\.memory)) }
+    private var memory: Memory { Memory(setup: setup, wholeSet: wholeSet, coverageIsChosen: coverageIsChosen, sheets: sheets.map(\.memory)) }
     @ObservationIgnored private var last: (name: String, at: Date)?
 
     /// One thing a person did. Whatever it touched is undone together. Typing in one field is one change, not one for each key.
@@ -234,7 +237,7 @@ final class ProjectModel {
         defer { undo.setActionName(name); undo.endUndoGrouping() }
         undo.registerUndo(withTarget: self) { me in MainActor.assumeIsolated {
             let now = me.memory
-            me.setup = m.setup; me.wholeSet = m.wholeSet
+            me.setup = m.setup; me.wholeSet = m.wholeSet; me.coverageIsChosen = m.coverageIsChosen
             for (s, was) in zip(me.sheets, m.sheets) { s.memory = was }
             me.register(now, name)
             me.last = nil
@@ -262,8 +265,8 @@ final class ProjectModel {
     }
 
     func coverAll(_ all: Bool) {
-        guard all != wholeSet else { return }
-        change(all ? "Order every sheet" : "Order this sheet") { wholeSet = all }
+        guard all != wholeSet || !coverageIsChosen else { return }
+        change(all ? "Order every sheet" : "Order this sheet") { wholeSet = all; coverageIsChosen = true }
         if all { Task { await readAll() } }
     }
 
@@ -282,7 +285,7 @@ final class ProjectModel {
     /// The project with everything decided in it, as it would be saved.
     var whole: Project? {
         guard var p = project else { return nil }
-        p.setup = setup; p.wholeSet = wholeSet
+        p.setup = setup; p.wholeSet = wholeSet; p.coverageIsChosen = coverageIsChosen
         // Pages that haven't been read keep what was known about them.
         p.sheets = sheets.map(\.record).filter { !$0.isUntouched || !$0.doors.isEmpty }
         return p
@@ -394,6 +397,7 @@ final class ProjectModel {
         let (s, doors) = place(i, in: t)
         switch i.fix {
         case .workshop, .timber, .price, .rates, .terms: mode = .order
+        case .sheets: break
         case .readSheet: if let s { current = sheets.firstIndex { $0 === s } ?? current }
         default:
             guard let s else { return }

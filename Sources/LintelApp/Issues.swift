@@ -79,6 +79,9 @@ struct IssueRow: View {
             small("Add the door") { project.look(i, in: takeoff, control); project.tool = .addDoor }
             leave
         case .setScale: small("Measure something") { project.look(i, in: takeoff, control) }
+        case .sheets:
+            small("Order every sheet") { project.coverAll(true) }
+            small("Only this one") { project.coverAll(false) }
         case .readSheet:
             if let s = project.sheets.first(where: { $0.id == i.sheet }) {
                 if s.state == .waiting { small("Read it") { Task { await project.readAll() } } }

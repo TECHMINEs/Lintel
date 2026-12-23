@@ -33,6 +33,11 @@ public final class PlanRenderer: @unchecked Sendable {
             }
             return
         }
+        outline(in: ctx, hairline: hairline, visible: visible)
+    }
+
+    /// The sheet from the picture it was read from, or from its lines.
+    func outline(in ctx: CGContext, hairline: Double, visible: Box?) {
         if let picture {
             ctx.saveGState()
             ctx.interpolationQuality = .high

@@ -75,8 +75,11 @@ public struct Takeoff: Sendable {
     public private(set) var issues: [Issue] = []
     private let step: Int
 
-    public init(project: String, date: Date = .now, sheets: [Sheet], setup: Setup = Setup(), issued: [IssuedQuote] = []) {
-        self.project = project; self.date = date; self.setup = setup; self.issued = issued
+    /// Sheets of the same set that this order leaves aside, as long as nobody has said that it should.
+    public let uncovered: [String]
+
+    public init(project: String, date: Date = .now, sheets: [Sheet], setup: Setup = Setup(), issued: [IssuedQuote] = [], uncovered: [String] = []) {
+        self.uncovered = uncovered; self.project = project; self.date = date; self.setup = setup; self.issued = issued
         let schedules = sheets.flatMap { $0.plan?.schedule ?? [] }
         step = Takeoff.step(sheets.compactMap { $0.plan?.openings.map(\.id).max() }.max() ?? 0)
         var list = sheets, all: [Opening] = []

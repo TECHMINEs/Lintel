@@ -91,6 +91,20 @@ import XCTest
         XCTAssert(doors().matching(NSPredicate(format: "label CONTAINS 'Accepted'")).firstMatch.waitForExistence(timeout: 20), "the accepted door isn't accepted any more"); shoot("2 opened again")
     }
 
+    /// Doors that should look alike are gone through together, and one that is pointed at stays open.
+    func testCheckingSideBySide() {
+        start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); tab("Check"); tap("check side by side"); XCTAssert(find("all right").waitForExistence(timeout: 5)); sleep(2); shoot("1 doubtful")
+        var pages = 0; app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cut '")).firstMatch.tap(); shoot("2 pointed at"); tap("all right"); pages += 1
+        while find("all right").exists, pages < 30 { sleep(1); if pages < 6 { shoot("\(pages + 2) page") }; let more = find("all right").label == "See the rest"; tap("all right"); if more { sleep(1); tap("all right") }; pages += 1 }
+        XCTAssert(find("finish check").waitForExistence(timeout: 4)); shoot("9 finished"); print("PAGES \(pages)"); tap("finish check"); sleep(1); shoot("99 the one pointed at")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); sleep(1); tab("Check"); XCTAssert(app.staticTexts["10 of 10 doors checked by you"].waitForExistence(timeout: 5)); tap("undo"); XCTAssertFalse(app.staticTexts["10 of 10 doors checked by you"].waitForExistence(timeout: 1))
+    }
+
+    /// A hundred doors on three floors, and how many taps they take.
+    func testCheckingABuilding() {
+        start("file", files: ["LINTEL_OPEN": "Three floors, issue B.pdf"]); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); tab("Check"); shoot("1 check"); tap("every sheet"); XCTAssert(app.staticTexts["0 of 105 doors checked by you"].waitForExistence(timeout: 10)); shoot("1b every sheet"); tap("check side by side"); var pages = 0; while find("all right").waitForExistence(timeout: 2), pages < 40 { sleep(1); if pages < 4 { shoot("\(pages + 2) page") }; let more = find("all right").label == "See the rest"; tap("all right"); if more { sleep(1); XCTAssertNotEqual(find("all right").label, "See the rest"); tap("all right") }; pages += 1 }; shoot("9 finished"); print("PAGES building \(pages)"); XCTAssert(app.staticTexts["105 doors checked"].exists)
+    }
+
     /// Three floors in their next issue: what changed, sheet by sheet, and what it does to the order.
     func testANewIssueOfAWholeSet() {
         start("file", files: ["LINTEL_OPEN": "Three floors, issue B.pdf", "LINTEL_AGAINST": "Three floors, issue A.pdf"]); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); shoot("1 plan of a set")

@@ -44,7 +44,7 @@ public enum Output: String, Codable, Sendable, CaseIterable, Identifiable {
 public struct Issue: Identifiable, Hashable, Sendable {
     /// The kind of action that settles it, so that a button can offer it.
     public enum Fix: Hashable, Sendable {
-        case readSheet, setScale, look, accept, height, size, site, tag, workshop, timber, price(line: String), rates, terms
+        case sheets, readSheet, setScale, look, accept, height, size, site, tag, workshop, timber, price(line: String), rates, terms
     }
 
     public var id: String
@@ -82,6 +82,13 @@ enum Readiness {
         let many = t.sheets.count > 1
         func at(_ s: Takeoff.Sheet) -> String { many ? " on \(s.name)" : "" }
         func n(_ c: Int, _ one: String, _ more: String) -> String { c == 1 ? "One \(one)" : "\(c) \(more)" }
+
+        // Nothing on one sheet shows that five more floors belong to the same building.
+        if !t.uncovered.isEmpty {
+            let names = t.uncovered.prefix(4).joined(separator: ", ") + (t.uncovered.count > 4 ? " and \(t.uncovered.count - 4) more" : "")
+            out.append(Issue(id: "sheets", need: .count, sheet: nil, title: t.uncovered.count == 1 ? "Another sheet isn't on this order" : "\(t.uncovered.count) other sheets aren't on this order", detail: "Left aside so far: \(names).",
+                             advice: "Order every sheet, or say that this one is all.", fix: .sheets))
+        }
 
         for s in t.sheets {
             switch s.state {
