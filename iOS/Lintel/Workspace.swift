@@ -111,7 +111,7 @@ struct PlanPage: View {
                     .ignoresSafeArea(edges: .horizontal).accessibilityLabel("Floor plan").accessibilityIdentifier("plan")
                 VStack(spacing: 8) {
                     if project.sheets.count > 1 { SheetPicker(project: project) }
-                    if project.tool != .select { ToolHint(project: project) } else { ScaleNote(project: project, sheet: s) }
+                    if project.tool != .select { ToolHint(project: project) } else if let l = s.drawing?.list { ListNote(project: project, list: l) } else { ScaleNote(project: project, sheet: s) }
                 }
                 .padding(.horizontal, 12).padding(.top, 8)
                 VStack { Spacer(); HStack(alignment: .bottom) { Spacer(); tools } }.padding(12)
@@ -192,6 +192,33 @@ private struct ScaleNote: View {
             }
             .buttonStyle(.plain).accessibilityHint("Measures something you know").accessibilityIdentifier("scale note").frame(maxWidth: 460)
         }
+    }
+}
+
+/// This plan was drawn from a list, which can still be changed.
+private struct ListNote: View {
+    var project: ProjectModel
+    var list: DoorList
+    @Environment(PlanShelf.self) private var shelf
+    @State private var editing = false
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Drawn from your list, so that hands and sizes can be checked by eye").font(.text(14, .medium, .footnote)).foregroundStyle(Ink.white).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button("Change it") { editing = true }.buttonStyle(LineButton()).accessibilityIdentifier("change list")
+        }
+        .padding(12).background(Chamfer().fill(Ink.panel)).overlay(Chamfer().strokeBorder(Ink.stroke)).frame(maxWidth: 520)
+        .fullScreenCover(isPresented: $editing) { ListEditor(start: list.text, name: project.name) { made in editing = false; if let made { change(made.text, made.name) } } }
+    }
+    /// Another list is another plan. What was set about the workshop, the prices and the client goes along with it.
+    private func change(_ text: String, _ name: String) {
+        guard text != list.text, let old = project.url else { return }
+        let setup = project.setup
+        do {
+            let u = try shelf.take(Data(text.utf8), named: "\(name).\(DoorList.fileExtension)")
+            project.flush(); project.open(u); project.change("Change the list") { project.replaceSetup(setup) }
+            if u != old, let i = shelf.items.first(where: { $0.url == old }) { shelf.remove(i) }
+        } catch { project.problem = error.localizedDescription }
     }
 }
 

@@ -135,10 +135,19 @@ public struct DoorList: Hashable, Sendable {
             s = t
         }
 
+        /// Making an expression costs more than using it, and a list is read again after every letter.
+        private static func expression(_ p: String) -> NSRegularExpression {
+            if let r = made.object(forKey: p as NSString) { return r }
+            // swiftlint:disable:next force_try
+            let r = try! NSRegularExpression(pattern: "(?i)" + p)
+            made.setObject(r, forKey: p as NSString)
+            return r
+        }
+        nonisolated(unsafe) private static let made = NSCache<NSString, NSRegularExpression>()
+
         /// Takes the first match out and gives its groups.
         private mutating func take(_ pattern: String, leaving gap: String = " ; ") -> [String]? {
-            // swiftlint:disable:next force_try
-            let r = try! NSRegularExpression(pattern: "(?i)" + pattern), all = s as NSString
+            let r = Self.expression(pattern), all = s as NSString
             guard let m = r.firstMatch(in: s, range: NSRange(location: 0, length: all.length)) else { return nil }
             let groups = (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? "" : all.substring(with: m.range(at: $0)) }
             s = all.replacingCharacters(in: m.range, with: gap)
@@ -146,8 +155,7 @@ public struct DoorList: Hashable, Sendable {
         }
 
         private func each(_ pattern: String) -> [String] {
-            // swiftlint:disable:next force_try
-            let r = try! NSRegularExpression(pattern: "(?i)" + pattern), all = s as NSString
+            let r = Self.expression(pattern), all = s as NSString
             return r.matches(in: s, range: NSRange(location: 0, length: all.length)).map { all.substring(with: $0.range) }
         }
 
@@ -335,7 +343,7 @@ public struct DoorList: Hashable, Sendable {
             }
             func with(_ change: (inout Line) -> Void) -> String { var n = l; n.isChecked = true; change(&n); return DoorList.write(n) }
             let handed = l.left + l.right + l.clockwise + l.anticlockwise
-            if handed > l.quantity, !l.quantityIsGiven { l.quantity = handed; l.quantityIsGiven = true }
+            if handed > 0, !l.quantityIsGiven { l.quantity = handed; l.quantityIsGiven = true }
             else if handed > l.quantity { l.question = Question(text: "\(handed) doors have a hand, and the line says \(l.quantity).", answers: [Answer(title: "\(handed) doors", line: with { $0.quantity = handed })]) }
             else if handed > 0, handed < l.quantity, l.kind == .single || l.kind == .unequal {
                 l.question = Question(text: "Only \(handed) of \(l.quantity) doors have a hand.", answers: [Answer(title: "\(handed) doors in all", line: with { $0.quantity = handed }), Answer(title: "\(l.quantity), the others later", line: with { _ in })])

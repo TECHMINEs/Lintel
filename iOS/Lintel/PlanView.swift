@@ -140,6 +140,8 @@ final class PlanSurface: UIView, UIGestureRecognizerDelegate {
         case .began: scene.stop(); scene.isMoving = true
         case .changed: let d = g.translation(in: self); scene.pan(by: CGVector(dx: d.x, dy: -d.y)); g.setTranslation(.zero, in: self)
         default: scene.isMoving = false; let v = g.velocity(in: self); scene.glide(CGVector(dx: v.x, dy: -v.y))
+            // The doors have moved under whoever goes by ear.
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }
 
@@ -195,15 +197,20 @@ final class PlanSurface: UIView, UIGestureRecognizerDelegate {
         override func accessibilityActivate() -> Bool { act(); return true }
     }
 
+    /// Whoever asks for the elements doesn't hold on to them, so they are kept here for as long as their doors are.
+    private var spoken: [Int: Spoken] = [:]
     override var accessibilityElements: [Any]? {
         get {
-            scene.openings.map { o in
-                let e = Spoken(accessibilityContainer: self), b = o.door.bounds, a = scene.toView(Point(b.minX, b.maxY)), z = scene.toView(Point(b.maxX, b.minY))
+            var kept: [Int: Spoken] = [:]
+            defer { spoken = kept }
+            return scene.openings.map { o in
+                let e = spoken[o.id] ?? Spoken(accessibilityContainer: self), b = o.door.bounds, a = scene.toView(Point(b.minX, b.maxY)), z = scene.toView(Point(b.maxX, b.minY))
                 e.accessibilityFrameInContainerSpace = CGRect(x: a.x, y: bounds.height - a.y, width: z.x - a.x, height: a.y - z.y).insetBy(dx: -8, dy: -8)
                 e.accessibilityLabel = o.spoken
                 e.accessibilityIdentifier = "door \(o.id)"
                 e.accessibilityTraits = o.id == scene.selection ? [.button, .selected] : .button
                 e.act = { [weak self] in self?.sheet?.selection = o.id }
+                kept[o.id] = e
                 return e
             }
         }

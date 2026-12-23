@@ -13,11 +13,11 @@ struct SidePanel: View {
                 Rectangle().fill(Ink.line).frame(height: 1)
                 DoorPanel(project: project, sheet: sheet, control: control, brief: false).id(o.id)
             }.background(Ink.panel)
-        } else { DoorList(project: project, sheet: sheet) }
+        } else { DoorRows(project: project, sheet: sheet) }
     }
 }
 
-struct DoorList: View {
+struct DoorRows: View {
     var project: ProjectModel
     var sheet: SheetModel
     var body: some View {

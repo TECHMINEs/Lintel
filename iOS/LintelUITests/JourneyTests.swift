@@ -88,5 +88,15 @@ import XCTest
         XCTAssert(doors().matching(NSPredicate(format: "label CONTAINS 'Accepted'")).firstMatch.waitForExistence(timeout: 20), "the accepted door isn't accepted any more"); shoot("2 opened again")
     }
 
+    /// A message with sizes becomes a final order without any drawing.
+    func testFromAListToAnOrder() {
+        start("home"); tap("from a list"); tap("example list"); XCTAssertFalse(find("make order").isEnabled); shoot("1 questions")
+        reach("left is clockwise").tap(); let feet = app.buttons["2'-6\" x 7'-0\""]; for _ in 0..<6 where !(feet.exists && feet.isHittable) { app.swipeUp(velocity: .slow) }; feet.tap()
+        for _ in 0..<6 where !find("hands later").isHittable { app.swipeDown(velocity: .slow) }; find("hands later").switches.firstMatch.exists ? find("hands later").switches.firstMatch.tap() : find("hands later").tap(); shoot("2 answered")
+        let make = find("make order"); XCTAssert(make.isEnabled, find("list open").label); make.tap(); XCTAssert(doors().firstMatch.waitForExistence(timeout: 12)); shoot("3 drawn from the list"); XCTAssertEqual(doors().count, 11)
+        doors().element(boundBy: 0).tap(); shoot("4 a door"); app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap(); sleep(1); tab("Order"); shoot("5 order")
+        reach("workshop").tap(); tap("these are mine"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); app.swipeDown(); XCTAssert(app.staticTexts["Ready"].firstMatch.waitForExistence(timeout: 5)); shoot("6 ready")
+    }
+
     func testHowFastItOpens() { measure(metrics: [XCTApplicationLaunchMetric()]) { start("home") } }
 }

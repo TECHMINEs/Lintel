@@ -144,6 +144,19 @@ import Testing
         #expect(red > 400, "only \(red) red points on the plan")
     }
 
+    /// Every door can be reached by VoiceOver, and stays the same one while it is being read out.
+    @Test func everyDoorCanBeHeard() async throws {
+        let p = try await Self.sample(), s = try #require(p.sheet), v = PlanSurface(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        v.scene.project = p; v.scene.openings = s.openings; v.scene.show(s); v.layoutIfNeeded()
+        weak var first: UIAccessibilityElement?
+        autoreleasepool { first = v.accessibilityElements?.first as? UIAccessibilityElement }
+        #expect(first != nil, "nobody holds on to the doors")
+        let all = try #require(v.accessibilityElements as? [UIAccessibilityElement])
+        #expect(all.count == s.openings.count && all.first === first && Set(all.compactMap(\.accessibilityIdentifier)).count == all.count)
+        #expect(all.allSatisfy { ($0.accessibilityLabel ?? "").contains("millimetres wide") })
+        p.close()
+    }
+
     @Test func aPhotoIsStraightened() throws {
         // A white sheet with a black frame, seen from the side.
         let c = try #require(CGContext(data: nil, width: 800, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))

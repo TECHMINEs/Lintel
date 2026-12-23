@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var scanning = false
     @State private var straightening: Snap?
     @State private var settings = false
+    @State private var listing: Listing?
     @State private var fetching = false
     @State private var going: PlanShelf.Item?
     @Environment(\.openWindow) private var newWindow
@@ -29,12 +30,13 @@ struct HomeView: View {
             .background(Ink.floor).toolbar(.hidden, for: .navigationBar)
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: PlanShelf.kinds) { r in
-            switch r { case .success(let u): bring { try shelf.take(u) }; case .failure(let e): project.problem = e.localizedDescription }
+            switch r { case .success(let u): if Listing.isText(u) { listing = Listing(file: u) } else { bring { try shelf.take(u) } }; case .failure(let e): project.problem = e.localizedDescription }
         }
         .onChange(of: photo) { _, p in if let p { fetch(p) } }
         .fullScreenCover(isPresented: $scanning) { CameraScan { pages in scanning = false; if let pages { bring { try shelf.take(pages.data, named: pages.name) } } }.ignoresSafeArea() }
         .fullScreenCover(item: $straightening) { s in StraightenView(picture: s.image, film: s.film) { done in straightening = nil; if let done { bring { try shelf.take(done, named: s.name) } } } }
         .sheet(isPresented: $settings) { SettingsView(project: project) }
+        .fullScreenCover(item: $listing) { l in ListEditor(start: l.text, name: l.name) { made in listing = nil; if let made { bring { try shelf.take(Data(made.text.utf8), named: "\(made.name).\(DoorList.fileExtension)") } } } }
         .confirmationDialog("Remove \(going?.name ?? "this plan")?", isPresented: Binding(get: { going != nil }, set: { if !$0 { going = nil } }), titleVisibility: .visible, presenting: going) { i in
             Button("Remove", role: .destructive) { shelf.remove(i) }
         } message: { _ in Text("The drawing is deleted from this device. Your work on it is kept, and comes back if you bring the same drawing in again.") }
@@ -51,13 +53,14 @@ struct HomeView: View {
 
     private var start: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Bring in a floor plan and get its door order.").font(.display(26, .title)).foregroundStyle(Ink.white).fixedSize(horizontal: false, vertical: true)
+            Text("From a floor plan or a list of sizes to a door order.").font(.display(26, .title)).foregroundStyle(Ink.white).fixedSize(horizontal: false, vertical: true)
             Button { choosing = true } label: { Label("Choose a file", systemImage: "folder") }.buttonStyle(SolidButton()).accessibilityIdentifier("choose file")
             ViewThatFits {
                 HStack(spacing: 12) { others }
                 VStack(spacing: 12) { others }
             }
-            Text("PDF, DXF, SVG, or a picture. Plans are read on this device and never sent anywhere.").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
+            Button { listing = Listing(text: "") } label: { Label("Type or paste a list of sizes", systemImage: "list.bullet.rectangle").lineLimit(1).minimumScaleFactor(0.8) }.buttonStyle(LineButton(wide: true)).accessibilityIdentifier("from a list")
+            Text("PDF, DXF, SVG, or a picture. Everything is read on this device and never sent anywhere.").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
             if fetching { ProgressView("Fetching the photo") }
         }
     }
@@ -96,6 +99,21 @@ struct HomeView: View {
                 else { bring { try shelf.take(d, named: name) } }
             } catch { project.problem = error.localizedDescription }
         }
+    }
+}
+
+/// A list waiting to be gone through.
+struct Listing: Identifiable {
+    let id = UUID()
+    var text: String, name = "List, \(Date.now.formatted(.dateTime.day().month(.abbreviated)))"
+
+    static func isText(_ u: URL) -> Bool { ["txt", "csv", "tsv"].contains(u.pathExtension.lowercased()) }
+}
+extension Listing {
+    init(file u: URL) {
+        let mayRead = u.startAccessingSecurityScopedResource()
+        defer { if mayRead { u.stopAccessingSecurityScopedResource() } }
+        self.init(text: (try? Data(contentsOf: u)).map { String(decoding: $0, as: UTF8.self) } ?? "", name: u.deletingPathExtension().lastPathComponent)
     }
 }
 

@@ -27,7 +27,7 @@ final class PlanShelf {
     private var notes: [String: Note]
     private var book: URL { folder.deletingLastPathComponent().appendingPathComponent(".shelf.json") }
 
-    static let kinds: [UTType] = [.pdf, .svg, .png, .jpeg, .heic, .tiff, UTType(filenameExtension: "dxf") ?? .data, UTType(filenameExtension: ProjectFile.fileExtension) ?? .data]
+    static let kinds: [UTType] = [.pdf, .svg, .png, .jpeg, .heic, .tiff, .plainText, .commaSeparatedText, .tabSeparatedText, UTType(filenameExtension: "dxf") ?? .data, UTType(filenameExtension: ProjectFile.fileExtension) ?? .data]
 
     init() {
         let f = FileManager.default, home = Preferences.testHome ?? f.urls(for: .documentDirectory, in: .userDomainMask)[0]
