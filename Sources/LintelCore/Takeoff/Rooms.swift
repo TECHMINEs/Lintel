@@ -50,6 +50,8 @@ struct RoomFinder {
     let lines: [Segment]
     let index: SpatialIndex
     let mm: Double
+    /// Lines that are one face of a wall. A bed or a table has no second line a wall's thickness away.
+    private let faces: [Bool]
 
     /// Open leaves are left out of the walls: you can see round a door.
     init(_ d: Drawing, doors: [Door], millimetresPerUnit: Double) {
@@ -65,19 +67,31 @@ struct RoomFinder {
             if case .line(let s) = stroke.shape, s.length > 500 / millimetresPerUnit, !isLeaf(s) { l.append(s) }
         }
         lines = l
-        index = SpatialIndex(boxes: l.map { Box([$0.a, $0.b]) })
+        let all = SpatialIndex(boxes: l.map { Box([$0.a, $0.b]) }), k = millimetresPerUnit
+        index = all
+        faces = l.map { s in
+            let u = s.direction, n = u.perpendicular
+            return all.query(Box([s.a, s.b]).insetBy(-330 / k)).contains { i in
+                let t = l[i], apart = abs((t.midpoint - s.a).dot(n)) * k
+                guard apart > 60, apart < 330, Angle.betweenLines(t.angle, s.angle) < 0.03 else { return false }
+                let a = (t.a - s.a).dot(u), b = (t.b - s.a).dot(u)
+                return min(max(a, b), s.length) - max(min(a, b), 0) > 0.5 * min(s.length, t.length)
+            }
+        }
     }
 
     func room(from p: Point, leaving wall: Segment, toward n: Point) -> String? {
-        var best: (cost: Double, name: String)?
+        var best: (cost: Double, name: String, behind: Bool)?
         for r in rooms {
             let far = r.at.distance(to: p)
             guard far < 9000 * mm, (r.at - wall.midpoint).dot(n) > 0 else { continue }
             let sight = Segment(p, r.at)
-            let walls = index.query(Box([p, r.at])).reduce(0) { $0 + (SwingFinder.cross(lines[$1], sight) ? 1 : 0) }
-            let cost = far * (1 + 0.9 * Double(min(walls, 8)))
-            if cost < best?.cost ?? .infinity { best = (cost, r.name) }
+            let hit = index.query(Box([p, r.at])).filter { SwingFinder.cross(lines[$0], sight) }
+            let cost = far * (1 + 0.9 * Double(min(hit.count, 8)))
+            // Both faces of a wall lie between: that name belongs to the room next door.
+            if cost < best?.cost ?? .infinity { best = (cost, r.name, hit.count { faces[$0] } >= 2) }
         }
-        return best?.name
+        // A room without a name is left without one. A wrong name on a label sends a door to the wrong place.
+        return best.flatMap { $0.behind ? nil : $0.name }
     }
 }

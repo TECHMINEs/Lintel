@@ -53,6 +53,8 @@ public enum Checker {
         let byTag = Dictionary(grouping: live.filter { $0.tag != nil }, by: { $0.tag! })
         let rows = Dictionary(plan.schedule.map { ($0.tag, $0) }, uniquingKeysWith: { a, _ in a })
 
+        // Doors that another finding has already spoken of.
+        var explained = Set<Int>()
         for (tag, group) in byTag.sorted(by: { byName($0.key, $1.key) }) {
             if let row = group.compactMap(\.scheduled).first ?? rows[tag] {
                 // A width set by a person has been decided already.
@@ -68,10 +70,14 @@ public enum Checker {
                     out.append(Finding(kind: .sizeDiffersFromSchedule, weight: .note, subject: tag, title: "\(tag) was set to a size that isn't in the schedule",
                                        detail: "The schedule says \(mm(row.width)). You set \(Set(chosen.map { mm($0.width) }).sorted().joined(separator: ", ")).", openings: chosen.map(\.id)))
                 }
-                if let q = row.quantity, q != group.count {
+                // A tag without a door is reported by itself, and already explains a door too few.
+                if let q = row.quantity, q != group.count, q != group.count + plan.orphanTags.count(where: { $0.name == tag }) {
+                    let bare = q > group.count ? live.filter { $0.tag == nil && abs($0.width - row.width) <= tolerance } : [], fits = bare.count == q - group.count
+                    if fits { explained.formUnion(bare.map(\.id)) }
                     out.append(Finding(
                         kind: .countDiffersFromSchedule, weight: .check, subject: tag, title: "\(tag): \(group.count) on this sheet, \(q) in the schedule",
-                        detail: "The schedule may cover other floors, or a door may be missing.", openings: group.map(\.id)))
+                        detail: fits ? "\(bare.count == 1 ? "Door \(bare[0].id) has no tag and is as wide, so it is" : "Doors \(bare.map { String($0.id) }.joined(separator: ", ")) have no tag and are as wide, so they are") probably \(tag)."
+                            : "The schedule may cover other floors, or a door may be missing.", openings: fits ? bare.map(\.id) : group.map(\.id)))
                 }
             } else {
                 let widths = group.map(\.width).sorted()
@@ -90,7 +96,7 @@ public enum Checker {
                                detail: "The tag is on the plan, but no door symbol was found near it. Add the door by hand if it is there.", openings: [], spot: t.at))
         }
         if !byTag.isEmpty {
-            for o in live where o.tag == nil {
+            for o in live where o.tag == nil && !explained.contains(o.id) {
                 out.append(Finding(kind: .doorWithoutTag, weight: .check, subject: "Door \(o.id)", title: "Door \(o.id) has no tag",
                                    detail: "\(o.door.kind.title), \(mm(o.width))\(o.into.map { ", opening into \($0)" } ?? "").", openings: [o.id]))
             }
@@ -106,12 +112,18 @@ public enum Checker {
                 }
             }
         }
+        // A door between a bedroom and a space without a name may well be the toilet's, so both sides have to be known.
+        var narrow: [String: (rule: WidthRule, doors: [Opening])] = [:]
         for o in live where o.door.kind == .single && (sure || o.decision.width != nil) {
-            let names = [o.into, o.from].compactMap { $0 }
-            guard let rule = rules.filter({ r in names.contains { $0.localizedCaseInsensitiveContains(r.room) } }).min(by: { $0.least < $1.least }),
+            guard let into = o.into, let from = o.from, let rule = rules.filter({ r in [into, from].contains { $0.localizedCaseInsensitiveContains(r.room) } }).min(by: { $0.least < $1.least }),
                   o.width < rule.least - tolerance / 2 else { continue }
-            out.append(Finding(kind: .narrow, weight: .check, subject: name(o), title: "\(name(o)) is narrow for a \(rule.room.lowercased())",
-                               detail: "It is drawn \(mm(o.width)). Your rule for this room is \(mm(rule.least)).", openings: [o.id]))
+            narrow["\(o.tag ?? "~\(o.id)")|\(rule.room)|\(Int(o.width))", default: (rule, [])].doors.append(o)
+        }
+        // The same door again and again is one thing to decide, not twenty.
+        for (rule, doors) in narrow.sorted(by: { byName($0.key, $1.key) }).map(\.value) {
+            let first = doors[0], one = doors.count == 1
+            out.append(Finding(kind: .narrow, weight: .check, subject: one ? name(first) : "\(first.tag ?? "") \(Int(first.width))", title: one ? "\(name(first)) is narrow for a \(rule.room.lowercased())" : "\(doors.count) doors marked \(first.tag ?? "") are narrow for a \(rule.room.lowercased())",
+                               detail: "\(one ? "It is" : "They are") drawn \(mm(first.width)). Your rule for this room is \(mm(rule.least)).", openings: doors.map(\.id)))
         }
         for o in plan.openings where o.isUnsure {
             out.append(Finding(kind: .unsure, weight: .check, subject: "Door \(o.id)", title: "Is door \(o.id) a door?",

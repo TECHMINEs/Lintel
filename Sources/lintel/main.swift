@@ -121,10 +121,15 @@ func run() throws -> Int32 {
     case "compare":
         guard a.files.count == 2 else { throw Stop.usage("Give the earlier issue, then the later one.") }
         let old = try Job.load(a.files[0], a), new = try Job.load(a.files[1], a)
-        guard let p = old.takeoff.sheets.first?.plan, let q = new.takeoff.sheets.first?.plan else { throw Stop.because("One of them couldn't be read.") }
-        let c = Comparison.between(p, q)
-        for x in c.changes { print("\(x.kind.title)\t\(x.title)\t\(x.detail)") }
-        print("\(c.changes.count) change\(c.changes.count == 1 ? "" : "s"), \(c.unchanged) door\(c.unchanged == 1 ? "" : "s") the same")
+        func plans(_ j: Job) -> [(name: String, plan: Plan)] { j.takeoff.sheets.compactMap { s in s.plan.map { (s.name, $0) } } }
+        let p = plans(old), q = plans(new)
+        guard !p.isEmpty, !q.isEmpty else { throw Stop.because("One of them couldn't be read.") }
+        let c = SetComparison.between(p, q), many = c.sheets.count > 1
+        for s in c.sheets {
+            if s.before == nil { print("New sheet\t\(s.name)") } else if s.after == nil { print("No longer in the set\t\(s.name)") }
+            for x in s.comparison?.changes ?? [] { print("\(x.kind.title)\t\(x.title)\t\(x.detail)\(many ? "\t\(s.name)" : "")") }
+        }
+        print("\(c.changes) change\(c.changes == 1 ? "" : "s"), \(c.unchanged) door\(c.unchanged == 1 ? "" : "s") the same")
         return 0
     default:
         if try runTool(a.command, a) { return 0 }
