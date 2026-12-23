@@ -4,6 +4,17 @@ import kotlin.math.*
 
 /** A picture in greys, 0 for black, row by row from the top. */
 class Grey(val width: Int, val height: Int, val pixels: ByteArray) {
+    /** Half the size. It leans towards the darkest of each four pixels, so that thin lines stay in sight. */
+    fun half(): Grey {
+        val w = max(1, width / 2); val h = max(1, height / 2); val out = ByteArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = min(2 * y, height - 1) * width + min(2 * x, width - 1); val right = if (2 * x + 1 < width) 1 else 0; val down = if (2 * y + 1 < height) width else 0
+            val a = pixels[i].toInt() and 255; val b = pixels[i + right].toInt() and 255; val c = pixels[i + down].toInt() and 255; val d = pixels[i + right + down].toInt() and 255
+            out[y * w + x] = ((min(min(a, b), min(c, d)) * 6 + a + b + c + d) / 10).toByte()
+        }
+        return Grey(w, h, out)
+    }
+
     /** The picture at [k] times its size. Each new pixel is the average of what it covers, or lies between its neighbours. */
     fun scaled(k: Double): Grey {
         if (k == 1.0) return this

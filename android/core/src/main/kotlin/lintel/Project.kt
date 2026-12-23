@@ -68,7 +68,10 @@ enum class Fix { MEASURE, LOOK, ACCEPT, SITE, WORKSHOP, PRICE, TERMS }
 data class Issue(val title: String, val detail: String, val fix: Fix, val holdsUp: Set<Document>, val doors: List<Int> = emptyList(), val line: String? = null) {
     companion object {
         private val ALL = Document.entries.toSet()
-        fun of(p: Project): List<Issue> = buildList {
+        /** What holds something up comes first. */
+        fun of(p: Project): List<Issue> = all(p).sortedBy { it.holdsUp.isEmpty() }
+
+        private fun all(p: Project): List<Issue> = buildList {
             val live = p.openings.filter { it.isOrdered }; val unsure = p.openings.filter { it.isUnsure }; val open = live.filter { it.review != Review.ACCEPTED }; fun many(n: Int, one: String, more: String) = if (n == 1) "One $one" else "$n $more"
             fun name(o: Opening) = o.tag.ifEmpty { "Door ${o.id}" }
             if (p.scaleFrom != ScaleFrom.PERSON) add(Issue("The sizes aren't certain", if (p.scaleFrom == ScaleFrom.DOORS) "The scale is a guess from the doors themselves. Measure something you know the length of." else "Lintel couldn't tell how large this drawing is. Measure something you know the length of.", Fix.MEASURE, ALL))
