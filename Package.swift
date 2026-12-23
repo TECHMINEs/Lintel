@@ -1,6 +1,10 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+// The scoring model was fitted on drawings whose labels may not be used commercially. With LINTEL_RULES_ONLY set, it is left out and
+// Lintel scores by rules written by hand. See docs/MODEL.md.
+let scoring: [SwiftSetting] = Context.environment["LINTEL_RULES_ONLY"] == nil ? [] : [.define("RULES_ONLY")]
+
 let package = Package(
     name: "Lintel",
     platforms: [.macOS(.v15), .iOS(.v17)],
@@ -10,7 +14,7 @@ let package = Package(
         .executable(name: "LintelApp", targets: ["LintelApp"]),
     ],
     targets: [
-        .target(name: "LintelCore"),
+        .target(name: "LintelCore", swiftSettings: scoring),
         .executableTarget(name: "lintel", dependencies: ["LintelCore"]),
         .executableTarget(
             name: "LintelApp",

@@ -20,7 +20,7 @@ struct PlanView: UIViewRepresentable {
         // Touch everything the drawing depends on, so SwiftUI calls back when any of it changes.
         s.project = project; s.control = control; s.onMeasure = onMeasure
         s.calm = context.environment.accessibilityReduceMotion || Preferences.isTest
-        s.lettering = min(1.9, UIFontMetrics(forTextStyle: .caption1).scaledValue(for: 10) / 10) * 1.15
+        s.lettering = min(1.9, UIFontMetrics(forTextStyle: .caption1).scaledValue(for: 10) / 10) * (v.bounds.width < 500 ? 1 : 1.15)
         s.changes = project.mode == .compare ? project.comparison?.changes : nil
         s.flagged = Set(project.local.issues.filter { $0.need != nil && $0.finding != nil }.flatMap(\.openings))
         s.pointed = sheet.pointed

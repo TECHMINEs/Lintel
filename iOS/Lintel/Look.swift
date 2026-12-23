@@ -160,3 +160,51 @@ extension Bundle {
     /// The Mac app keeps fonts and samples in a bundle of their own. Here they are in the app itself.
     static let lintel = Bundle.main
 }
+
+/// A name and a value on one line, or on two when the lettering is large.
+struct Fact: View {
+    var name: String, value: String
+    var strong = false
+    var warn = false
+    init(_ name: String, _ value: String, strong: Bool = false, warn: Bool = false) { self.name = name; self.value = value; self.strong = strong; self.warn = warn }
+    var body: some View {
+        let _ = Stack.note()
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) { label; Spacer(minLength: 12); figure }
+            VStack(alignment: .leading, spacing: 2) { label; figure }
+        }
+        .accessibilityElement(children: .combine)
+    }
+    private var label: some View { Text(name).font(strong ? .text(18, .semibold) : .text()).foregroundStyle(strong ? Ink.white : Ink.dim) }
+    private var figure: some View { Text(value).font(.figure(strong ? 20 : 16, strong ? .bold : .medium)).foregroundStyle(warn ? Ink.redText : Ink.white) }
+}
+
+/// How deep the main thread's stack has been. A phone gives it one megabyte, and a page described in one piece can use that up.
+@MainActor enum Stack {
+    private(set) static var deepest = 0
+    static func reset() { deepest = 0 }
+    static func note() {
+        #if DEBUG
+        var here = 0
+        withUnsafePointer(to: &here) { p in deepest = max(deepest, Int(bitPattern: pthread_get_stackaddr_np(pthread_self())) - Int(bitPattern: p)) }
+        #endif
+    }
+}
+
+/// A whole number with a button on either side. Spoken as one control that can be swiped up and down.
+struct Count: View {
+    var words: String
+    @Binding var value: Int
+    var range: ClosedRange<Int>
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(words).foregroundStyle(Ink.white).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) { step("minus", -1); Rectangle().fill(Ink.stroke.opacity(0.6)).frame(width: 1, height: 24); step("plus", 1) }.background(Ink.raised).overlay(Rectangle().strokeBorder(Ink.stroke.opacity(0.6)))
+        }
+        .accessibilityElement().accessibilityLabel(words).accessibilityAdjustableAction { move($0 == .increment ? 1 : -1) }
+    }
+    private func move(_ by: Int) { let v = value + by; if range.contains(v) { value = v; Touch.pick() } }
+    private func step(_ icon: String, _ by: Int) -> some View {
+        Button { move(by) } label: { Image(systemName: icon).frame(width: 48, height: 44).contentShape(Rectangle()) }.buttonStyle(.borderless).foregroundStyle(Ink.white).disabled(!range.contains(value + by))
+    }
+}

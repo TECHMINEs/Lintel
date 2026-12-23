@@ -5,6 +5,15 @@ import SwiftUI
 import Vision
 import VisionKit
 
+#if targetEnvironment(macCatalyst)
+/// A Mac has no document camera. This is only here so that the tests can run on one.
+struct CameraScan: View {
+    struct Pages { var data: Data, name: String }
+    static var isPossible: Bool { false }
+    var done: (Pages?) -> Void
+    var body: some View { Color.clear }
+}
+#else
 /// Apple's document camera. It finds the sheet, takes it straight on and lets several pages be scanned in one go.
 struct CameraScan: UIViewControllerRepresentable {
     struct Pages { var data: Data, name: String }
@@ -31,6 +40,7 @@ struct CameraScan: UIViewControllerRepresentable {
         }
     }
 }
+#endif
 
 /// Four corners to drag onto the corners of the sheet, for a photograph taken at an angle.
 struct StraightenView: View {

@@ -228,7 +228,7 @@ struct MeasureSheet: View {
         let plan = project.sheet?.plan, now = plan.map { m.line.length * $0.scale.millimetresPerUnit } ?? 0, known = plan?.scale.source != .unknown
         NavigationStack {
             Form {
-                if known { Section { LabeledContent("At the present scale") { Text(verbatim: "\(Int(now.rounded())) mm").font(.figure(17, .bold)).foregroundStyle(Ink.white) }; if let s = plan?.scale { Text(s.explanation).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) } } }
+                if known { Section { Fact("At the present scale", "\(Int(now.rounded())) mm"); if let s = plan?.scale { Text(s.explanation).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) } } }
                 Section {
                     TextField("3600 or 11'-10\"", text: $text).font(.figure(20, .bold)).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().focused($typing).submitLabel(.done).onSubmit(set).accessibilityIdentifier("real length")
                     if let v = value, known { Text(difference(v, now)).font(.text(14, .regular, .footnote)).foregroundStyle(abs(v / max(now, 1) - 1) > 0.02 ? Ink.redText : Ink.dim) }

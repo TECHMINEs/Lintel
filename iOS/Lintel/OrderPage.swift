@@ -75,8 +75,8 @@ private struct LineRow: View {
     private var hands: String {
         if l.clockwise + l.anticlockwise == 0 { return l.isBoughtIn ? "Bought in complete" : l.kind == .double ? "Pair, no hand" : "No hand" }
         var out: [String] = []
-        if l.clockwise > 0 { out.append("\(l.clockwise) × \(project.naming.label(.clockwise))") }
-        if l.anticlockwise > 0 { out.append("\(l.anticlockwise) × \(project.naming.label(.anticlockwise))") }
+        if l.clockwise > 0 { out.append(project.naming.count(l.clockwise, .clockwise)) }
+        if l.anticlockwise > 0 { out.append(project.naming.count(l.anticlockwise, .anticlockwise)) }
         if l.unhanded > 0 { out.append("\(l.unhanded) without a hand") }
         return out.joined(separator: ", ")
     }
@@ -107,7 +107,7 @@ private struct SheetSection: View {
                     Toggle(isOn: Binding(get: { !s.isLeftOut }, set: { on in project.change(on ? "Include sheet" : "Leave out sheet") { s.isLeftOut = !on }; if on { Task { await project.readAll() } } })) {
                         VStack(alignment: .leading) { Text(s.name).foregroundStyle(Ink.white); Text(state(s)).font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim) }
                     }.tint(Ink.red)
-                    if !s.isLeftOut { Stepper("Built on \(s.copies) floor\(s.copies == 1 ? "" : "s")", value: Binding(get: { s.copies }, set: { v in project.change("Change floors") { s.copies = v } }), in: 1...500) }
+                    if !s.isLeftOut { Count(words: "Built on \(s.copies) floor\(s.copies == 1 ? "" : "s")", value: Binding(get: { s.copies }, set: { v in project.change("Change floors") { s.copies = v } }), range: 1...500) }
                 }
             }
         }
@@ -158,9 +158,9 @@ struct PricePage: View {
         let l = line
         Form {
             Section {
-                LabeledContent("Opening") { Text(l.sizeText).font(.figure()).foregroundStyle(Ink.white) }
-                LabeledContent("How many") { Text("\(l.quantity)").font(.figure()).foregroundStyle(Ink.white) }
-                if !l.isBoughtIn { LabeledContent(l.kind == .single ? "Leaf" : "Leaves") { Text(l.leaves(project.rules).map { "\(Int($0.width)) × \(Int($0.height))" }.joined(separator: " + ")).font(.figure()).foregroundStyle(Ink.white) } }
+                Fact("Opening", l.sizeText)
+                Fact("How many", "\(l.quantity)")
+                if !l.isBoughtIn { Fact(l.kind == .single ? "Leaf" : "Leaves", l.leaves(project.rules).map { "\(Int($0.width)) × \(Int($0.height))" }.joined(separator: " + ")) }
             }
             Section {
                 MoneyEntry(name: "Each", value: given.price, prompt: l.isBoughtIn ? "ask the supplier" : l.rate.known.map { "\($0.text(short: true)) at your rates" } ?? "at your rates") { v in project.price(l) { $0.price = v; $0.isFree = false } }
@@ -169,7 +169,7 @@ struct PricePage: View {
                 Toggle("Price runs out", isOn: Binding(get: { given.validUntil != nil }, set: { on in project.price(l) { $0.validUntil = on ? Calendar.current.date(byAdding: .day, value: 30, to: .now) : nil } })).tint(Ink.red)
                 if let d = given.validUntil { DatePicker("Good until", selection: Binding(get: { d }, set: { v in project.price(l) { $0.validUntil = v } }), displayedComponents: .date) }
             } header: { Text("Price") } footer: { Text(l.isBoughtIn ? "Bought in complete, so it has a price of its own." : "Leave this empty to use your rates.") }
-            Section { LabeledContent("Together") { Text(l.amount?.text() ?? "no price yet").font(.figure(18, .bold)).foregroundStyle(l.amount == nil ? Ink.redText : Ink.white) } } footer: { if case .missing(let why) = l.rate { Text(why) } }
+            Section { Fact("Together", l.amount?.text() ?? "no price yet", strong: true, warn: l.amount == nil) } footer: { if case .missing(let why) = l.rate { Text(why) } }
         }
         .scrollContentBackground(.hidden).background(Ink.floor).navigationTitle(l.name).navigationBarTitleDisplayMode(.inline)
     }
@@ -199,39 +199,88 @@ struct NumberEntry: View {
 }
 
 /// Who the quotation is for, what comes off, and the tax.
+///
+/// Every part is a view of its own. As one description the page needed more stack than a phone has.
 struct TermsPage: View {
     var project: ProjectModel
     var body: some View {
-        let t = project.takeoff, q = t.quote
         Form {
-            Section("What it comes to") {
-                if let q {
-                    sum(q.isComplete ? "Before tax" : "Priced so far", q.goods)
-                    if q.discount > .zero { sum("Discount of \(t.setup.terms.discount.description)%", .zero - q.discount); sum("After discount", q.net) }
-                    sum("GST at \(t.setup.terms.gst.description)%", q.tax)
-                    LabeledContent { Text(q.payable.text()).font(.figure(20, .bold)).foregroundStyle(Ink.white) } label: { Text(q.isComplete ? "Total" : "So far").font(.text(18, .semibold)).foregroundStyle(Ink.white) }.accessibilityIdentifier("total")
-                    if !q.isComplete { Text("\(q.missing.count) line\(q.missing.count == 1 ? " has" : "s have") no price yet").foregroundStyle(Ink.redText) }
-                } else { Text(t.order.lines.isEmpty ? t.emptiness : "The discount or tax has to be between 0 and 100%.").foregroundStyle(Ink.redText) }
-                StatusMark(isFinal: t.isFinal(.quotation), text: t.isFinal(.quotation) ? "Quotation ready" : t.status(.quotation))
-            }
-            Section("Tax and discount") {
-                percent("GST", \.terms.gst, "Change GST")
-                Toggle("This is the right GST rate", isOn: project.bind(\.terms.gstConfirmed, "Confirm GST rate")).tint(Ink.red)
-                percent("Discount", \.terms.discount, "Change discount")
-                Picker("Round the tax", selection: project.bind(\.terms.rounding, "Change rounding")) { ForEach(TaxRounding.allCases) { Text($0.title).tag($0) } }
-            }
-            Section("For") { word("Client", "name", \.terms.client); word("Quotation no.", "optional", \.terms.number); word("Revision", "optional", \.terms.revision); Stepper("Good for \(project.setup.terms.validDays) days", value: project.bind(\.terms.validDays, "Change days"), in: 1...365) }
-            Section("From") { word("Your firm", "name", \.terms.firm); word("Address", "optional", \.terms.address); word("GSTIN", "optional", \.terms.gstin); word("Notes", "optional", \.terms.notes) }
-            if !t.issued.isEmpty { Section("Sent out") { ForEach(t.issued) { i in VStack(alignment: .leading) { Text(i.label.isEmpty ? "Quotation" : i.label).foregroundStyle(Ink.white); Text("\(i.payable.text(short: true)), \(i.date.formatted(date: .abbreviated, time: .omitted))").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) } } } }
+            Section("What it comes to") { QuoteRows(project: project) }
+            Section("Tax and discount") { TaxRows(project: project) }
+            Section("For") { ClientRows(project: project) }
+            Section("From") { FirmRows(project: project) }
+            if !project.takeoff.issued.isEmpty { Section("Sent out") { ForEach(project.takeoff.issued) { IssuedRow(i: $0) } } }
         }
         .scrollContentBackground(.hidden).background(Ink.floor).navigationTitle("Quotation").navigationBarTitleDisplayMode(.inline)
     }
-    private func sum(_ n: String, _ m: Money) -> some View { LabeledContent(n) { Text(m.text()).font(.figure()).foregroundStyle(Ink.white) } }
-    private func word(_ n: String, _ p: String, _ path: WritableKeyPath<Setup, String>) -> some View { Entry(n, project.setup[keyPath: path], prompt: p) { project.setUp(path, $0, "Change \(n.lowercased())") } }
-    private func percent(_ n: String, _ path: WritableKeyPath<Setup, Decimal>, _ change: String) -> some View {
-        func read(_ s: String) -> Decimal? { s.range(of: #"^\d{1,3}(\.\d{1,2})?$"#, options: .regularExpression) == nil ? nil : Decimal(string: s, locale: Locale(identifier: "en_US_POSIX")).flatMap { $0 >= 0 && $0 <= 100 ? $0 : nil } }
-        return Entry(n, "\(project.setup[keyPath: path])", unit: "%", numbers: true, fault: { read($0) == nil ? "Between 0 and 100" : nil }) { if let v = read($0) { project.setUp(path, v, change) } }
+}
+
+private struct QuoteRows: View {
+    var project: ProjectModel
+    var body: some View {
+        let t = project.takeoff, terms = t.setup.terms
+        if let q = t.quote {
+            Fact(q.isComplete ? "Before tax" : "Priced so far", q.goods.text())
+            if q.discount > .zero { Fact("Discount of \(terms.discount.description)%", (.zero - q.discount).text()); Fact("After discount", q.net.text()) }
+            Fact("GST at \(terms.gst.description)%", q.tax.text())
+            Fact(q.isComplete ? "Total" : "So far", q.payable.text(), strong: true).accessibilityIdentifier("total")
+            if !q.isComplete { Text("\(q.missing.count) line\(q.missing.count == 1 ? " has" : "s have") no price yet").foregroundStyle(Ink.redText) }
+        } else { Text(t.order.lines.isEmpty ? t.emptiness : "The discount or tax has to be between 0 and 100%.").foregroundStyle(Ink.redText) }
+        StatusMark(isFinal: t.isFinal(.quotation), text: t.isFinal(.quotation) ? "Quotation ready" : t.status(.quotation))
     }
+}
+
+private struct TaxRows: View {
+    var project: ProjectModel
+    var body: some View {
+        PercentEntry(project: project, name: "GST", path: \.terms.gst)
+        Toggle("This is the right GST rate", isOn: project.bind(\.terms.gstConfirmed, "Confirm GST rate")).tint(Ink.red)
+        PercentEntry(project: project, name: "Discount", path: \.terms.discount)
+        Picker("Round the tax", selection: project.bind(\.terms.rounding, "Change rounding")) { ForEach(TaxRounding.allCases) { Text($0.title).tag($0) } }
+    }
+}
+
+private struct ClientRows: View {
+    var project: ProjectModel
+    var body: some View {
+        WordEntry(project: project, name: "Client", prompt: "name", path: \.terms.client)
+        WordEntry(project: project, name: "Quotation no.", prompt: "optional", path: \.terms.number)
+        WordEntry(project: project, name: "Revision", prompt: "optional", path: \.terms.revision)
+        Count(words: "Good for \(project.setup.terms.validDays) days", value: project.bind(\.terms.validDays, "Change days"), range: 1...365)
+    }
+}
+
+private struct FirmRows: View {
+    var project: ProjectModel
+    var body: some View {
+        WordEntry(project: project, name: "Your firm", prompt: "name", path: \.terms.firm)
+        WordEntry(project: project, name: "Address", prompt: "optional", path: \.terms.address)
+        WordEntry(project: project, name: "GSTIN", prompt: "optional", path: \.terms.gstin)
+        WordEntry(project: project, name: "Notes", prompt: "optional", path: \.terms.notes)
+    }
+}
+
+private struct IssuedRow: View {
+    var i: IssuedQuote
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(i.label.isEmpty ? "Quotation" : i.label).foregroundStyle(Ink.white)
+            Text("\(i.payable.text(short: true)), \(i.date.formatted(date: .abbreviated, time: .omitted))").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim)
+        }
+    }
+}
+
+private struct WordEntry: View {
+    var project: ProjectModel
+    var name: String, prompt: String, path: WritableKeyPath<Setup, String>
+    var body: some View { Entry(name, project.setup[keyPath: path], prompt: prompt) { project.setUp(path, $0, "Change \(name.lowercased())") } }
+}
+
+private struct PercentEntry: View {
+    var project: ProjectModel
+    var name: String, path: WritableKeyPath<Setup, Decimal>
+    private func read(_ s: String) -> Decimal? { s.range(of: #"^\d{1,3}(\.\d{1,2})?$"#, options: .regularExpression) == nil ? nil : Decimal(string: s, locale: Locale(identifier: "en_US_POSIX")).flatMap { $0 >= 0 && $0 <= 100 ? $0 : nil } }
+    var body: some View { Entry(name, "\(project.setup[keyPath: path])", unit: "%", numbers: true, fault: { read($0) == nil ? "Between 0 and 100" : nil }) { if let v = read($0) { project.setUp(path, v, "Change \(name)") } } }
 }
 
 // MARK: - The workshop
@@ -280,7 +329,7 @@ struct FittingsPage: View {
     var body: some View {
         let t = project.takeoff
         List {
-            Section("To buy") { ForEach(t.fittings) { f in LabeledContent { Text("\(f.quantity)").font(.figure(18, .bold)).foregroundStyle(Ink.white) } label: { Text(f.name).foregroundStyle(f.name == FittingList.unknownLock ? Ink.redText : Ink.white) } } }
+            Section("To buy") { ForEach(t.fittings) { f in Fact(f.name, "\(f.quantity)", warn: f.name == FittingList.unknownLock) } }
             Section {
                 ForEach(project.setup.locks.indices, id: \.self) { i in
                     let r = project.setup.locks[i]

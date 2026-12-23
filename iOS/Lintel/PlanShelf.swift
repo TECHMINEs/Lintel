@@ -65,6 +65,7 @@ final class PlanShelf {
     }
 
     func take(_ data: Data, named name: String) throws -> URL {
+        guard Self.canOpen(URL(fileURLWithPath: name)) else { throw ImportError.unsupported((name as NSString).pathExtension) }
         guard !data.isEmpty else { throw ImportError.empty("\(name) is empty.") }
         // The same drawing again is the same plan.
         for i in items where i.url.pathExtension.lowercased() == (name as NSString).pathExtension.lowercased() {
@@ -85,8 +86,7 @@ final class PlanShelf {
 
     /// Removes the drawing. The work on it stays in Lintel's library, so bringing the same drawing back brings the work back.
     func remove(_ i: Item) {
-        try? FileManager.default.trashItem(at: i.url, resultingItemURL: nil)
-        if FileManager.default.fileExists(atPath: i.url.path) { try? FileManager.default.removeItem(at: i.url) }
+        try? FileManager.default.removeItem(at: i.url)
         notes[i.id] = nil; keep()
         try? FileManager.default.removeItem(at: picture(i.id))
         refresh()

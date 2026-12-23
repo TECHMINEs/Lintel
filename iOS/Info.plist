@@ -8,7 +8,7 @@
   </array>
   <key>NSCameraUsageDescription</key><string>Lintel uses the camera to scan a floor plan on paper. The picture stays on this device.</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
-  <key>LSSupportsOpeningDocumentsInPlace</key><false/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>
   <key>UIFileSharingEnabled</key><true/>
   <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><true/></dict>
   <key>CFBundleDocumentTypes</key><array>

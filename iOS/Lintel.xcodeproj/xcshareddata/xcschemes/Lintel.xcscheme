@@ -5,11 +5,14 @@
          <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="8DDFE411F5271540BC13FE87" BuildableName="Lintel.app" BlueprintName="Lintel" ReferencedContainer="container:Lintel.xcodeproj"/></BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
+   <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
       <Testables>
          <TestableReference skipped="NO" parallelizable="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="8905BEC97A6B7E4D52F9059E" BuildableName="LintelTests.xctest" BlueprintName="LintelTests" ReferencedContainer="container:Lintel.xcodeproj"/></TestableReference>
          <TestableReference skipped="NO" parallelizable="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="1C4DBFE3A596674FF78D7828" BuildableName="LintelUITests.xctest" BlueprintName="LintelUITests" ReferencedContainer="container:Lintel.xcodeproj"/></TestableReference>
       </Testables>
+      <EnvironmentVariables>
+         <EnvironmentVariable key="LINTEL_TEST" value="none" isEnabled="YES"/>
+      </EnvironmentVariables>
    </TestAction>
    <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" debugServiceExtension="internal" allowLocationSimulation="YES">
       <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="8DDFE411F5271540BC13FE87" BuildableName="Lintel.app" BlueprintName="Lintel" ReferencedContainer="container:Lintel.xcodeproj"/></BuildableProductRunnable>

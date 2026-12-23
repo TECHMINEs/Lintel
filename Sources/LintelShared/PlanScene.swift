@@ -319,9 +319,14 @@ final class PlanScene {
         }
         if let changes { drawChanges(changes, ctx) } else {
             for t in orphans where t.at.x < front { drawOrphan(t, ctx) }
-            for o in openings where o.door.opening.midpoint.x < front && o.id != selection { draw(o, open: opened(o, now, sweepTime), ctx) }
+            let seen = openings.filter { $0.door.opening.midpoint.x < front }
+            for o in seen where o.id != selection { draw(o, open: opened(o, now, sweepTime), ctx, label: false) }
             // The chosen door last, so nothing lies over it.
-            if let o = openings.first(where: { $0.id == selection }), o.door.opening.midpoint.x < front { draw(o, open: opened(o, now, sweepTime), ctx) }
+            if let o = seen.first(where: { $0.id == selection }) { draw(o, open: opened(o, now, sweepTime), ctx, label: false) }
+            // Then their names, the most important first. One that would cover another is left out until there is room.
+            taken = []
+            func weight(_ o: Opening) -> Int { o.id == selection ? 0 : flagged.contains(o.id) ? 1 : o.isUnsure ? 2 : o.review == .rejected ? 4 : 3 }
+            for o in seen.sorted(by: { weight($0) < weight($1) }) where opened(o, now, sweepTime) > 0.6 { chip(o, shade(o), o.review == .rejected || o.door.kind == .lift, o.id == selection, ctx) }
         }
         if let r = revealAt, front.isFinite, now - r < sweepTime {
             let x = toView(Point(front, 0)).x
@@ -373,10 +378,15 @@ final class PlanScene {
         ctx.drawRadialGradient(g, startCenter: CGPoint(x: bounds.maxX, y: 0), startRadius: 0, endCenter: CGPoint(x: bounds.maxX, y: 0), endRadius: max(bounds.width, bounds.height) * 0.55, options: [])
     }
 
+    /// Where names stand already in this frame.
+    private var taken: [CGRect] = []
+
+    private func shade(_ o: Opening) -> CGColor { o.review == .rejected || o.door.kind == .lift ? CGColor(gray: paper ? 0.45 : 0.6, alpha: 1) : Self.red(1) }
+
     private func draw(_ o: Opening, open: Double, _ ctx: CGContext, tint: CGColor? = nil, label: Bool = true) {
         let d = o.door, chosen = o.id == selection && changes == nil, over = o.id == hover || (changes == nil && pointed.contains(o.id))
         let muted = o.review == .rejected || d.kind == .lift
-        let color = tint ?? (muted ? CGColor(gray: paper ? 0.45 : 0.6, alpha: 1) : Self.red(1))
+        let color = tint ?? shade(o)
         let unsure = o.isUnsure
         let k = max(1, min(2.2, zoom / max(fitZoom, 1e-12) * 0.5))
         ctx.saveGState()
@@ -454,6 +464,8 @@ final class PlanScene {
         if roomy, !muted {
             let size = 11.5 * lettering, words = "\(Int(o.width.rounded()))" + (o.hand.map { $0 == .clockwise ? " ↻" : " ↺" } ?? ""), at = behind(words, size), t = Lettering(words, size, ink)
             let box = CGRect(x: at.x - t.width / 2 - 3, y: at.y - t.height / 2, width: t.width + 6, height: t.height)
+            if taken.contains(where: { $0.intersects(box) }) { return }
+            taken.append(box)
             ctx.setFillColor(CGColor(gray: paper ? 1 : 0, alpha: 0.85)); ctx.fill(box)
             t.draw(CGPoint(x: box.minX + 3, y: box.minY), ctx)
         }
@@ -470,6 +482,8 @@ final class PlanScene {
     private func plate(_ words: String, _ at: CGPoint, _ size: Double, _ color: CGColor, _ warn: Bool, _ ctx: CGContext, light: Bool = false) {
         let t = Lettering(words, size, CGColor(gray: light ? 1 : 0, alpha: 1)), pad = size * 0.55
         let box = CGRect(x: at.x - t.width / 2 - pad, y: at.y - t.height / 2 - 1, width: t.width + pad * 2, height: t.height + 2), shape = cutBox(box, size * 0.4)
+        if taken.contains(where: { $0.intersects(box) }) { return }
+        taken.append(box.insetBy(dx: -1, dy: -1))
         ctx.addPath(shape); ctx.setFillColor(warn ? CGColor(gray: 1, alpha: 1) : color); ctx.fillPath()
         if warn { ctx.addPath(shape); ctx.setStrokeColor(Self.red(1)); ctx.setLineWidth(2); ctx.strokePath() }
         t.draw(CGPoint(x: box.minX + pad, y: box.minY + 1), ctx)
@@ -501,6 +515,7 @@ final class PlanScene {
         let old = project?.other?.openings ?? [], shift = project?.comparison?.shift ?? .zero
         let ratio = (project?.other?.plan?.scale.millimetresPerUnit ?? 1) * unitsPerMM
         let touched = Set(list.compactMap(\.after))
+        taken = []
         for o in openings where o.isOrdered { draw(o, open: 1, ctx, tint: touched.contains(o.id) ? nil : CGColor(gray: paper ? 0.6 : 0.42, alpha: 1), label: touched.contains(o.id)) }
         for c in list {
             guard c.kind == .removed || c.kind == .rehung || c.kind == .moved || c.kind == .resized, let b = c.before, let was = old.first(where: { $0.id == b }) else { continue }

@@ -27,6 +27,9 @@ public enum HandNaming: String, Codable, Sendable, CaseIterable, Identifiable {
         }
     }
 
+    /// "3 anticlockwise (6)", "1 DIN left": a number of doors of one hand, for a line of words.
+    public func count(_ n: Int, _ c: Closing) -> String { self == .indian ? "\(n) \(c.rawValue) (\(c.symbol))" : "\(n) \(label(c))" }
+
     /// A sentence a carpenter can check at the opening.
     public static func plain(_ c: Closing) -> String {
         c == .clockwise ? "Push it open: the hinges are on your left." : "Push it open: the hinges are on your right."

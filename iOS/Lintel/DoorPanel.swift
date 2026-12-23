@@ -219,6 +219,7 @@ struct Entry: View {
     }
 
     var body: some View {
+        let _ = Stack.note()
         VStack(alignment: .leading, spacing: 4) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { label; Spacer(minLength: 8); field.frame(width: 190) }.frame(minWidth: 320)
