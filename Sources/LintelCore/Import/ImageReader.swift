@@ -10,6 +10,11 @@ public enum ImageReader {
     /// The most pixels that are opened. An A0 sheet at 300 dots to the inch has 140 million.
     static let mostPixels = 250_000_000
 
+    /// One drawing unit is one pixel, up to pictures this large. Beyond it the sheet stays this many units long, whatever size it is traced at,
+    /// because saved projects remember the places of doors in these units.
+    static let mostUnits = 4200.0
+    static func unit(_ width: Int, _ height: Int) -> Double { min(1, mostUnits / Double(max(width, height))) }
+
     public static func read(_ data: Data) throws -> Drawing {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { throw ImportError.unreadable("This picture is damaged and can't be opened.") }
         // A small file can unpack to billions of pixels, so look at its size before unpacking it.
@@ -28,7 +33,7 @@ public enum ImageReader {
         if let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let dpi = about[kCGImagePropertyDPIWidth] as? Double, let up = about[kCGImagePropertyDPIHeight] as? Double,
            abs(dpi - up) < 1, [100, 120, 150, 200, 240, 300, 360, 400, 500, 600, 1200].contains(where: { abs($0 - dpi) < 1 }), !d.remarks.contains(where: { $0.contains("from the side") }),
            let w = about[kCGImagePropertyPixelWidth] as? Int, let h = about[kCGImagePropertyPixelHeight] as? Int {
-            let long = Double(max(image.width, image.height)), unit = min(1, Double(RasterTracer.longest) / long)
+            let long = Double(max(image.width, image.height)), unit = unit(image.width, image.height)
             d.paperUnit = 25.4 / dpi * Double(max(w, h)) / long / unit
         }
         return d
@@ -59,11 +64,15 @@ public enum ImageReader {
         try Stopper.check()
         // Straightening makes the page a little larger, and a picture is traced at whatever size suits its pen. One unit stays one
         // pixel of the picture that was given, or of the largest that is traced if it was larger still.
-        let unit = size.map { $0.width / Double(original.width) } ?? min(1, Double(RasterTracer.longest) / Double(max(original.width, original.height)))
+        let unit = size.map { $0.width / Double(original.width) } ?? unit(original.width, original.height)
         let k = Double(image.width) / Double(tracer.width) * unit
-        var strokes: [Stroke] = []
-        for l in traced.lines { strokes.append(Stroke(.line(Segment(l.a * k, l.b * k)), sources: [Int32(strokes.count)])) }
-        for a in traced.arcs { strokes.append(Stroke(.arc(Arc(center: a.center * k, radius: a.radius * k, start: a.start, sweep: a.sweep)), sources: [Int32(strokes.count)])) }
+        func strokes(_ t: RasterTracer.Traced) -> [Stroke] {
+            var out: [Stroke] = []
+            for l in t.lines { out.append(Stroke(.line(Segment(l.a * k, l.b * k)), sources: [Int32(out.count)])) }
+            for a in t.arcs { out.append(Stroke(.arc(Arc(center: a.center * k, radius: a.radius * k, start: a.start, sweep: a.sweep)), sources: [Int32(out.count)])) }
+            return out
+        }
+        let bold = tracer.bolder().map { strokes($0.trace()) } ?? []
         let w = Double(tracer.width) * k, h = Double(tracer.height) * k
         var texts: [TextRun] = [], failed = false
         if words {
@@ -72,8 +81,9 @@ public enum ImageReader {
             // Once recognition has failed, looking closer would only mean waiting for it to fail again.
             if !failed { texts = ShortMarks.refine(texts, ink: tracer.ink, width: tracer.width, height: tracer.height, image: image, k: k) }
         }
-        var d = Drawing(strokes: strokes, texts: texts, bounds: Box(minX: 0, minY: 0, maxX: w, maxY: h))
+        var d = Drawing(strokes: strokes(traced), texts: texts, bounds: Box(minX: 0, minY: 0, maxX: w, maxY: h))
         d.isTraced = true
+        d.bold = bold
         d.wordsAreMissing = failed
         if size != nil { d.paperUnit = ScaleReader.paperPoint }
         if image !== original { d.picture = image }

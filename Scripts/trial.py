@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Does Lintel save anybody anything? A building with mistakes planted in its drawings, and a revised issue of it.
 
-    python3 Scripts/trial.py lintel folder [--floors 6] [--seed 1]
+    python3 Scripts/trial.py lintel folder [--floors 6] [--seed 1] [--buildings 5] [--say]
+    python3 Scripts/trial.py lintel folder --scan 200 --printer program [--told]       the same as scans, with the scale told or not
 
 Draws a hotel-like building, one floor to a sheet, as a CAD program plots it to PDF: walls, doors with marks, windows, furniture,
 dimensions and a door schedule on every sheet. Knows where every door is and which mistakes it planted. Then Lintel reads both issues,
@@ -215,14 +216,36 @@ def told(m, issues, truth):
 def main():
     opt = lambda n, d: int(sys.argv[sys.argv.index(n) + 1]) if n in sys.argv else d
     tool, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True); floors, first, many = opt('--floors', 6), opt('--seed', 1), opt('--buildings', 1)
+    dots = opt('--scan', 0); printer = sys.argv[sys.argv.index('--printer') + 1] if '--printer' in sys.argv else None; lost, every, scales = {}, {}, []
     sums = {}; add = lambda k, v: sums.__setitem__(k, sums.get(k, 0) + v); kinds, moves, slow, lines = {}, {}, 0, 0
     for seed in range(first, first + many):
         one, two = f'{out}/{seed} issue A.pdf', f'{out}/{seed} issue B.pdf'; plans, wrong = building(floors, seed); later, changes = revise(plans, seed)
         write(one, [draw(p['bays'], p['doors'], p['name'], p['counts']) for p in plans]); write(two, [draw(p['bays'], p['doors'], p['name'] + ', REV B', p['counts']) for p in later])
         truth = [dict(d.facts(f), mark=d.mark) for f, p in enumerate(plans) for d in p['doors'] if d.drawn]; json.dump(dict(doors=truth, mistakes=wrong, changes=changes), open(f'{out}/{seed} truth.json', 'w'), indent=1)
-        text, took, err = ask(tool, 'read', one, '--all', '--json', '--fresh'); slow = max(slow, took)
-        if not text: sys.exit(err or 'Lintel said nothing.')
-        got = json.loads(text); got = got[0] if isinstance(got, list) else got; good, missed, false = judge(truth, got['sheets'])
+        if dots:
+            # The same floors as pictures, one to a page. `printer` turns a PDF into them.
+            subprocess.run([printer, one, f'{out}/{seed} scan', str(dots)], check=True); sheets, took = [], 0
+            for f in range(floors):
+                # Large pictures are read at a smaller size, so places are turned back into points on the paper by the width of the sheet.
+                file, wide = f'{out}/{seed} scan {f + 1}.png', (sum(plans[f]['bays']) + 9000 + 8400) * PT
+                def look(*a): text, t, err = ask(tool, 'read', file, '--json', '--fresh', *a); got = json.loads(text); return (got[0] if isinstance(got, list) else got)['sheets'][0], t
+                q, t = look(); k = wide / (q['bounds']['maxX'] - q['bounds']['minX'])
+                if '--told' in sys.argv: q, t = look('--calibrate', f'0,0,{72 / 25.4 * 100 / k},0,10000')
+                took = max(took, t); scales.append(q['scale']['millimetresPerUnit'] / k * PT)
+                for d in q['doors']:
+                    for e in ('a', 'b'): d['opening'][e] = dict(x=d['opening'][e]['x'] * k, y=d['opening'][e]['y'] * k)
+                sheets.append(q)
+            slow = max(slow, took); got = dict(sheets=sheets, toSettle=[])
+        else:
+            text, took, err = ask(tool, 'read', one, '--all', '--json', '--fresh'); slow = max(slow, took)
+            if not text: sys.exit(err or 'Lintel said nothing.')
+            got = json.loads(text); got = got[0] if isinstance(got, list) else got
+        good, missed, false = judge(truth, got['sheets'])
+        for d in missed: lost[d['tag']] = lost.get(d['tag'], 0) + 1; '--say' in sys.argv and print('  missed:', seed, d)
+        for d in truth: every[d['tag']] = every.get(d['tag'], 0) + 1
+        if dots:
+            for k, v in good.items(): add(k, v)
+            add('doors', len(truth)); add('missed', len(missed)); add('false', len(false)); continue
         for k, v in good.items(): add(k, v)
         add('doors', len(truth)); add('missed', len(missed)); add('false', len(false)); add('issues', len(got['toSettle'])); about = []
         for m in wrong: i = told(m, got['toSettle'], truth); '--say' in sys.argv and i is None and print('  not reported:', seed, m); k = kinds.setdefault(m['kind'], [0, 0]); k[1] += 1; k[0] += i is not None; about.append(id(i))
@@ -235,6 +258,8 @@ def main():
     s = sums; pct = lambda a, b: f'{a} of {b}' + (f' ({100 * a / b:.1f}%)' if b else '')
     print(f"{many} building{'s' if many > 1 else ''} of {floors} floors, {s['doors']} doors. The slowest step took {slow:.1f} s.")
     print(f"  doors found        {pct(s['found'], s['doors'])}, and {s['false']} that aren't doors"); print(f"  type right         {pct(s['kind'], s['found'])}"); print(f"  width within 10 mm {pct(s['width'], s['found'])}"); print(f"  hinge side right   {pct(s['hand'], s['handed'])}"); print(f"  mark right         {pct(s['tag'], s['tagged'])}")
+    if lost: print('  missed             ' + ', '.join(f'{k} {v} of {every[k]}' for k, v in sorted(lost.items())))
+    if dots: print(f'  scale right        {sum(1 for x in scales if abs(x - 1) < 0.01)} of {len(scales)} sheets'); return
     print('mistakes planted in the drawings, and reported'); [print(f'  {k:26} {pct(*v)}') for k, v in kinds.items()]; print(f"  other things to read besides them: {s['noise']}, or {s['noise'] / (many * floors):.1f} a sheet")
     print('changes in the next issue, and reported'); [print(f'  {k:26} {pct(*v)}') for k, v in moves.items()]; print(f"  lines in the reports: {lines}, for {sum(v[1] for v in moves.values())} changes")
 

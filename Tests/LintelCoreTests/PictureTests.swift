@@ -46,7 +46,7 @@ import UniformTypeIdentifiers
     @Test func aLargeScanDoesNotOverflow() throws {
         let image = try Self.picture(width: 5200)
         let t = try #require(RasterTracer(image))
-        #expect(max(t.width, t.height) == RasterTracer.longest)
+        #expect(max(t.width, t.height) <= RasterTracer.longest && Double(t.width) * Double(t.height) <= RasterTracer.most * 1.01)
         #expect(t.trace().lines.count > 100)
     }
 

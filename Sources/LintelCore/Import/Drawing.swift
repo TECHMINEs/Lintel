@@ -82,6 +82,8 @@ public struct Drawing: Sendable {
     public var paperUnit: Double?
     /// Rebuilt from a picture, so positions are only good to about a pixel.
     public var isTraced = false
+    /// A picture traced once more with lines that nearly touch taken as one. A leaf drawn as two fine lines may only show here.
+    public var bold: [Stroke] = []
     /// The list of sizes this was drawn from, when there was no drawing.
     public var list: DoorList?
     /// Taken with a camera, which can squeeze a sheet one way.

@@ -12,6 +12,32 @@ public struct DoorDetector: Sendable {
     }
 
     public func doors(in drawing: Drawing, millimetresPerUnit: Double) -> [Door] {
+        let first = look(at: drawing, millimetresPerUnit)
+        guard !drawing.bold.isEmpty else { return first }
+        var again = drawing
+        again.strokes = drawing.bold; again.bold = []
+        return Self.numbered(Self.adding(look(at: again, millimetresPerUnit), to: first), bounds: drawing.bounds)
+    }
+
+    /// Hinged doors that only show when lines that nearly touch are taken as one. Whatever the first look was sure of stands.
+    static func adding(_ second: [Door], to first: [Door]) -> [Door] {
+        var out = first
+        for s in second where s.swings && s.confidence >= Opening.sureness {
+            let there = out.indices.filter { i in
+                let d = out[i], near = d.opening.midpoint.distance(to: s.opening.midpoint)
+                return near < 0.6 * max(d.width, s.width) || d.leaves.contains { a in s.leaves.contains { a.hinge.distance(to: $0.hinge) < 0.25 * s.width && a.tip.distance(to: $0.tip) < 0.35 * s.width } }
+            }
+            guard there.allSatisfy({ out[$0].confidence < Opening.sureness && out[$0].confidence < s.confidence }) else { continue }
+            var new = s
+            // Its lines aren't those that are shown, so none of them can be pointed at.
+            new.sources = []
+            for i in there.reversed() { out.remove(at: i) }
+            out.append(new)
+        }
+        return out
+    }
+
+    private func look(at drawing: Drawing, _ millimetresPerUnit: Double) -> [Door] {
         let finder = SwingFinder(drawing, millimetresPerUnit: millimetresPerUnit)
         let swings = finder.swings(model: model)
         return assemble(swings, finder: finder, drawing: drawing, mm: 1 / millimetresPerUnit)

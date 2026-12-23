@@ -10,19 +10,57 @@ public struct RasterTracer {
     let height: Int
     /// 1 where there is ink, row by row from the top.
     private(set) var ink: [UInt8]
+    /// The widest gap that is narrower than the pen, in pixels.
+    private let slit: Int
 
-    /// The longest side worth tracing. Larger scans are reduced first.
-    static let longest = 4200
+    /// The longest side that is traced, and the most pixels. Larger scans are reduced first.
+    ///
+    /// A long building on one sheet needs the size: at 4,200 pixels a door in it is 70 wide, and one in ten was missed.
+    static let longest = 9000
+    static let most = 36_000_000.0
 
     public init?(_ image: CGImage) {
         guard image.width > 40, image.height > 40 else { return nil }
-        let long = Double(max(image.width, image.height)), most = Double(Self.longest) / long
+        let long = Double(max(image.width, image.height)), most = min(Double(Self.longest) / long, (Self.most / (Double(image.width) * Double(image.height))).squareRoot())
         guard var read = Self.look(at: image, min(1, most)) else { return nil }
         // Everything after this works in pixels, and works when a thin line is two to five of them wide. A finer one is doubled:
         // that adds nothing that wasn't there, but a curve of thirty pixels then has room to be a curve. A bolder one is reduced.
         let pen = Self.pen(read.ink, read.w, read.h) ?? (long < 2100 ? 1 : 3), k = pen < 1.9 || (pen < 2.5 && long < 1500) ? 2 : pen > 5.5 ? 4 / pen : 1
         if k != 1, let again = Self.look(at: image, min(min(1, most) * k, most)) { read = again }
         (width, height, ink) = (read.w, read.h, read.ink)
+        slit = Int((pen * k * 0.9).rounded(.down))
+    }
+
+    /// The same picture with lines that nearly touch taken as one, or nil when there are next to none.
+    func bolder() -> RasterTracer? {
+        var b = self
+        let filled = Self.closeSlits(&b.ink, width, height, slit)
+        return filled * 400 > ink.reduce(0) { $0 + Int($1) } ? b : nil
+    }
+
+    /// Fills gaps in the ink that are narrower than the pen itself.
+    ///
+    /// A leaf drawn as two lines lies three pixels apart on an ordinary scan. Grain bridges the gap here and there, and thinning then makes a
+    /// chain of beads out of it, in which no leaf can be recognised. Filled, it is one bold line. Faces of a wall lie much further apart.
+    /// Gives the number of pixels that were filled.
+    static func closeSlits(_ s: inout [UInt8], _ w: Int, _ h: Int, _ most: Int) -> Int {
+        guard most > 0 else { return 0 }
+        var fill: [Int] = []
+        s.withUnsafeBufferPointer { p in
+            func scan(_ lanes: Int, _ length: Int, _ lane: Int, _ step: Int) {
+                for y in 0..<lanes {
+                    var last = -1
+                    for x in 0..<length where p[y * lane + x * step] == 1 {
+                        if last >= 0, x - last > 1, x - last - 1 <= most { for g in (last + 1)..<x { fill.append(y * lane + g * step) } }
+                        last = x
+                    }
+                }
+            }
+            scan(h, w, w, 1)
+            scan(w, h, 1, w)
+        }
+        for i in fill { s[i] = 1 }
+        return fill.count
     }
 
     /// The picture at `k` times its size, as ink or paper.
