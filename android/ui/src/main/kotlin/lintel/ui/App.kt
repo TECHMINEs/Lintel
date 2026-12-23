@@ -70,6 +70,8 @@ class App(val phone: Phone) {
     var aim by mutableStateOf<Point?>(null)
 
     private var id: String? = null
+    /** The plan that is open, to find it again if the phone ends the app. */
+    val openPlan get() = id
     private var history: History? = null
     private var traced: Traced? = null
     private var near: SpatialIndex? = null
@@ -88,12 +90,12 @@ class App(val phone: Phone) {
         list()
     }
 
-    fun wear(t: Theme) { theme = t; phone.behind { runCatching { themeFile.writeText(t.name) } } }
+    fun wear(t: Theme) { theme = t; behind { runCatching { themeFile.writeText(t.name) }.onFailure { phone.onScreen { fail("The theme couldn't be saved. The phone may be full.") } } } }
 
-    private fun list() = phone.behind {
+    private fun list() = behind {
         val all = store.ids().mapNotNull { i ->
             val p = runCatching { store.load(i) }.getOrNull()?.first ?: return@mapNotNull null
-            Card(i, p.name, p.order.quantity, p.blocking(Document.ORDER).size, phone.load(small(i))?.let { phone.ink(it).first() })
+            Card(i, p.name, p.order.quantity, p.blocking(Document.ORDER).size, runCatching { phone.load(small(i))?.let { phone.ink(it).first() } }.getOrNull())
         }
         phone.onScreen { plans = all }
     }
@@ -129,7 +131,7 @@ class App(val phone: Phone) {
         val (p, wasDamaged) = store.load(i) ?: return@work { fail("That plan isn't here any more.") }
         val g = phone.load(drawing(i)) ?: return@work { fail("The drawing of this plan is missing, so it can't be opened.") }
         val art = phone.ink(g); val box = Box(0.0, 0.0, g.width.toDouble(), g.height.toDouble())
-        phone.behind { val t = Tracer.of(g)?.trace(); phone.onScreen { if (id == i && t != null) { traced = t; near = SpatialIndex(t.lines.map(::boxOf)) } } };
+        behind { val t = Tracer.of(g)?.trace(); phone.onScreen { if (id == i && t != null) { traced = t; near = SpatialIndex(t.lines.map(::boxOf)) } } };
         { show(i, p, null, box, art); if (wasDamaged) problem = "The last save of this plan was damaged. This is the one before it." }
     }
 
@@ -139,13 +141,18 @@ class App(val phone: Phone) {
 
     fun close() { project = null; history = null; id = null; traced = null; near = null; pictures = emptyList(); selected = null; pages = null; snap = null; page = Page.HOME; list() }
 
-    fun remove(i: String) = phone.behind { store.remove(i); drawing(i).delete(); small(i).delete(); list() }
+    fun remove(i: String) = behind { store.remove(i); drawing(i).delete(); small(i).delete(); list() }
+
+    /** Work away from the screen. Whatever goes wrong there is said, and never ends the app. */
+    private fun behind(work: () -> Unit) = phone.behind {
+        try { work() } catch (e: Exception) { phone.onScreen { fail("Something went wrong: ${e.message ?: e.javaClass.simpleName}.") } } catch (e: OutOfMemoryError) { phone.onScreen { fail("The phone is short of memory. Close other apps and try again.") } }
+    }
 
     /** Long work. It returns what to do on the screen once it is finished. */
     private fun work(what: String, job: () -> (() -> Unit)) {
         if (busy != null) return
         busy = what
-        phone.behind {
+        behind {
             val then = try { job() } catch (e: OutOfMemoryError) { { fail("That drawing is too large for this phone. Save a smaller copy, or a part of it.") } } catch (e: Exception) { { fail(e.message ?: "Something went wrong.") } }
             phone.onScreen { busy = null; then() }
         }
@@ -166,8 +173,8 @@ class App(val phone: Phone) {
     @Volatile private var latest: Pair<String, Project>? = null
     private fun save() {
         latest = (id ?: return) to (project ?: return)
-        phone.behind { synchronized(saving) {
-            val (i, p) = latest ?: return@behind; latest = null
+        behind { synchronized(saving) {
+            val (i, p) = latest ?: return@synchronized; latest = null
             try { store.save(i, p) } catch (e: Exception) { phone.onScreen { fail("This plan couldn't be saved. The phone may be full.") } }
         } }
     }
@@ -175,7 +182,7 @@ class App(val phone: Phone) {
     /** The workshop, the supplier and the firm belong to the person, so they are kept for the next plan too. */
     fun settle(name: String, f: (Project) -> Project) {
         habit = f(habit); val h = habit
-        phone.behind { runCatching { habits.save("mine", h) } }
+        behind { runCatching { habits.save("mine", h) }.onFailure { phone.onScreen { fail("Your settings couldn't be saved. The phone may be full.") } } }
         if (project != null) change(name, f)
     }
 

@@ -80,7 +80,8 @@ private struct LineRow: View {
         if l.clockwise > 0 { out.append(project.naming.count(l.clockwise, .clockwise)) }
         if l.anticlockwise > 0 { out.append(project.naming.count(l.anticlockwise, .anticlockwise)) }
         if l.unhanded > 0 { out.append("\(l.unhanded) without a hand") }
-        return out.joined(separator: ", ")
+        // A number is never left at the end of a line without its word.
+        return out.map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }.joined(separator: ", ")
     }
 }
 

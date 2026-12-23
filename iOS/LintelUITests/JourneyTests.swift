@@ -1,0 +1,90 @@
+import XCTest
+
+/// The app as a person works it, on a simulator or a phone. Every test gets an empty home of its own and leaves nobody's plans touched.
+/// A picture of each step is kept with the result.
+@MainActor final class JourneyTests: XCTestCase {
+    private var app = XCUIApplication()
+
+    override func setUp() async throws { continueAfterFailure = false }
+    override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
+
+    /// `place` is "sample" to begin with the sample open, "welcome" for the first pages, or anything else for the list of plans.
+    private func start(_ place: String = "home", dark: Bool = false, letters: String? = nil, keep: Bool = false) {
+        app = XCUIApplication()
+        app.launchEnvironment = ["LINTEL_TEST": place, "LINTEL_SCHEME": dark ? "dark" : "light"]
+        if keep { app.launchEnvironment["LINTEL_KEEP"] = "1" }
+        if let letters { app.launchArguments = ["-UIPreferredContentSizeCategoryName", letters] }
+        app.launch()
+    }
+    private func shoot(_ name: String) { let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func find(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    @discardableResult private func tap(_ id: String, _ line: UInt = #line) -> XCUIElement { let e = find(id); XCTAssert(e.waitForExistence(timeout: 12), "\(id) isn't there", line: line); e.tap(); return e }
+    private func press(_ name: String, _ line: UInt = #line) { let e = app.buttons[name].firstMatch; XCTAssert(e.waitForExistence(timeout: 12), "\(name) isn't there", line: line); e.tap() }
+    private func tab(_ name: String) { app.tabBars.buttons[name].firstMatch.tap() }
+    private func doors() -> XCUIElementQuery { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'door ' AND NOT identifier CONTAINS 'panel'")) }
+    /// Scrolls until something can be touched.
+    private func reach(_ id: String) -> XCUIElement { let e = find(id); for _ in 0..<12 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }; return e }
+
+    func testTheFirstPages() {
+        start("welcome"); shoot("1 welcome"); tap("next"); tap("next"); shoot("2 welcome"); tap("next")
+        XCTAssert(find("choose file").waitForExistence(timeout: 5)); shoot("3 home")
+    }
+
+    func testFromTheSampleToAFinalOrder() {
+        start("home"); tap("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); shoot("1 plan")
+        tab("Check"); shoot("2 check"); tap("check one by one"); XCTAssert(find("accept").waitForExistence(timeout: 6)); shoot("3 first door")
+        // The plan stays in sight above the panel, and accepting leads to the next door by itself.
+        XCTAssert(find("accept").frame.minY > app.windows.firstMatch.frame.height * 0.55, "the panel hides the plan")
+        for _ in 0..<14 { let b = find("accept"); if !b.exists || b.label == "Accepted" { break }; b.tap(); usleep(350_000) }
+        shoot("4 all accepted"); app.swipeDown(velocity: .fast); if find("accept").exists { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap() }
+        tab("Check"); shoot("5 what is left"); tab("Order"); shoot("6 order")
+        reach("workshop").tap(); shoot("7 workshop"); if find("these are mine").waitForExistence(timeout: 3) { find("these are mine").tap() }; shoot("8 confirmed")
+    }
+
+    func testMeasuringByTouch() {
+        start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); tap("measure"); let plan = find("plan")
+        // The long dimension line under the flat, 43'-3½" from end to end, wherever the sheet stands on this screen.
+        let box = plan.frame, k = min(box.width * 0.9 / 1.43, box.height * 0.9), mid = CGPoint(x: box.midX, y: box.midY); _ = k
+        func at(_ x: Double, _ y: Double) -> XCUICoordinate { plan.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: mid.x - box.minX + x * box.width, dy: mid.y - box.minY + y * box.width)) }
+        at(-0.363, 0.288).press(forDuration: 0.4); at(0.217, 0.288).press(forDuration: 0.4)
+        let field = find("real length"); XCTAssert(field.waitForExistence(timeout: 6)); shoot("1 measure"); field.typeText("43'-3 1/2\""); shoot("2 typed")
+        let keep = find("keep scale"); XCTAssert(keep.exists || find("set scale").exists); XCTAssert((keep.exists ? keep : find("set scale")).isHittable, "the keyboard hides the button")
+    }
+
+    func testCorrectingADoorAndTakingItBack() {
+        start("sample"); let first = doors().firstMatch; XCTAssert(first.waitForExistence(timeout: 20)); let was = first.label; first.tap()
+        find("door panel").swipeUp(); app.swipeUp(); let swap = find("swap hinge"); for _ in 0..<4 where !swap.isHittable { app.swipeDown() }; shoot("1 panel"); swap.tap(); shoot("2 swapped")
+        for _ in 0..<3 where find("door panel").exists { app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))) }
+        XCTAssert(find("undo").waitForExistence(timeout: 5)); let now = doors().matching(identifier: first.identifier).firstMatch.label; XCTAssertNotEqual(was, now, "the hand hasn't changed")
+        tap("undo"); XCTAssertEqual(find(first.identifier).label, was); tap("redo"); XCTAssertEqual(find(first.identifier).label, now); shoot("3 back on the plan")
+    }
+
+    func testTurningThePhoneKeepsEverything() {
+        start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); let count = doors().count; doors().firstMatch.tap(); XCTAssert(find("accept").waitForExistence(timeout: 5))
+        for (n, way) in [(1, UIDeviceOrientation.landscapeLeft), (2, .landscapeRight), (3, .portrait)] {
+            XCUIDevice.shared.orientation = way; sleep(1); shoot("\(n) turned"); XCTAssert(find("accept").waitForExistence(timeout: 5), "the chosen door is lost on turning")
+        }
+        XCTAssertEqual(doors().count, count)
+    }
+
+    func testEveryPageInTheDark() {
+        start("sample", dark: true); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); shoot("1 plan"); doors().firstMatch.tap(); XCTAssert(find("accept").waitForExistence(timeout: 5)); shoot("2 door")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); tab("Check"); shoot("3 check"); tab("Order"); shoot("4 order")
+        for (n, id) in ["quotation", "cutting", "fittings", "on site", "workshop"].enumerated() { reach(id).tap(); sleep(1); shoot("\(5 + n) \(id)"); app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        tab("Compare"); tap("sample earlier"); sleep(4); shoot("10 compare")
+    }
+
+    func testTheLargestLetters() {
+        start("home", letters: "UICTContentSizeCategoryAccessibilityXXXL"); XCTAssert(find("choose file").waitForExistence(timeout: 8)); shoot("1 home"); reach("sample").tap(); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); shoot("2 plan")
+        doors().firstMatch.tap(); XCTAssert(find("accept").waitForExistence(timeout: 5)); shoot("3 door"); app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        tab("Check"); shoot("4 check"); tab("Order"); shoot("5 order")
+    }
+
+    func testClosingTheAppLosesNothing() {
+        start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); doors().firstMatch.tap(); tap("accept"); sleep(2); app.terminate()
+        start("home", keep: true); let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sample flat'")).firstMatch; XCTAssert(row.waitForExistence(timeout: 8)); XCTAssert(row.label.contains("to settle"), row.label); shoot("1 list"); row.tap()
+        XCTAssert(doors().matching(NSPredicate(format: "label CONTAINS 'Accepted'")).firstMatch.waitForExistence(timeout: 20), "the accepted door isn't accepted any more"); shoot("2 opened again")
+    }
+
+    func testHowFastItOpens() { measure(metrics: [XCTApplicationLaunchMetric()]) { start("home") } }
+}

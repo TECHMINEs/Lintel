@@ -41,8 +41,8 @@ struct PlanBar: ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { Button(action: close) { Label("Plans", systemImage: "chevron.left") }.accessibilityIdentifier("close plan") }
         ToolbarItemGroup(placement: .topBarTrailing) {
             let _ = project.saving      // Undo changes whenever something is saved.
-            Button { project.undo.undo(); Touch.pick() } label: { Label("Undo \(project.undo.undoActionName)", systemImage: "arrow.uturn.backward") }.disabled(!project.undo.canUndo).accessibilityIdentifier("undo")
-            Button { project.undo.redo(); Touch.pick() } label: { Label("Redo \(project.undo.redoActionName)", systemImage: "arrow.uturn.forward") }.disabled(!project.undo.canRedo).accessibilityIdentifier("redo")
+            Button { project.undo.undo(); Touch.pick() } label: { Label(project.undo.canUndo ? "Undo \(project.undo.undoActionName)" : "Undo", systemImage: "arrow.uturn.backward") }.disabled(!project.undo.canUndo).accessibilityIdentifier("undo")
+            Button { project.undo.redo(); Touch.pick() } label: { Label(project.undo.canRedo ? "Redo \(project.undo.redoActionName)" : "Redo", systemImage: "arrow.uturn.forward") }.disabled(!project.undo.canRedo).accessibilityIdentifier("redo")
         }
     }
 }
@@ -115,6 +115,7 @@ struct PlanPage: View {
                 SidePanel(project: project, sheet: s, control: control).frame(width: width == .regular ? 380 : 320)
             }
         }
+        .onChange(of: s.selection) { was, now in if was == nil, now != nil { panel = .height(Self.low) } }
         .sheet(isPresented: Binding(get: { !beside && s.selection != nil && project.mode == .plan && measured == nil && project.tool == .select }, set: { if !$0, !beside { s.selection = nil } })) {
             NavigationStack { DoorPanel(project: project, sheet: s, control: control, brief: panel == .height(Self.low)).toolbar(.hidden, for: .navigationBar) }
                 .presentationDetents([.height(Self.low), .large], selection: $panel).presentationBackgroundInteraction(.enabled(upThrough: .height(Self.low))).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
@@ -237,14 +238,17 @@ struct MeasureSheet: View {
                     else if !text.isEmpty, value == nil { Text("Type millimetres, or feet and inches such as 11'-10\".").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.redText) }
                     if let trial, !agrees { TrialRows(trial: trial) }
                 } header: { Text("What it really measures") } footer: { Text("Measure the longest thing you are sure of. A wall fixes the scale better than a door.") }
-                Section {
+            }
+            .scrollContentBackground(.hidden).background(Ink.floor)
+            // Above the keyboard, so that what finishes the job is never hidden by it.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 8) {
                     if agrees, plan?.scale.isTrusted == true { Button("It agrees. Keep the scale") { project.sheet?.confirmScale(along: m.line); finish() }.buttonStyle(SolidButton()).accessibilityIdentifier("keep scale") }
                     Button(trial?.doubts.isEmpty == false && !agrees ? "Set it all the same" : agrees && plan?.scale.isTrusted == true ? "Use this measurement instead" : "Set the scale", action: set)
                         .buttonStyle(LineButton(active: !(agrees && plan?.scale.isTrusted == true) && trial?.doubts.isEmpty != false, wide: true)).disabled(value == nil).accessibilityIdentifier("set scale")
                 }
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                .padding(.horizontal, 16).padding(.vertical, 10).background(Ink.floor)
             }
-            .scrollContentBackground(.hidden).background(Ink.floor)
             .navigationTitle("Measure").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss(); project.tool = .select } } }
         }

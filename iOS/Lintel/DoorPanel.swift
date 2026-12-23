@@ -96,7 +96,7 @@ struct DoorPanel: View {
         }
     }
     private func step(_ icon: String, _ name: String, _ by: Int) -> some View {
-        Button { sheet.step(by); Touch.pick() } label: { Image(systemName: icon).font(.system(size: 16, weight: .semibold)).frame(width: 44, height: 36).background(Ink.raised) }.buttonStyle(.plain).foregroundStyle(Ink.white).accessibilityLabel(name)
+        Button { sheet.step(by); Touch.pick() } label: { Image(systemName: icon).font(.system(size: 16, weight: .semibold)).frame(width: 48, height: 44).background(Ink.raised).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Ink.white).accessibilityLabel(name)
     }
 
     private func decide(_ o: Opening) -> some View {

@@ -8,6 +8,7 @@ struct LintelMobile: App {
 
     init() {
         TestRun.prepare()
+        Bars.dress()
         _shelf = State(initialValue: PlanShelf())
     }
 
@@ -16,6 +17,18 @@ struct LintelMobile: App {
             Root(asked: name.wrappedValue).environment(shelf).preferredColorScheme(TestRun.scheme ?? appearance.scheme).font(.text()).foregroundStyle(Ink.body).tint(Ink.redText)
         }
         .commands { PlanCommands() }
+    }
+}
+
+/// What SwiftUI leaves to UIKit: the lettering of the bars, and the dots under the first pages.
+@MainActor enum Bars {
+    static func dress() {
+        func face(_ name: String, _ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont { UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: name, size: size) ?? .preferredFont(forTextStyle: style)) }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: face("ChakraPetch-Bold", 33, .largeTitle)]
+        bar.titleTextAttributes = [.font: face("IBMPlexSans-SemiBold", 17, .headline)]
+        UIPageControl.appearance().currentPageIndicatorTintColor = UIColor(Ink.redText)
+        UIPageControl.appearance().pageIndicatorTintColor = UIColor(Ink.stroke)
     }
 }
 
@@ -57,6 +70,9 @@ struct Root: View {
         .onAppear(perform: begin)
         .onOpenURL { bring($0) }
         .onChange(of: phase) { _, now in if now != .active { project.flush(); shelf.note(project) } }
+        // The list stays right even if the app is ended without warning.
+        .onChange(of: project.saving) { _, now in if now == .saved { shelf.note(project) } }
+        .onChange(of: project.sheet?.state == .ready) { _, now in if now { shelf.note(project) } }
         .onChange(of: project.url) { was, now in
             last = now?.lastPathComponent ?? ""
             if now == nil { shelf.refresh() }

@@ -99,7 +99,8 @@ final class PlanShelf {
         let t = p.takeoff
         notes[u.lastPathComponent] = Note(opened: .now, doors: t.quantity, toSettle: t.blocking(.order).count, isFinal: t.isFinal(.order))
         keep()
-        if let r = p.sheet?.renderer, let d = p.sheet?.drawing { draw(r, d.bounds, u.lastPathComponent) }
+        // The drawing itself never changes, so its picture is made once.
+        if let r = p.sheet?.renderer, let d = p.sheet?.drawing, !FileManager.default.fileExists(atPath: picture(u.lastPathComponent).path) { draw(r, d.bounds, u.lastPathComponent) }
         refresh()
     }
     private func keep() { if let d = try? JSONEncoder().encode(notes) { try? d.write(to: book, options: .atomic) } }

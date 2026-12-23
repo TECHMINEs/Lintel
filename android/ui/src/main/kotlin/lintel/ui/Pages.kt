@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -86,13 +85,14 @@ fun PagesPage(app: App) {
 fun CornersPage(app: App) {
     val s = app.snap ?: return; val w = s.photo.width.toDouble(); val h = s.photo.height.toDouble()
     var corners by remember(s) { mutableStateOf(listOf(Point(w * 0.06, h * 0.06), Point(w * 0.94, h * 0.06), Point(w * 0.94, h * 0.94), Point(w * 0.06, h * 0.94))) }
-    var held by remember { mutableStateOf<Int?>(null) }; var room by remember { mutableStateOf(IntSize.Zero) }
+    var held by remember { mutableStateOf<Int?>(null) }
     val names = listOf("Upper left corner", "Upper right corner", "Lower right corner", "Lower left corner"); val look = ink; val density = LocalDensity.current; val edge = with(density) { 24.dp.toPx() }
-    val k = if (room.width == 0) 1.0 else min((room.width - 2 * edge) / w, (room.height - 2 * edge) / h); val left = (room.width - w * k) / 2; val top = (room.height - h * k) / 2
-    fun at(p: Point) = Offset((left + p.x * k).toFloat(), (top + p.y * k).toFloat())
     val sound = Straighten.isUsable(corners)
     Column(Modifier.fillMaxSize().background(ink.floor)) {
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { room = it }) {
+        // The photo fills what room there is, and that is known before anything is drawn.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            val k = max(0.01, min((constraints.maxWidth - 2 * edge) / w, (constraints.maxHeight - 2 * edge) / h)); val left = (constraints.maxWidth - w * k) / 2; val top = (constraints.maxHeight - h * k) / 2
+            fun at(p: Point) = Offset((left + p.x * k).toFloat(), (top + p.y * k).toFloat())
             Canvas(Modifier.fillMaxSize()) {
                 val from = at(Point(0.0, 0.0)); drawRect(Color.White, from, Size((w * k).toFloat(), (h * k).toFloat()))
                 drawImage(s.picture, dstOffset = IntOffset(from.x.roundToInt(), from.y.roundToInt()), dstSize = IntSize((w * k).roundToInt().coerceAtLeast(1), (h * k).roundToInt().coerceAtLeast(1)), colorFilter = ColorFilter.tint(Color.Black))

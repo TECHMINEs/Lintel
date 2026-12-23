@@ -98,7 +98,7 @@ final class PlanSurface: UIView, UIGestureRecognizerDelegate {
         scene.bounds = bounds
         lay()
     }
-    override func didMoveToWindow() { super.didMoveToWindow(); if window == nil { link?.invalidate(); link = nil } else { scene.render(); becomeFirstResponder() } }
+    override func didMoveToWindow() { super.didMoveToWindow(); if window == nil { link?.invalidate(); link = nil } else { scene.render(); run(); becomeFirstResponder() } }
     // Three fingers to the left undo and to the right redo, as everywhere on iPhone and iPad.
     override var canBecomeFirstResponder: Bool { true }
     override var undoManager: UndoManager? { scene.project?.undo }
@@ -121,6 +121,8 @@ final class PlanSurface: UIView, UIGestureRecognizerDelegate {
         let l = CADisplayLink(target: self, selector: #selector(tick))
         l.add(to: .main, forMode: .common); link = l
     }
+    /// Something on the plan is still moving.
+    var isRunning: Bool { link != nil }
     @objc private func tick() { if !scene.tick() { link?.invalidate(); link = nil; doors.setNeedsDisplay() } }
     @objc private func slim() { scene.slim() }
 

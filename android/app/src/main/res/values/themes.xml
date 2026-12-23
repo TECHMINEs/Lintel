@@ -1,0 +1,7 @@
+<resources>
+    <!-- What shows for the moment before the first screen is drawn. -->
+    <style name="Lintel" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/floor</item>
+    </style>
+    <color name="floor">#F1F1F1</color>
+</resources>

@@ -20,17 +20,13 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
+                    head
                     start
                     if !shelf.items.isEmpty { plans }
                 }
                 .padding(20).frame(maxWidth: 900, alignment: .leading).frame(maxWidth: .infinity)
             }
-            .background(Ink.floor)
-            .navigationTitle("Lintel")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { LintelMark(beam: Ink.white).frame(width: 30) }
-                ToolbarItem(placement: .topBarTrailing) { Button { settings = true } label: { Label("Settings", systemImage: "gearshape") }.accessibilityIdentifier("settings") }
-            }
+            .background(Ink.floor).toolbar(.hidden, for: .navigationBar)
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: PlanShelf.kinds) { r in
             switch r { case .success(let u): bring { try shelf.take(u) }; case .failure(let e): project.problem = e.localizedDescription }
@@ -42,6 +38,15 @@ struct HomeView: View {
         .confirmationDialog("Remove \(going?.name ?? "this plan")?", isPresented: Binding(get: { going != nil }, set: { if !$0 { going = nil } }), titleVisibility: .visible, presenting: going) { i in
             Button("Remove", role: .destructive) { shelf.remove(i) }
         } message: { _ in Text("The drawing is deleted from this device. Your work on it is kept, and comes back if you bring the same drawing in again.") }
+    }
+
+    private var head: some View {
+        HStack(spacing: 14) {
+            LintelMark(beam: Ink.white).frame(width: 46)
+            Text("Lintel").font(.display(34, .largeTitle)).foregroundStyle(Ink.white).lineLimit(1).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button { settings = true } label: { Image(systemName: "gearshape").font(.system(size: 20, weight: .medium)) }.buttonStyle(LineButton()).accessibilityLabel("Settings").accessibilityIdentifier("settings")
+        }
     }
 
     private var start: some View {

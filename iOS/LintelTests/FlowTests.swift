@@ -126,6 +126,24 @@ import Testing
         p.close()
     }
 
+    /// SwiftUI sets the plan up before it is in a window. The doors have to come into sight all the same, without a touch.
+    @Test func doorsShowOnAPlanThatWasJustOpened() async throws {
+        let p = try await Self.sample(), s = try #require(p.sheet), scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let v = PlanSurface(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        v.scene.project = p; v.scene.calm = false; v.scene.paper = true; v.scene.openings = s.openings; v.scene.show(s); v.refresh()
+        let w = UIWindow(windowScene: scene), c = UIViewController()
+        w.frame = CGRect(x: -3000, y: 0, width: 390, height: 600); w.rootViewController = c; w.isHidden = false; c.view.addSubview(v)
+        defer { w.isHidden = true; p.close() }
+        for _ in 0..<80 where v.isRunning { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(!v.isRunning, "the movement comes to an end")
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = true
+        let i = try #require(UIGraphicsImageRenderer(bounds: v.bounds, format: f).image { v.layer.render(in: $0.cgContext) }.cgImage)
+        let d = try #require(CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: i.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        d.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+        let px = d.data!.assumingMemoryBound(to: UInt8.self), red = (0..<i.width * i.height).count { px[$0 * 4] > 200 && px[$0 * 4 + 1] < 90 && px[$0 * 4 + 2] < 90 }
+        #expect(red > 400, "only \(red) red points on the plan")
+    }
+
     @Test func aPhotoIsStraightened() throws {
         // A white sheet with a black frame, seen from the side.
         let c = try #require(CGContext(data: nil, width: 800, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))

@@ -19,7 +19,9 @@ struct SwingGlyph: View, Animatable {
 
     var body: some View {
         Canvas { ctx, size in
-            let w = size.width, h = size.height
+            // A swing is as high as its leaf is wide. In a wider frame the door stands in the middle, with its jambs still beside it.
+            let h = size.height, most = kind == .single ? 1.054 * h : kind == .double || kind == .unequal ? 2.1 * h : .infinity, w = min(size.width, most)
+            ctx.translateBy(x: (size.width - w) / 2, y: 0)
             let jamb = w * 0.13, base = h * 0.86, line = max(1.2, w * 0.045)
             let left = jamb, right = w - jamb, span = right - left
 
