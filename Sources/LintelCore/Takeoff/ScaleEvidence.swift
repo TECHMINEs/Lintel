@@ -50,6 +50,8 @@ public struct ScaleEvidence: Codable, Hashable, Sendable {
     public var secondScale: Option?
 
     public var isSure: Bool { doubts.isEmpty && !options.isEmpty }
+    /// Two or more written sizes agree with this scale to within a per cent or so.
+    public func supports(_ k: Double) -> Bool { options.contains { $0.sightings.count >= 2 && abs(log($0.millimetresPerUnit / k)) < 0.012 } }
 
     // MARK: - Weighing
 

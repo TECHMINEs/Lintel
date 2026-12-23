@@ -10,6 +10,8 @@ public struct Plan: Sendable {
     public var looseTags: [DoorTag]
     /// How the written sizes voted on the scale, for anyone who wants to check it.
     public var scaleEvidence: ScaleEvidence?
+    /// A person measured the scale, and a second measurement agreed with the first.
+    public var scaleIsChecked = false
 
     public init(drawing: Drawing, scale: Scale, openings: [Opening] = [], schedule: [ScheduleRow] = [], orphanTags: [DoorTag] = []) {
         self.drawing = drawing; self.scale = scale; self.openings = openings; self.schedule = schedule; looseTags = orphanTags

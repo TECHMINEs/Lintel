@@ -226,15 +226,22 @@ struct MeasureSheet: View {
 
     var body: some View {
         let plan = project.sheet?.plan, now = plan.map { m.line.length * $0.scale.millimetresPerUnit } ?? 0, known = plan?.scale.source != .unknown
+        let trial = value.flatMap { v in plan.flatMap { ScaleTrial($0, length: m.line.length, millimetres: v) } }, agrees = known && value.map { abs($0 / max(now, 1) - 1) < 0.012 } == true
         NavigationStack {
             Form {
                 if known { Section { Fact("At the present scale", "\(Int(now.rounded())) mm"); if let s = plan?.scale { Text(s.explanation).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) } } }
                 Section {
-                    TextField("3600 or 11'-10\"", text: $text).font(.figure(20, .bold)).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().focused($typing).submitLabel(.done).onSubmit(set).accessibilityIdentifier("real length")
-                    if let v = value, known { Text(difference(v, now)).font(.text(14, .regular, .footnote)).foregroundStyle(abs(v / max(now, 1) - 1) > 0.02 ? Ink.redText : Ink.dim) }
+                    TextField("3600 or 11'-10\"", text: $text).font(.figure(20, .bold)).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().focused($typing).submitLabel(.done).accessibilityIdentifier("real length")
+                    if let v = value, known { Text(difference(v, now)).font(.text(14, .regular, .footnote)).foregroundStyle(agrees ? Ink.good : Ink.redText) }
                     else if !text.isEmpty, value == nil { Text("Type millimetres, or feet and inches such as 11'-10\".").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.redText) }
+                    if let trial, !agrees { TrialRows(trial: trial) }
                 } header: { Text("What it really measures") } footer: { Text("Measure the longest thing you are sure of. A wall fixes the scale better than a door.") }
-                Section { Button("Set the scale", action: set).buttonStyle(SolidButton()).disabled(value == nil).listRowInsets(EdgeInsets()).listRowBackground(Color.clear).accessibilityIdentifier("set scale") }
+                Section {
+                    if agrees, plan?.scale.isTrusted == true { Button("It agrees. Keep the scale") { project.sheet?.confirmScale(); finish() }.buttonStyle(SolidButton()).accessibilityIdentifier("keep scale") }
+                    Button(trial?.doubts.isEmpty == false && !agrees ? "Set it all the same" : agrees && plan?.scale.isTrusted == true ? "Use this measurement instead" : "Set the scale", action: set)
+                        .buttonStyle(LineButton(active: !(agrees && plan?.scale.isTrusted == true) && trial?.doubts.isEmpty != false, wide: true)).disabled(value == nil).accessibilityIdentifier("set scale")
+                }
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             .scrollContentBackground(.hidden).background(Ink.floor)
             .navigationTitle("Measure").navigationBarTitleDisplayMode(.inline)
@@ -250,8 +257,17 @@ struct MeasureSheet: View {
 
     private func set() {
         guard let v = value else { return }
-        if let s = Scale.measured(from: m.line.a, to: m.line.b, millimetres: v) { project.sheet?.setScale(s, between: m.line); Touch.done() } else { project.problem = "Those two points are too close together to measure by." }
-        project.tool = .select
-        dismiss()
+        if let s = Scale.measured(from: m.line.a, to: m.line.b, millimetres: v) { project.sheet?.setScale(s, between: m.line) } else { project.problem = "Those two points are too close together to measure by." }
+        finish()
+    }
+    private func finish() { Touch.done(); project.tool = .select; dismiss() }
+}
+
+/// What the doors would become, before anything is changed.
+private struct TrialRows: View {
+    var trial: ScaleTrial
+    var body: some View {
+        if let d = trial.doors { Text(Int(d.lowerBound) == Int(d.upperBound) ? "The door would be \(Int(d.lowerBound.rounded())) mm wide." : "Single doors would be \(Int(d.lowerBound.rounded())) to \(Int(d.upperBound.rounded())) mm wide.").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.body) }
+        ForEach(trial.doubts, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.text(15, .medium, .subheadline)).foregroundStyle(Ink.redText) }
     }
 }

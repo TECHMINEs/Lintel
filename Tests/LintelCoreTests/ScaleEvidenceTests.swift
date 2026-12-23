@@ -213,4 +213,28 @@ import Testing
             #expect(unit == nil ? got == nil : abs((got ?? 0) - unit!) < 1e-6, "\(dpi): \(got ?? 0)")
         }
     }
+
+    /// 3600 typed as 36000 has to be caught before it is set. Afterwards every door is wrong alike and nothing looks odd.
+    @Test func aMistypedLengthIsSeenBeforeItIsSet() throws {
+        var known = KnownPlan.first
+        known.dimensions = true
+        let p = Plan.read(try SVGReader.read(known.svg)), wall = 4000 / p.scale.millimetresPerUnit
+        let right = try #require(ScaleTrial(p, length: wall, millimetres: 4000)), tenfold = try #require(ScaleTrial(p, length: wall, millimetres: 40_000)), slip = try #require(ScaleTrial(p, length: wall, millimetres: 4400))
+        #expect(right.doubts.isEmpty && right.doors.map { $0.contains(900) } == true)
+        #expect(tenfold.doubts.count == 2 && tenfold.doubts[0].contains("9000 mm"))
+        // A tenth out still gives believable doors. Only the sizes written on the sheet notice.
+        #expect(slip.doubts.count == 1 && slip.doubts[0].contains("4000 mm"), "\(slip.doubts)")
+        #expect(ScaleTrial(p, length: 0, millimetres: 900) == nil)
+    }
+
+    @Test func aScaleMeasuredOnceSaysSoUntilItIsChecked() throws {
+        var p = Plan.read(try SVGReader.read(KnownPlan.first.svg), scale: Scale(millimetresPerUnit: 1, source: .manual))
+        func asks(_ p: Plan) -> Bool { Takeoff(project: "T", sheets: [.init(name: "G", plan: p)]).issues.contains { $0.title.contains("rests on one measurement") } }
+        #expect(asks(p))
+        p.scaleIsChecked = true
+        #expect(!asks(p))
+        var r = SheetRecord(id: 0)
+        r.millimetresPerUnit = 1; r.scaleIsChecked = true
+        #expect(try JSONDecoder().decode(SheetRecord.self, from: JSONEncoder().encode(r)).scaleIsChecked && !JSONDecoder().decode(SheetRecord.self, from: Data(#"{"id":0}"#.utf8)).scaleIsChecked)
+    }
 }

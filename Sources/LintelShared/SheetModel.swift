@@ -59,6 +59,7 @@ final class SheetModel: Identifiable {
         if let plan {
             r.millimetresPerUnit = plan.scale.source == .manual ? plan.scale.millimetresPerUnit : nil
             r.measured = plan.scale.source == .manual ? measured : nil
+            r.scaleIsChecked = plan.scale.source == .manual && plan.scaleIsChecked
             r.take(plan, lost: lost)
         }
         return r
@@ -121,6 +122,7 @@ final class SheetModel: Identifiable {
     private func lay(_ r: SheetRecord, over p: Plan) {
         fresh = p
         (plan, lost) = r.apply(to: p)
+        plan?.scaleIsChecked = p.scale.source == .manual && r.scaleIsChecked
         plan?.link(owner?.otherSchedules(than: self) ?? [])
         if let s = selection, !openings.contains(where: { $0.id == s }) { selection = nil }
     }
@@ -134,12 +136,17 @@ final class SheetModel: Identifiable {
     /// Reads the sheet again with a scale a person measured. Decisions stay, and any acceptance the new sizes contradict lapses.
     func setScale(_ s: Scale, between ends: Segment?) {
         guard let drawing else { return }
-        let r = record
+        var r = record
+        // A new scale has to be checked anew.
+        r.scaleIsChecked = false
         owner?.change("Set scale") {
             measured = ends
             lay(r, over: Plan.read(drawing, scale: s))
         }
     }
+
+    /// A second measurement came out right, so the scale no longer rests on one.
+    func confirmScale() { owner?.change("Check scale") { plan?.scaleIsChecked = true } }
 
     /// Goes back to the scale Lintel worked out.
     func forgetScale() {

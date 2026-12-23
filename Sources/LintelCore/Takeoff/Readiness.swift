@@ -104,6 +104,9 @@ enum Readiness {
             } else if !plan.scale.isTrusted, !live.isEmpty {
                 out.append(Issue(id: "scale|\(s.id)", need: nil, sheet: s.id, title: "The scale\(at(s)) isn't certain", detail: "Every width on it is set by you or the schedule, so nothing depends on it.", advice: "Measure something to check the drawn sizes too.", fix: .setScale))
             }
+            if plan.scale.source == .manual, !plan.scaleIsChecked, !live.isEmpty, plan.scaleEvidence?.supports(plan.scale.millimetresPerUnit) != true {
+                out.append(Issue(id: "one measure|\(s.id)", need: nil, sheet: s.id, title: "The scale\(at(s)) rests on one measurement", detail: "If its length was mistyped, every width is wrong by as much.", advice: "Measure a second thing you know.", fix: .setScale))
+            }
             let unsure = mine.filter(\.isUnsure)
             if !unsure.isEmpty {
                 out.append(Issue(id: "unsure|\(s.id)", need: .count, sheet: s.id, title: "\(n(unsure.count, "find might not be a door", "finds might not be doors"))\(at(s))", detail: unsure.count == 1 ? "It is left out until you say." : "They are left out until you say.",
