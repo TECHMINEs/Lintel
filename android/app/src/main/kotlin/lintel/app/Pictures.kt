@@ -18,9 +18,11 @@ import kotlin.math.*
 
 /** Between Android's pictures and the greys that Lintel reads. */
 object Pictures {
-    /** The longest side, and the most pixels, of what is read. More would be larger than some phones can draw, or hold. */
-    private const val LONGEST = 4096
-    private const val MOST = 14_000_000.0
+    /** The longest side, and the most pixels, of what is read. More would fill the memory of some phones. */
+    private const val LONGEST = 6000
+    private const val MOST = 18_000_000.0
+    /** Some phones can't draw a picture that is longer than this. */
+    private const val DRAWN = 4096
 
     private fun fit(w: Double, h: Double) = min(1.0, min(LONGEST / max(w, h), sqrt(MOST / (w * h))))
 
@@ -39,7 +41,8 @@ object Pictures {
     }
 
     /** Ink as a mask, which a colour is poured through. One byte a pixel, a quarter of what an ordinary picture takes. */
-    fun ink(g: Grey): ImageBitmap {
+    fun ink(all: Grey): ImageBitmap {
+        val g = if (max(all.width, all.height) > DRAWN) all.scaled(DRAWN.toDouble() / max(all.width, all.height)) else all
         val b = Bitmap.createBitmap(g.width, g.height, Bitmap.Config.ALPHA_8); val wide = b.rowBytes; val all = ByteArray(wide * g.height)
         for (y in 0 until g.height) for (x in 0 until g.width) all[y * wide + x] = (255 - (g.pixels[y * g.width + x].toInt() and 255)).toByte()
         b.copyPixelsFromBuffer(ByteBuffer.wrap(all))

@@ -25,7 +25,22 @@ data class Door(val kind: Kind, val leaves: List<Leaf>, val opening: Segment, va
     val width get() = opening.length
 }
 
-class Drawing(val lines: List<Segment>, val arcs: List<Arc>, val box: Box, /** Rebuilt from a picture, so places are only good to about a pixel. */ val isTraced: Boolean = false)
+class Drawing(val lines: List<Segment>, val arcs: List<Arc>, val box: Box, /** Rebuilt from a picture, so places are only good to about a pixel. */ val isTraced: Boolean = false) {
+    companion object {
+        /** The doors on a picture. Hinged ones that only show when near-touching lines are taken as one are added to what the first look found. */
+        fun doors(t: Traced, box: Box, millimetresPerPixel: Double): List<Door> {
+            val out = Finder(Drawing(t.lines, t.arcs, box, true), millimetresPerPixel).doors().toMutableList(); val bold = t.bold ?: return out
+            for (s in Finder(Drawing(bold.lines, bold.arcs, box, true), millimetresPerPixel).doors()) {
+                if (!s.kind.swings || s.confidence < 0.75) continue
+                val there = out.filter { d -> d.opening.midpoint.distance(s.opening.midpoint) < 0.6 * max(d.width, s.width) || d.leaves.any { a -> s.leaves.any { b -> a.hinge.distance(b.hinge) < 0.25 * s.width && a.tip.distance(b.tip) < 0.35 * s.width } } }
+                // Whatever the first look was sure of stands.
+                if (there.any { it.confidence >= 0.75 || it.confidence >= s.confidence }) continue
+                out.removeAll(there); out.add(s)
+            }
+            return out
+        }
+    }
+}
 
 /** What is measured about an arc that may be a door swing. The names are those of the iPhone app. */
 class Swing(val leaf: Leaf, val radius: Double, val arc: Int, val own: Set<Int>) {

@@ -34,7 +34,8 @@ class Grey(val width: Int, val height: Int, val pixels: ByteArray) {
     }
 }
 
-class Traced(val lines: List<Segment>, val arcs: List<Arc>, /** Picture pixels to one pixel that was traced. */ val scale: Double)
+class Traced(val lines: List<Segment>, val arcs: List<Arc>, /** Picture pixels to one pixel that was traced. */ val scale: Double,
+             /** The same picture with lines that nearly touch taken as one. A leaf drawn as two fine lines may only show here. */ val bold: Traced? = null)
 
 /**
  * Turns a scanned plan back into lines and arcs, so that the door finder can read it.
@@ -42,8 +43,16 @@ class Traced(val lines: List<Segment>, val arcs: List<Arc>, /** Picture pixels t
  * Four steps: decide which pixels are ink, thin every stroke to one pixel, follow the strokes from junction to junction, then
  * replace each path with the straight lines and circles it was drawn from. It does what the iPhone app's tracer does.
  */
-class Tracer private constructor(private val w: Int, private val h: Int, private val ink: ByteArray, private val scale: Double) {
-    fun trace(): Traced {
+class Tracer private constructor(private val w: Int, private val h: Int, private val ink: ByteArray, private val scale: Double, /** The widest gap that is narrower than the pen, in pixels. */ private val slit: Int) {
+    /** Traces the picture, and once more with the slits closed when there are enough of them to matter. */
+    fun trace(): Traced { val first = follow(); return Traced(first.lines, first.arcs, first.scale, bolder()?.follow()) }
+
+    private fun bolder(): Tracer? {
+        val s = ink.copyOf(); val filled = closeSlits(s, w, h, slit)
+        return if (filled * 400L > ink.count { it == ONE }) Tracer(w, h, s, scale, slit) else null
+    }
+
+    private fun follow(): Traced {
         val s = ink.copyOf(); thin(s)
         // How wide the pen is. Where two lines cross, both are lost for about as far as that.
         val pen = min(12.0, ink.count { it == ONE }.toDouble() / max(1, s.count { it == ONE }))
@@ -311,7 +320,24 @@ class Tracer private constructor(private val w: Int, private val h: Int, private
 
     companion object {
         private const val ONE: Byte = 1
-        private const val LONGEST = 4200
+        /** The longest side that is traced, and the most pixels. Phones have less memory than computers, so this is less than on a Mac. */
+        private const val LONGEST = 8000
+        private const val MOST = 24_000_000.0
+
+        /**
+         * Fills gaps in the ink that are narrower than the pen itself. A leaf drawn as two lines lies three pixels apart on an ordinary scan.
+         * Grain bridges the gap here and there, and thinning then makes a chain of beads out of it, in which no leaf can be recognised.
+         */
+        private fun closeSlits(s: ByteArray, w: Int, h: Int, most: Int): Int {
+            if (most <= 0) return 0
+            val was = s.copyOf(); var filled = 0
+            fun scan(lanes: Int, length: Int, lane: Int, step: Int) {
+                for (y in 0 until lanes) { var last = -1
+                    for (x in 0 until length) if (was[y * lane + x * step] == ONE) { if (last >= 0 && x - last > 1 && x - last - 1 <= most) for (g in last + 1 until x) { val i = y * lane + g * step; if (s[i] != ONE) { s[i] = ONE; filled++ } }; last = x } }
+            }
+            scan(h, w, w, 1); scan(w, h, 1, w)
+            return filled
+        }
         private val QUICK = doubleArrayOf(0.2, 0.32, 0.44)
         /** An end of a slanting line two pixels wide has two neighbours, so a pixel must have three before it may go. */
         private val MAY_GO = Array(2) { pass -> BooleanArray(256) { ring ->
@@ -322,13 +348,13 @@ class Tracer private constructor(private val w: Int, private val h: Int, private
 
         fun of(picture: Grey): Tracer? {
             if (picture.width <= 40 || picture.height <= 40) return null
-            val long = max(picture.width, picture.height).toDouble(); val most = LONGEST / long
+            val long = max(picture.width, picture.height).toDouble(); val most = min(LONGEST / long, sqrt(MOST / (picture.width.toDouble() * picture.height)))
             var g = picture.scaled(min(1.0, most)); var ink = look(g)
             // Everything works in pixels, and works when a thin line is two to five of them wide.
             val pen = pen(ink, g.width, g.height) ?: if (long < 2100) 1.0 else 3.0
             val k = if (pen < 1.9 || (pen < 2.5 && long < 1500)) 2.0 else if (pen > 5.5) 4 / pen else 1.0
             if (k != 1.0) { g = picture.scaled(min(min(1.0, most) * k, most)); ink = look(g) }
-            return Tracer(g.width, g.height, ink, picture.width.toDouble() / g.width)
+            return Tracer(g.width, g.height, ink, picture.width.toDouble() / g.width, (pen * k * 0.9).toInt())
         }
 
         private fun look(picture: Grey): ByteArray {
@@ -342,12 +368,13 @@ class Tracer private constructor(private val w: Int, private val h: Int, private
             val w = g.width; val h = g.height; val p = g.pixels; var total = 0L; for (b in p) total += b.toInt() and 255
             val flip = total / p.size < 110
             fun v(i: Int): Int { val x = p[i].toInt() and 255; return if (flip) 255 - x else x }
-            val sum = LongArray((w + 1) * (h + 1))
-            for (y in 0 until h) { var row = 0L; for (x in 0 until w) { row += v(y * w + x); sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row } }
+            // The sums may run over and wrap round. Their differences are right all the same, and take half the memory.
+            val sum = IntArray((w + 1) * (h + 1))
+            for (y in 0 until h) { var row = 0; for (x in 0 until w) { row += v(y * w + x); sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row } }
             val r = max(12, max(w, h) / 90); val out = ByteArray(w * h)
             for (y in 1 until h - 1) { val y0 = max(0, y - r); val y1 = min(h, y + r + 1)
                 for (x in 1 until w - 1) { val x0 = max(0, x - r); val x1 = min(w, x + r + 1); val s = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]; val c = v(y * w + x)
-                    if (c.toLong() * (y1 - y0) * (x1 - x0) * 100 < s * 88 && c < 215) out[y * w + x] = ONE } }
+                    if (c.toLong() * (y1 - y0) * (x1 - x0) * 100 < s * 88L && c < 215) out[y * w + x] = ONE } }
             return out
         }
 

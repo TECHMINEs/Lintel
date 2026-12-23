@@ -23,7 +23,7 @@ data class Project(val name: String, val drawing: String, val millimetresPerPixe
 
     /** Reads the picture at a scale. Decisions go to the door that stands where theirs stood, and one whose size changed has to be accepted again. */
     fun read(t: Traced, box: Box, millimetresPerPixel: Double, from: ScaleFrom, line: Segment? = null): Project {
-        val found = Finder(Drawing(t.lines, t.arcs, box, true), millimetresPerPixel).doors().sortedWith(compareBy({ -(it.opening.midpoint.y / (box.height / 24)).toInt() }, { it.opening.midpoint.x })); val left = openings.toMutableList(); var next = (openings.maxOfOrNull { it.id } ?: 0) + 1
+        val found = Drawing.doors(t, box, millimetresPerPixel).sortedWith(compareBy({ -(it.opening.midpoint.y / (box.height / 24)).toInt() }, { it.opening.midpoint.x })); val left = openings.toMutableList(); var next = (openings.maxOfOrNull { it.id } ?: 0) + 1
         val fresh = found.map { d ->
             val was = left.filter { !it.byHand }.minByOrNull { it.read.opening.midpoint.distance(d.opening.midpoint) }?.takeIf { it.read.opening.midpoint.distance(d.opening.midpoint) < 0.4 * d.width }; val w = d.width * millimetresPerPixel
             if (was != null) { left.remove(was); was.copy(read = d, drawnWidth = w, review = if (was.review == Review.ACCEPTED && abs(rules.stepped(w) - rules.stepped(was.drawnWidth)) > 5 && was.width == null) Review.PENDING else was.review) } else Opening(next++, d, w)

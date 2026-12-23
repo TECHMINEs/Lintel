@@ -23,7 +23,7 @@ fun main(a: Array<String>) {
     val k = c[4] / Point(c[0], c[1]).distance(Point(c[2], c[3])); val out = arrayOfNulls<String>(files.size)
     IntStream.range(0, files.size).parallel().forEach { n ->
         val g = grey(File(files[n])); val t = Tracer.of(g)!!.trace()
-        val doors = Finder(Drawing(t.lines, t.arcs, Box(0.0, 0.0, g.width.toDouble(), g.height.toDouble()), true), k).doors()
+        val doors = Drawing.doors(t, Box(0.0, 0.0, g.width.toDouble(), g.height.toDouble()), k)
         fun p(q: Point) = """{"x":${q.x},"y":${q.y}}"""
         out[n] = doors.joinToString(",", """{"sheets":[{"scale":{"millimetresPerUnit":$k,"isTrusted":true,"because":"told"},"doors":[""", "]}]}") { d ->
             val left = if (d.confidence < 0.75 || d.kind == Kind.LIFT) ""","leftOut":"doubtful"""" else ""
