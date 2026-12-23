@@ -155,3 +155,8 @@ enum Appearance: String, CaseIterable, Identifiable {
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
     var scheme: ColorScheme? { self == .system ? nil : self == .light ? .light : .dark }
 }
+
+extension Bundle {
+    /// The Mac app keeps fonts and samples in a bundle of their own. Here they are in the app itself.
+    static let lintel = Bundle.main
+}
