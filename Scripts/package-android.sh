@@ -17,6 +17,7 @@ if grep -rIlE "/Users/[a-z]|BEGIN (RSA|EC|OPENSSH) PRIVATE|[A-Za-z0-9._]+@gmail"
 ditto -c -k --keepParent "$work/pack/$name" "$work/source.zip"; ditto -x -k "$work/source.zip" "$work/check"
 cd "$work/check/$name/android"; chmod +x gradlew
 echo "Testing the unpacked copy and building the APK from it"
+# Gradle fetches about 1 GB the first time, into ~/.gradle or wherever GRADLE_USER_HOME says.
 perl -e 'alarm 560; exec @ARGV' ./gradlew --no-daemon --console=plain :core:test :desk:test :apk:test :apk:apk > "$work/build.log" 2>&1 || { grep -E "^e: |FAILED|What went wrong" -A2 "$work/build.log" | head -30; echo "Failed. Nothing was written."; exit 1; }
 python3 - <<'P'
 import glob, re
