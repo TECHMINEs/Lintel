@@ -82,6 +82,8 @@ public struct Drawing: Sendable {
     public var paperUnit: Double?
     /// Rebuilt from a picture, so positions are only good to about a pixel.
     public var isTraced = false
+    /// The list of sizes this was drawn from, when there was no drawing.
+    public var list: DoorList?
     /// Taken with a camera, which can squeeze a sheet one way.
     public var isPhoto = false
     /// The picture that was read, when it had to be straightened first. Everything here lies on this one and not on the original.

@@ -44,6 +44,8 @@ public struct Plan: Sendable {
 
     /// Gives every door its line of the schedule. The sheet's own schedule comes before `others`, from elsewhere in the set.
     public mutating func link(_ others: [ScheduleRow] = []) {
+        // A list gives every door its size itself.
+        guard drawing.list == nil else { return }
         let rows = Dictionary((schedule + others).map { ($0.tag, $0) }, uniquingKeysWith: { a, _ in a })
         for i in openings.indices {
             openings[i].scheduled = openings[i].tag.flatMap { rows[$0] }
@@ -56,6 +58,7 @@ public struct Plan: Sendable {
     /// A sheet that was read but shows no doors and no sizes gives an empty plan with an unknown scale. That is a result,
     /// not a failure: failures are thrown while the file is being opened.
     public static func read(_ drawing: Drawing, scale given: Scale? = nil, detector: DoorDetector = DoorDetector()) -> Plan {
+        if let list = drawing.list { return listed(list, in: drawing) }
         let (own, evidence) = ScaleReader.examine(drawing)
         guard let scale = given ?? own else {
             return Plan(drawing: drawing, scale: Scale(millimetresPerUnit: 1, source: .unknown), orphanTags: TagReader.tags(drawing))

@@ -89,12 +89,13 @@ public struct Facts: Codable, Hashable, Sendable {
 
 /// Who says what size a door is.
 public enum SizeSource: String, Codable, Sendable, CaseIterable {
-    case typed, schedule, drawing, guess, usual
+    case typed, schedule, list, drawing, guess, usual
 
     public var text: String {
         switch self {
         case .typed: "Set by you"
         case .schedule: "From the door schedule"
+        case .list: "From your list"
         case .drawing: "Measured on the drawing"
         case .guess: "Measured, but the scale isn't certain"
         case .usual: "Your usual height. The drawing gives none"
@@ -154,6 +155,8 @@ public struct Opening: Identifiable, Hashable, Sendable {
     public var tagDoubts: [String] = []
     /// The line of the door schedule for its tag.
     public var scheduled: ScheduleRow?
+    /// It comes from a list of sizes, and `scheduled` is its line there.
+    public var isListed = false
     public var decision = Decision()
     public var addedByHand = false
     /// The sheet it is on, counted from 0, and how many floors that sheet stands for.
@@ -194,8 +197,8 @@ public struct Opening: Identifiable, Hashable, Sendable {
 
     /// The size to order. A person's figure wins, then the schedule, then the drawing, rounded the way the workshop rounds.
     public func size(_ r: ShopRules) -> OrderedSize {
-        let w: (Double, SizeSource) = decision.width.map { ($0, .typed) } ?? scheduled.map { ($0.width, .schedule) } ?? (r.stepped(drawnWidth), scaleIsSure ? .drawing : .guess)
-        let h: (Double, SizeSource) = decision.height.map { ($0, .typed) } ?? scheduled.map { ($0.height, .schedule) } ?? (r.usualHeight, .usual)
+        let w: (Double, SizeSource) = decision.width.map { ($0, .typed) } ?? scheduled.map { ($0.width, isListed ? .list : .schedule) } ?? (r.stepped(drawnWidth), scaleIsSure ? .drawing : .guess)
+        let h: (Double, SizeSource) = decision.height.map { ($0, .typed) } ?? scheduled.map { ($0.height, isListed ? .list : .schedule) } ?? (r.usualHeight, .usual)
         return OrderedSize(width: w.0, widthFrom: w.1, height: h.0, heightFrom: h.1)
     }
 

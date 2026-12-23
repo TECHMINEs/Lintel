@@ -2,7 +2,7 @@ import Foundation
 
 /// Opens any drawing Lintel understands.
 public enum DrawingFile {
-    public static let extensions = ["pdf", "dxf", "svg"] + ImageReader.extensions
+    public static let extensions = ["pdf", "dxf", "svg", DoorList.fileExtension] + ImageReader.extensions
 
     public static func read(_ url: URL, page: Int = 0) throws -> Drawing {
         let data: Data
@@ -23,6 +23,7 @@ public enum DrawingFile {
         case "pdf": return try PDFReader.read(data, page: page)
         case "dxf": return try DXFReader.read(data)
         case "svg": return try SVGReader.read(data)
+        case DoorList.fileExtension: return try DoorList(String(decoding: data, as: UTF8.self)).drawing()
         case let e where ImageReader.extensions.contains(e): return try ImageReader.read(data)
         default: throw ImportError.unsupported(fileExtension)
         }

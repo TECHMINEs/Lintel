@@ -28,6 +28,13 @@ public enum RoomReader {
         }
     }
 
+    /// The name of a room, when a few words are one.
+    static func room(_ s: String) -> String? {
+        let bits = s.uppercased().split(whereSeparator: { !$0.isLetter && $0 != "." }).map(String.init)
+        guard bits.count <= 4, bits.contains(where: { words.contains($0) }), !bits.contains(where: { titles.contains($0) }) else { return nil }
+        return tidy(s.uppercased())
+    }
+
     static func tidy(_ s: String) -> String {
         let one = s.split(separator: " ").joined(separator: " ")
         // Drawings shout. Orders needn't.
