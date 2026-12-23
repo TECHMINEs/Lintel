@@ -6,7 +6,7 @@ import kotlin.math.*
 enum class ScaleFrom { NOTHING, DOORS, PERSON }
 
 /** One plan and everything decided about it. It never changes: each change makes a new one, which is what makes undoing certain. */
-data class Project(val name: String, val drawing: String, val millimetresPerPixel: Double = 0.0, val scaleFrom: ScaleFrom = ScaleFrom.NOTHING, val scaleChecked: Boolean = false, val openings: List<Opening> = emptyList(),
+data class Project(val name: String, val drawing: String, val millimetresPerPixel: Double = 0.0, val scaleFrom: ScaleFrom = ScaleFrom.NOTHING, val scaleChecked: Boolean = false, val isPhoto: Boolean = false, /** Lines whose real lengths a person gave, and which agree with the scale. */ val measured: List<Segment> = emptyList(), val openings: List<Opening> = emptyList(),
                    val rules: Rules = Rules(), val prices: Map<String, Money> = emptyMap(), val supplier: Supplier = Supplier(), val firm: String = "", val client: String = "", val discount: BigDecimal = BigDecimal.ZERO, val gst: BigDecimal = BigDecimal(18), val gstConfirmed: Boolean = false) {
     val order by lazy { Order(openings, rules, prices) }
     val issues by lazy { Issue.of(this) }
@@ -22,13 +22,13 @@ data class Project(val name: String, val drawing: String, val millimetresPerPixe
     fun acceptAll() = copy(openings = openings.map { if (it.isOrdered) it.copy(review = Review.ACCEPTED) else it })
 
     /** Reads the picture at a scale. Decisions go to the door that stands where theirs stood, and one whose size changed has to be accepted again. */
-    fun read(t: Traced, box: Box, millimetresPerPixel: Double, from: ScaleFrom): Project {
+    fun read(t: Traced, box: Box, millimetresPerPixel: Double, from: ScaleFrom, line: Segment? = null): Project {
         val found = Finder(Drawing(t.lines, t.arcs, box, true), millimetresPerPixel).doors().sortedWith(compareBy({ -(it.opening.midpoint.y / (box.height / 24)).toInt() }, { it.opening.midpoint.x })); val left = openings.toMutableList(); var next = (openings.maxOfOrNull { it.id } ?: 0) + 1
         val fresh = found.map { d ->
             val was = left.filter { !it.byHand }.minByOrNull { it.read.opening.midpoint.distance(d.opening.midpoint) }?.takeIf { it.read.opening.midpoint.distance(d.opening.midpoint) < 0.4 * d.width }; val w = d.width * millimetresPerPixel
             if (was != null) { left.remove(was); was.copy(read = d, drawnWidth = w, review = if (was.review == Review.ACCEPTED && abs(rules.stepped(w) - rules.stepped(was.drawnWidth)) > 5 && was.width == null) Review.PENDING else was.review) } else Opening(next++, d, w)
         }
-        return copy(openings = fresh + left.filter { it.byHand }.map { it.copy(drawnWidth = it.read.width * millimetresPerPixel) }, millimetresPerPixel = millimetresPerPixel, scaleFrom = from, scaleChecked = false)
+        return copy(openings = fresh + left.filter { it.byHand }.map { it.copy(drawnWidth = it.read.width * millimetresPerPixel) }, millimetresPerPixel = millimetresPerPixel, scaleFrom = from, scaleChecked = false, measured = listOfNotNull(line))
     }
 
     fun add(hinge: Point, latch: Point, side: Point): Project {
@@ -36,6 +36,12 @@ data class Project(val name: String, val drawing: String, val millimetresPerPixe
         val d = Door(Kind.SINGLE, listOf(Leaf(hinge, latch, hinge + across * (s * r))), Segment(hinge, latch), 1.0, listOf(Evidence("Added by you", true)))
         return copy(openings = openings + Opening((openings.maxOfOrNull { it.id } ?: 0) + 1, d, r * millimetresPerPixel, byHand = true, review = Review.ACCEPTED))
     }
+
+    /** A person measured something. The first line sets the scale, and a second one that agrees confirms it. */
+    fun agrees(line: Segment, millimetres: Double) = scaleFrom == ScaleFrom.PERSON && abs(millimetres / (line.length * millimetresPerPixel) - 1) < 0.012
+    fun confirm(line: Segment) = copy(scaleChecked = true, measured = measured + line)
+    /** Whether anything was measured that runs roughly this way. A line at 45 degrees speaks for both directions. */
+    fun isMeasured(angle: Double) = measured.any { Angle.betweenLines(it.angle, angle) < Angle.radians(50.0) }
 
     companion object {
         /** People are the same size everywhere, so doors are too. A first guess until something is measured, and it never counts as more. */
@@ -66,7 +72,9 @@ data class Issue(val title: String, val detail: String, val fix: Fix, val holdsU
             val live = p.openings.filter { it.isOrdered }; val unsure = p.openings.filter { it.isUnsure }; val open = live.filter { it.review != Review.ACCEPTED }; fun many(n: Int, one: String, more: String) = if (n == 1) "One $one" else "$n $more"
             fun name(o: Opening) = o.tag.ifEmpty { "Door ${o.id}" }
             if (p.scaleFrom != ScaleFrom.PERSON) add(Issue("The sizes aren't certain", if (p.scaleFrom == ScaleFrom.DOORS) "The scale is a guess from the doors themselves. Measure something you know the length of." else "Lintel couldn't tell how large this drawing is. Measure something you know the length of.", Fix.MEASURE, ALL))
-            else if (!p.scaleChecked) add(Issue("The scale rests on one measurement", "If its length was mistyped, every width is wrong by as much. Measure a second thing.", Fix.MEASURE, emptySet()))
+            else if (p.isPhoto && live.any { it.width == null && it.site == null && !p.isMeasured(it.door.opening.angle) }) live.filter { it.width == null && it.site == null && !p.isMeasured(it.door.opening.angle) }.let { other ->
+                add(Issue("The photo has only been measured one way", "${if (other.size == 1) "One door lies" else "${other.size} doors lie"} the other way, and a camera can squeeze a sheet in one direction. Measure something that runs across the first.", Fix.MEASURE, ALL, other.map { it.id }))
+            } else if (!p.scaleChecked) add(Issue("The scale rests on one measurement", "If its length was mistyped, every width is wrong by as much. Measure a second thing.", Fix.MEASURE, emptySet()))
             if (unsure.isNotEmpty()) add(Issue(many(unsure.size, "find might not be a door", "finds might not be doors"), "They are left out until you say.", Fix.LOOK, ALL, unsure.map { it.id }))
             if (open.isNotEmpty()) add(Issue(many(open.size, "door hasn't been checked", "doors haven't been checked"), "Look at each on the plan: its size, and which way it hangs.", Fix.ACCEPT, setOf(Document.ORDER, Document.CUTTING, Document.ROWS), open.map { it.id }))
             for (o in live) o.siteGap(p.rules)?.let { add(Issue("${name(o)} doesn't fit its opening", "$it.", Fix.SITE, ALL, listOf(o.id))) }

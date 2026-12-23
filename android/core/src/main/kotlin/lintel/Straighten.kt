@@ -41,27 +41,42 @@ object Straighten {
         return (turns.all { it > 0 } || turns.all { it < 0 }) && (0..3).all { c[it].distance(c[(it + 1) % 4]) > 80 }
     }
 
-    /** Width over height of the real sheet, or null when the edges hardly converge or give an impossible lens. */
+    /**
+     * Width over height of the real sheet, or null when no sheet could look like that. Without the camera's note of its lens, the
+     * corners tell it when nudging one of them hardly changes the answer. Otherwise it is taken to be a phone's main lens.
+     */
     fun shape(photo: Grey, c: List<Point>, film: Double? = null): Double? {
-        val u0 = photo.width / 2.0; val v0 = photo.height / 2.0
-        fun h(p: Point) = doubleArrayOf(p.x - u0, p.y - v0, 1.0)
+        val long = max(photo.width, photo.height).toDouble()
+        fun settle(r: Double) = if (!r.isFinite() || r !in 0.2..5.0) null else listOf(sqrt(2.0), 1 / sqrt(2.0)).firstOrNull { abs(r / it - 1) < 0.02 } ?: r
+        if (film != null) return settle(shape(photo, c, long * film / 36))
+        val usual = settle(shape(photo, c, long * 26 / 36)); val f = lens(photo, c)?.takeIf { it in long * 10 / 36..long * 140 / 36 } ?: return usual
+        val r = shape(photo, c, f); val nudge = long / 800
+        for (i in c.indices) for (d in listOf(Point(nudge, 0.0), Point(0.0, nudge))) {
+            val moved = c.toMutableList().also { it[i] = it[i] + d }; val g = lens(photo, moved) ?: return usual
+            if (abs(shape(photo, moved, g) / r - 1) >= 0.01) return usual
+        }
+        return settle(r)
+    }
+
+    private fun shape(photo: Grey, c: List<Point>, f: Double): Double {
+        val (a, b) = edges(photo, c); fun size(n: DoubleArray) = (n[0] * n[0] + n[1] * n[1]) / (f * f) + n[2] * n[2]
+        return sqrt(size(a) / size(b))
+    }
+
+    /** The lens that would make the two edges square to each other. */
+    private fun lens(photo: Grey, c: List<Point>): Double? {
+        val (a, b) = edges(photo, c); val f = -(a[0] * b[0] + a[1] * b[1]) / (a[2] * b[2])
+        return if (f.isFinite() && f > 0) sqrt(f) else null
+    }
+
+    /** The directions of the sheet's top and left edges as the camera saw them, up to the lens. */
+    private fun edges(photo: Grey, c: List<Point>): Pair<DoubleArray, DoubleArray> {
+        fun h(p: Point) = doubleArrayOf(p.x - photo.width / 2.0, p.y - photo.height / 2.0, 1.0)
         fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
         fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
         val m1 = h(c[0]); val m2 = h(c[1]); val m4 = h(c[2]); val m3 = h(c[3])
         val k2 = dot(cross(m1, m4), m3) / dot(cross(m2, m4), m3); val k3 = dot(cross(m1, m4), m2) / dot(cross(m3, m4), m2)
-        val n2 = DoubleArray(3) { k2 * m2[it] - m1[it] }; val n3 = DoubleArray(3) { k3 * m3[it] - m1[it] }
-        val size = max(photo.width, photo.height).toDouble()
-        val far = 4 * size * size
-        // With hardly any perspective the lens can't be found, and hardly matters: any long one gives the same answer.
-        val lens = n2[2] * n3[2]; var f2 = if (abs(lens) > 1e-9) -(n2[0] * n3[0] + n2[1] * n3[1]) / lens else far
-        // Edges that stay level in one direction don't tell. The main camera of a phone sees as a 26 mm lens does on film.
-        if (abs(n2[2]) < 0.05 || abs(n3[2]) < 0.05) f2 = (size * (film ?: 26.0) / 36).pow(2)
-        if (film != null) f2 = (size * film / 36).pow(2)
-        if (f2 < 0.16 * size * size || f2 > 25 * size * size) return null
-        val a = (n2[0] * n2[0] + n2[1] * n2[1]) / f2 + n2[2] * n2[2]; val b = (n3[0] * n3[0] + n3[1] * n3[1]) / f2 + n3[2] * n3[2]
-        val r = sqrt(a / b); if (!r.isFinite() || r !in 0.2..5.0) return null
-        // Paper of the A sizes is the square root of two, and a hand on a corner is only good to a few pixels.
-        return listOf(sqrt(2.0), 1 / sqrt(2.0)).firstOrNull { abs(r / it - 1) < 0.025 } ?: r
+        return DoubleArray(3) { k2 * m2[it] - m1[it] } to DoubleArray(3) { k3 * m3[it] - m1[it] }
     }
 
     /** From the unit square to the four corners. */

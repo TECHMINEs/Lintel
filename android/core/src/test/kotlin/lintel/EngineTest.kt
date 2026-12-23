@@ -13,7 +13,7 @@ class EngineTest {
         val leaves = when (kind) { Kind.SINGLE -> listOf(if (left) Leaf(a, b, Point(x, w)) else Leaf(b, a, Point(x + w, w))); Kind.DOUBLE -> listOf(Leaf(a, Point(x + w / 2, 0.0), Point(x, w / 2)), Leaf(b, Point(x + w / 2, 0.0), Point(x + w, w / 2))); else -> listOf(Leaf(a, b, b)) }
         return Door(kind, leaves, Segment(a, b), sure)
     }
-    private fun plan(vararg o: Opening) = Project("Test", "x.png", 1.0, ScaleFrom.PERSON, true, o.toList(), rates, firm = "Example Doors", gstConfirmed = true)
+    private fun plan(vararg o: Opening) = Project("Test", "x.png", 1.0, ScaleFrom.PERSON, true, openings = o.toList(), rules = rates, firm = "Example Doors", gstConfirmed = true)
 
     /** What the iPhone app printed for its sample flat. Both have to arrive at the same rupee. */
     @Test fun `sizes and prices agree with the iPhone app`() {
@@ -42,13 +42,21 @@ class EngineTest {
     }
 
     @Test fun `nothing is final until it has been settled`() {
-        var p = Project("Test", "x.png", 1.0, ScaleFrom.DOORS, false, listOf(Opening(1, door(0.0, 900.0), 900.0), Opening(2, door(3000.0, 800.0, sure = 0.6), 800.0)))
+        var p = Project("Test", "x.png", 1.0, ScaleFrom.DOORS, openings = listOf(Opening(1, door(0.0, 900.0), 900.0), Opening(2, door(3000.0, 800.0, sure = 0.6), 800.0)))
         assertTrue(Document.entries.none { p.isFinal(it) }); assertEquals(1, p.order.quantity, "a doubtful find is left out")
         p = p.copy(scaleFrom = ScaleFrom.PERSON, scaleChecked = true, rules = rates).edit(2) { it.copy(review = Review.REJECTED) }.acceptAll()
         assertTrue(p.isFinal(Document.ORDER), "${p.blocking(Document.ORDER).map { it.title }}"); assertFalse(p.isFinal(Document.QUOTATION))
         p = p.copy(firm = "Example Doors", gstConfirmed = true); assertTrue(p.isFinal(Document.QUOTATION))
         p = p.edit(1) { it.copy(site = 880.0) }; assertFalse(p.isFinal(Document.ORDER)); assertEquals(Fix.SITE, p.blocking(Document.ORDER).single().fix); assertEquals(900.0, p.order.lines.single().width, "measuring changes nothing by itself")
         assertTrue(p.edit(1) { it.copy(siteKept = true) }.isFinal(Document.ORDER)); assertEquals(1, p.edit(1) { it.copy(site = 904.0) }.let { q -> if (q.isFinal(Document.ORDER)) 1 else 0 })
+    }
+
+    @Test fun `a photo has to be measured both ways`() {
+        val across = Segment(Point(0.0, 0.0), Point(3000.0, 10.0)); val down = Segment(Point(0.0, 0.0), Point(5.0, 3000.0)); val l = door(0.0, 900.0).leaves[0]; fun turn(p: Point) = Point(-p.y, p.x + 9000)
+        val up = Door(Kind.SINGLE, listOf(Leaf(turn(l.hinge), turn(l.latch), turn(l.tip))), Segment(turn(l.hinge), turn(l.latch)), 0.95)
+        val p = plan(Opening(1, door(0.0, 900.0), 900.0, review = Review.ACCEPTED), Opening(2, up, 900.0, review = Review.ACCEPTED)).copy(isPhoto = true, measured = listOf(across))
+        assertEquals(listOf(2), p.blocking(Document.ORDER).single().doors); assertTrue(p.confirm(down).isFinal(Document.ORDER)); assertFalse(p.confirm(across).isFinal(Document.ORDER))
+        assertTrue(p.copy(isPhoto = false).isFinal(Document.ORDER)); assertTrue(p.edit(2) { it.copy(width = 900.0) }.isFinal(Document.ORDER)); assertEquals(p, Store.decode(Store.encode(p)))
     }
 
     @Test fun `a supplier's own words are used, and never words that can't tell doors apart`() {
