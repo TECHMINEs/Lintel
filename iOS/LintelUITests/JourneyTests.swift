@@ -9,9 +9,12 @@ import XCTest
     override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
 
     /// `place` is "sample" to begin with the sample open, "welcome" for the first pages, or anything else for the list of plans.
-    private func start(_ place: String = "home", dark: Bool = false, letters: String? = nil, keep: Bool = false) {
+    private func start(_ place: String = "home", dark: Bool = false, letters: String? = nil, keep: Bool = false, files: [String: String] = [:]) {
         app = XCUIApplication()
         app.launchEnvironment = ["LINTEL_TEST": place, "LINTEL_SCHEME": dark ? "dark" : "light"]
+        // A simulator can read the Mac's files, so the drawings needn't be copied into the test.
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("LintelTests/Fixtures")
+        for (k, v) in files { app.launchEnvironment[k] = fixtures.appendingPathComponent(v).path }
         if keep { app.launchEnvironment["LINTEL_KEEP"] = "1" }
         if let letters { app.launchArguments = ["-UIPreferredContentSizeCategoryName", letters] }
         app.launch()
@@ -86,6 +89,13 @@ import XCTest
         start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); doors().firstMatch.tap(); tap("accept"); sleep(2); app.terminate()
         start("home", keep: true); let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sample flat'")).firstMatch; XCTAssert(row.waitForExistence(timeout: 8)); XCTAssert(row.label.contains("to settle"), row.label); shoot("1 list"); row.tap()
         XCTAssert(doors().matching(NSPredicate(format: "label CONTAINS 'Accepted'")).firstMatch.waitForExistence(timeout: 20), "the accepted door isn't accepted any more"); shoot("2 opened again")
+    }
+
+    /// Three floors in their next issue: what changed, sheet by sheet, and what it does to the order.
+    func testANewIssueOfAWholeSet() {
+        start("file", files: ["LINTEL_OPEN": "Three floors, issue B.pdf", "LINTEL_AGAINST": "Three floors, issue A.pdf"]); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); shoot("1 plan of a set")
+        tab("Compare"); let sum = find("changes"); XCTAssert(sum.waitForExistence(timeout: 20)); XCTAssert(sum.label.hasPrefix("12 changes on 3 of 3 sheets"), sum.label); shoot("2 what changed")
+        app.swipeUp(); shoot("3 further down"); let moved = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Moved'")); for _ in 0..<8 where !(moved.firstMatch.exists && moved.firstMatch.isHittable) { app.swipeUp(velocity: .slow) }; moved.element(boundBy: moved.count - 1).tap(); sleep(2); shoot("4 a change on another sheet")
     }
 
     /// A message with sizes becomes a final order without any drawing.

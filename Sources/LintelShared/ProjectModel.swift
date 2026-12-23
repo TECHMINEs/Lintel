@@ -51,9 +51,18 @@ final class ProjectModel {
     private(set) var local = Takeoff(project: "", sheets: [])
 
     // The second issue, for Compare.
-    private(set) var other: SheetModel?
+    /// Every sheet of the earlier issue.
+    private(set) var others: [SheetModel] = []
     private(set) var otherName: String?
-    private(set) var comparison: Comparison?
+    /// Both issues laid over each other, sheet by sheet. Nil while the earlier one is still being read.
+    private(set) var changes: SetComparison?
+    private(set) var orderChanges: [OrderChange] = []
+    /// The sheets that were compared, in the order `changes` counts them.
+    private var compared: (old: [SheetModel], new: [SheetModel]) = ([], [])
+    /// How the sheet in front goes with the earlier issue.
+    private var match: SetComparison.Sheet? { compared.new.firstIndex { $0 === sheet }.flatMap { changes?.sheet(after: $0) } }
+    var other: SheetModel? { match?.before.map { compared.old[$0] } }
+    var comparison: Comparison? { match?.comparison }
 
     /// Each change is a step of its own. Left to itself, UndoManager joins changes that come close together into one.
     @ObservationIgnored let undo: UndoManager = { let u = UndoManager(); u.groupsByEvent = false; return u }()
@@ -128,7 +137,7 @@ final class ProjectModel {
             m.owner = self
             return m
         }
-        other = nil; otherName = nil; comparison = nil
+        forgetOther()
         mode = .plan; tool = .select
         current = 0
         refresh()
@@ -144,7 +153,7 @@ final class ProjectModel {
         flush()
         opened += 1
         sheets.forEach { $0.stop() }
-        url = nil; document = nil; project = nil; stamp = nil; earlier = nil; sheets = []; data = Data(); other = nil; comparison = nil; mode = .plan; question = nil; newer = nil
+        url = nil; document = nil; project = nil; stamp = nil; earlier = nil; sheets = []; data = Data(); forgetOther(); mode = .plan; question = nil; newer = nil
         saving = .nothing; isDirty = false
         setup = Preferences.usual
         undo.removeAllActions()
@@ -463,29 +472,46 @@ final class ProjectModel {
                 bytes = d; known = p.sheets; kind = (p.source.name as NSString).pathExtension.lowercased()
             } else if DrawingFile.extensions.contains(kind), case .project(let p, _) = Preferences.library.find(.init(name: u.lastPathComponent, data: bytes, pages: 1)) { known = p.sheets }
             guard DrawingFile.extensions.contains(kind) else { throw ImportError.unsupported(u.pathExtension) }
-            // The same page of the earlier set, or its last page when the set was shorter.
-            let count = kind == "pdf" ? try PDFReader.pages(of: bytes).count : 1, page = min(sheet?.id ?? 0, max(0, count - 1)), mine = opened
-            let s = SheetModel(id: page, label: "\(page + 1)", known: known.first { $0.id == page })
-            other = s
-            otherName = u.deletingPathExtension().lastPathComponent
-            comparison = nil
+            let count = kind == "pdf" ? try PDFReader.pages(of: bytes).count : 1, mine = opened
+            let all = (0..<count).map { n in SheetModel(id: n, label: "\(n + 1)", known: known.first { $0.id == n }) }
+            forgetOther()
+            others = all; otherName = u.deletingPathExtension().lastPathComponent
             Task {
-                await s.read(data: bytes, ext: kind)
-                guard mine == opened, other === s else { return }
-                if case .failed(let why) = s.state { problem = why; other = nil; return }
+                // A change on a sheet nobody has opened yet counts as much as one on the sheet in front.
+                await readAll()
+                for s in all { await s.read(data: bytes, ext: kind); guard mine == opened, others.first === all.first else { return } }
+                if let why = all.lazy.compactMap({ s -> String? in if case .failed(let why) = s.state { why } else { nil } }).first, !all.contains(where: { $0.state == .ready }) { problem = why; forgetOther(); return }
                 refreshComparison()
             }
         } catch { problem = error.localizedDescription }
     }
+
+    private func forgetOther() { others = []; otherName = nil; changes = nil; orderChanges = []; compared = ([], []) }
 
     func compareWithSample() {
         if let u = Bundle.lintel.url(forResource: "Sample flat, earlier issue", withExtension: "pdf") { compare(with: u) }
     }
 
     func refreshComparison() {
-        guard let old = other?.plan, let new = sheet?.plan else { comparison = nil; return }
-        comparison = Comparison.between(old, new)
+        let old = others.filter { $0.state == .ready && !$0.isLeftOut }, new = sheets.filter { $0.state == .ready && !$0.isLeftOut }
+        guard !old.isEmpty, !new.isEmpty, !others.contains(where: { $0.state == .waiting || $0.state == .reading }) else { changes = nil; orderChanges = []; return }
+        compared = (old, new)
+        changes = SetComparison.between(old.compactMap { s in s.plan.map { (s.name, $0) } }, new.compactMap { s in s.plan.map { (s.name, $0) } })
+        func order(_ all: [SheetModel]) -> Order { Takeoff(project: "", sheets: all.map { $0.asSheet() }, setup: setup).order }
+        orderChanges = OrderChange.between(order(old), order(new))
     }
+
+    /// Goes to where something changed, on whichever sheet that is.
+    func look(at c: Change, on s: SetComparison.Sheet, _ control: CanvasControl) {
+        guard let n = s.after, let i = sheets.firstIndex(where: { $0 === compared.new[n] }) else { return }
+        let turned = i != current
+        current = i
+        // The sheet has to be in front before the plan can move to a place on it.
+        Task { if turned { try? await Task.sleep(for: .milliseconds(120)) }; control.send(.look(c.spot)) }
+    }
+
+    /// The list of changes in words, for a message.
+    var changesInWords: String { changes?.text(title: name, against: otherName ?? "the earlier issue", order: orderChanges, hands: setup.hands) ?? "" }
 }
 
 extension SheetModel {

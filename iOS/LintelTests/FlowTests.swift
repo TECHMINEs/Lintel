@@ -144,6 +144,25 @@ import Testing
         #expect(red > 400, "only \(red) red points on the plan")
     }
 
+    /// The new issue of three floors against the old one: every sheet is compared, and the order says what it comes to.
+    @Test func aWholeSetIsCompared() async throws {
+        let mine = Bundle(for: Here.self), p = ProjectModel(), shelf = PlanShelf()
+        func file(_ n: String) throws -> URL { try #require(mine.url(forResource: "Three floors, issue \(n)", withExtension: "pdf")) }
+        p.open(try shelf.take(try file("B"))); try await Self.ready(p); #expect(p.sheets.count == 3)
+        p.mode = .compare; p.compare(with: try file("A"))
+        for _ in 0..<400 where p.changes == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let c = try #require(p.changes)
+        #expect(c.changes == 12 && c.sheets.count == 3 && c.sheets.allSatisfy { $0.comparison?.changes.count == 4 }, "\(c.sheets.map { $0.comparison?.changes.count ?? -1 })")
+        // Three doors fewer in all, and three that are wider count as another line.
+        #expect(p.orderChanges.reduce(0) { $0 + $1.after.quantity - $1.before.quantity } == -3, "\(p.orderChanges.map { $0.words(p.setup.hands) })")
+        #expect(p.changesInWords.contains("What it does to the order") && p.changesInWords.contains("First Floor Plan"))
+        // A change on another sheet brings that sheet to the front.
+        let last = try #require(c.sheets.last), change = try #require(last.comparison?.changes.first)
+        p.look(at: change, on: last, CanvasControl()); #expect(p.current == 2 && p.comparison?.changes.count == 4)
+        p.close(); #expect(p.others.isEmpty && p.changes == nil)
+    }
+    private final class Here {}
+
     /// Every door can be reached by VoiceOver, and stays the same one while it is being read out.
     @Test func everyDoorCanBeHeard() async throws {
         let p = try await Self.sample(), s = try #require(p.sheet), v = PlanSurface(frame: CGRect(x: 0, y: 0, width: 390, height: 600))

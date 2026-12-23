@@ -165,3 +165,53 @@ public struct SetComparison: Sendable {
             .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
     }
 }
+
+/// What another issue does to one line of the order.
+public struct OrderChange: Sendable, Identifiable, Hashable {
+    public var id: String
+    public var line: OrderLine
+    public var before: Hands, after: Hands
+
+    public struct Hands: Sendable, Hashable {
+        public var clockwise = 0, anticlockwise = 0, unhanded = 0
+        public var quantity: Int { clockwise + anticlockwise + unhanded }
+        init(_ l: OrderLine?) { if let l { clockwise = l.clockwise; anticlockwise = l.anticlockwise; unhanded = l.unhanded } }
+    }
+
+    /// Every line whose number, or number of either hand, is another one now. Both orders are worked out by the same rules.
+    public static func between(_ old: Order, _ new: Order) -> [OrderChange] {
+        let was = Dictionary(old.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), now = Dictionary(new.lines.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let order = new.lines.map(\.id) + old.lines.map(\.id).filter { now[$0] == nil }
+        return order.compactMap { id in
+            let a = Hands(was[id]), b = Hands(now[id])
+            guard a != b, let l = now[id] ?? was[id] else { return nil }
+            return OrderChange(id: id, line: l, before: a, after: b)
+        }
+    }
+
+    /// "62 becomes 56: 4 fewer clockwise (5), 2 fewer anticlockwise (6)".
+    public func words(_ hands: HandWords) -> String {
+        let n = after.quantity == before.quantity ? "Still \(after.quantity)" : before.quantity == 0 ? "\(after.quantity) new" : after.quantity == 0 ? "None left of \(before.quantity)" : "\(before.quantity) becomes \(after.quantity)"
+        func word(_ c: Closing) -> String { String(hands.count(1, c).dropFirst(2)) }
+        let by = [(after.clockwise - before.clockwise, word(.clockwise)), (after.anticlockwise - before.anticlockwise, word(.anticlockwise)), (after.unhanded - before.unhanded, "without a hand")]
+            .filter { $0.0 != 0 && (line.kind == .single || line.kind == .unequal) }.map { "\(abs($0.0)) \($0.0 > 0 ? "more" : "fewer") \($0.1)" }
+        return by.isEmpty ? n : "\(n): \(by.joined(separator: ", "))"
+    }
+}
+
+extension SetComparison {
+    /// The whole report in plain words, to send on or to keep.
+    public func text(title: String, against: String, order: [OrderChange], hands: HandWords) -> String {
+        var out = ["\(title), against \(against)", "\(changes) change\(changes == 1 ? "" : "s"), \(unchanged) door\(unchanged == 1 ? "" : "s") as before", ""]
+        for s in sheets {
+            let list = s.comparison?.changes ?? []
+            if s.before == nil { out += ["\(s.name): a new sheet", ""]; continue }
+            if s.after == nil { out += ["\(s.name): no longer in the set", ""]; continue }
+            guard !list.isEmpty else { continue }
+            if sheets.count > 1 { out.append(s.name) }
+            out += list.map { "- \($0.title): \($0.kind.title.lowercased()). \($0.detail)" } + [""]
+        }
+        if !order.isEmpty { out += ["What it does to the order"] + order.map { "- \($0.line.tag ?? "No tag"), \($0.line.kind.title.lowercased()) \($0.line.sizeText): \($0.words(hands))" } }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

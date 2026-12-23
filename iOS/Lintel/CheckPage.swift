@@ -131,8 +131,8 @@ struct ComparePage: View {
     var body: some View {
         NavigationStack {
             Group {
-                if project.other == nil { empty }
-                else if let c = project.comparison, let s = project.sheet, s.state == .ready { result(c, s) }
+                if project.others.isEmpty { empty }
+                else if let c = project.changes, let s = project.sheet, s.state == .ready { result(c, s) }
                 else { ProgressView("Reading the other issue") }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.floor).navigationTitle("Compare").navigationBarTitleDisplayMode(.inline).toolbar { PlanBar(project: project, close: close) }
@@ -145,28 +145,71 @@ struct ComparePage: View {
     private var empty: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("See what changed between two issues").font(.display(22)).foregroundStyle(Ink.white)
-            Text("Choose the earlier issue of this sheet. Lintel lines the two up and lists every door that was added, removed, moved, resized or hung the other way.").fixedSize(horizontal: false, vertical: true)
+            Text("Choose the earlier issue, one sheet or the whole set. Lintel lines the two up and lists every door that was added, removed, moved, resized or hung the other way, and what that does to the order.").fixedSize(horizontal: false, vertical: true)
             Button("Choose the earlier issue") { choosing = true }.buttonStyle(SolidButton())
             if project.name.hasPrefix("Sample flat"), let u = Bundle.main.url(forResource: "Sample flat, earlier issue", withExtension: "pdf") { Button("Use the sample's earlier issue") { project.compare(with: u) }.buttonStyle(LineButton(wide: true)).accessibilityIdentifier("sample earlier") }
         }
         .padding(22).frame(maxWidth: 520)
     }
 
-    private func result(_ c: Comparison, _ s: SheetModel) -> some View {
+    private func result(_ c: SetComparison, _ s: SheetModel) -> some View {
         GeometryReader { g in
             let wide = g.size.width > 700, layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                PlanView(project: project, sheet: s, control: control, paper: scheme == .light) { _, _ in }.frame(height: wide ? nil : g.size.height * 0.48)
+                PlanView(project: project, sheet: s, control: control, paper: scheme == .light) { _, _ in }.frame(height: wide ? nil : g.size.height * 0.42)
                 List {
                     Section {
-                        Text(c.changes.isEmpty ? "Nothing about the doors has changed." : "\(c.changes.count) change\(c.changes.count == 1 ? "" : "s"), \(c.unchanged) door\(c.unchanged == 1 ? "" : "s") as before").font(.text(17, .semibold)).foregroundStyle(Ink.white)
+                        Text(c.changes == 0 ? "Nothing about the doors has changed." : "\(c.changes) change\(c.changes == 1 ? "" : "s")\(c.sheets.count > 1 ? " on \(c.sheets.count { $0.comparison?.changes.isEmpty == false }) of \(c.sheets.count) sheets" : ""), \(c.unchanged) door\(c.unchanged == 1 ? "" : "s") as before").font(.text(17, .semibold)).foregroundStyle(Ink.white).accessibilityIdentifier("changes")
                         Text("Against \(project.otherName ?? "the other issue"). Dashes show where a door used to be.").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim)
+                        ShareLink(item: project.changesInWords) { Label("Send this list", systemImage: "square.and.arrow.up") }.accessibilityIdentifier("send changes")
                         Button("Choose another") { choosing = true }
                     }
-                    Section { ForEach(c.changes) { x in Button { control.send(.look(x.spot)) } label: { VStack(alignment: .leading, spacing: 2) { Text(x.title).font(.text(16, .semibold)).foregroundStyle(Ink.white); Text(x.detail).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.body) } } } }
+                    if !project.orderChanges.isEmpty { OrderChanges(project: project) }
+                    ForEach(c.sheets) { x in SheetChanges(project: project, x: x, titled: c.sheets.count > 1, control: control) }
                 }
-                .scrollContentBackground(.hidden).frame(width: wide ? 340 : nil)
+                .scrollContentBackground(.hidden).frame(width: wide ? 360 : nil)
             }
         }
+    }
+}
+
+/// What the new issue does to the numbers a workshop works from.
+private struct OrderChanges: View {
+    var project: ProjectModel
+    var body: some View {
+        Section("What it does to the order") {
+            ForEach(project.orderChanges) { c in
+                HStack(alignment: .top, spacing: 12) {
+                    TagChip(text: c.line.tag ?? "No tag")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(c.line.kind.title) \(c.line.sizeText)").font(.text(16, .semibold)).foregroundStyle(Ink.white)
+                        Text(c.words(project.setup.hands)).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.body).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+private struct SheetChanges: View {
+    var project: ProjectModel
+    var x: SetComparison.Sheet
+    var titled: Bool
+    var control: CanvasControl
+    var body: some View {
+        Section {
+            if x.before == nil { Text("A new sheet. Everything on it is new.").foregroundStyle(Ink.redText) }
+            else if x.after == nil { Text("No longer in the set.").foregroundStyle(Ink.redText) }
+            else if x.comparison?.changes.isEmpty == true { Text("No change").foregroundStyle(Ink.dim) }
+            ForEach(x.comparison?.changes ?? []) { c in
+                Button { project.look(at: c, on: x, control) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        TagChip(text: c.title)
+                        VStack(alignment: .leading, spacing: 2) { Text(c.kind.title).font(.text(16, .semibold)).foregroundStyle(Ink.white); Text(c.detail).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true) }
+                    }
+                }
+            }
+        } header: { if titled { Text(x.name) } }
     }
 }

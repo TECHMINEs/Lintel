@@ -40,6 +40,12 @@ struct LintelMobile: App {
     /// Goes straight to a place: "sample", or "welcome" for the first screens.
     static var start: String? { env["LINTEL_TEST"] }
 
+    /// Opens the drawing a test names, and another issue of it to compare with.
+    static func files(_ open: (URL) throws -> Void, against: (URL) -> Void) {
+        if let f = env["LINTEL_OPEN"] { try? open(URL(fileURLWithPath: f)) }
+        if let f = env["LINTEL_AGAINST"] { against(URL(fileURLWithPath: f)) }
+    }
+
     static func prepare() {
         guard isOn else { return }
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("lintel test", isDirectory: true)
@@ -89,6 +95,7 @@ struct Root: View {
         began = true
         switch TestRun.start {
         case "sample": open(sample: true)
+        case "file": TestRun.files { project.open(try shelf.take($0)) } against: { project.compare(with: $0) }
         case "welcome": showsWelcome = true
         case .some: break
         case nil:
