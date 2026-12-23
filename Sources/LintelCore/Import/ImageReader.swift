@@ -66,14 +66,15 @@ public enum ImageReader {
         for l in traced.lines { strokes.append(Stroke(.line(Segment(l.a * k, l.b * k)), sources: [Int32(strokes.count)])) }
         for a in traced.arcs { strokes.append(Stroke(.arc(Arc(center: a.center * k, radius: a.radius * k, start: a.start, sweep: a.sweep)), sources: [Int32(strokes.count)])) }
         let w = Double(tracer.width) * k, h = Double(tracer.height) * k
-        var texts: [TextRun] = []
+        var texts: [TextRun] = [], failed = false
         if words {
-            texts = text(in: image, width: w, height: h)
+            (texts, failed) = text(in: image, width: w, height: h)
             try Stopper.check()
             texts = ShortMarks.refine(texts, ink: tracer.ink, width: tracer.width, height: tracer.height, image: image, k: k)
         }
         var d = Drawing(strokes: strokes, texts: texts, bounds: Box(minX: 0, minY: 0, maxX: w, maxY: h))
         d.isTraced = true
+        d.wordsAreMissing = failed
         if size != nil { d.paperUnit = ScaleReader.paperPoint }
         if image !== original { d.picture = image }
         if leaned > 0.02 { d.remarks.append("This picture was taken from the side, and one edge of the sheet is about \(Int((leaned * 100).rounded()))% smaller than the other. It has been straightened, which leaves sizes good to a few per cent. Measure one door on site before you rely on them.") }
@@ -82,7 +83,7 @@ public enum ImageReader {
     }
 
     /// Reads words in overlapping tiles, because small lettering is lost when a whole sheet is read at once.
-    static func text(in image: CGImage, width: Double, height: Double) -> [TextRun] {
+    static func text(in image: CGImage, width: Double, height: Double) -> (words: [TextRun], failed: Bool) {
         let tile = 1100, step = 850
         var out: [TextRun] = []
         let columns = max(1, Int((Double(max(0, image.width - tile)) / Double(step)).rounded(.up)) + 1)
@@ -95,14 +96,18 @@ public enum ImageReader {
             let area = CGRect(x: c * step, y: r * step, width: min(tile, image.width - c * step), height: min(tile, image.height - r * step))
             if area.width > 20, area.height > 20 { jobs.append(Job(turned: turned, area: area)) }
         } } }
-        let list = jobs, stop = Stopper.current
-        let results = TileThreads.run(list.count) { n in stop?.isStopped == true ? [] : read(image, list[n].area, turned: list[n].turned, kx: kx, ky: ky, height: height) }
+        let list = jobs, stop = Stopper.current, broken = pretendRecognitionFails
+        let results = TileThreads.run(list.count) { n -> [TextRun]? in stop?.isStopped == true ? [] : broken ? nil : read(image, list[n].area, turned: list[n].turned, kx: kx, ky: ky, height: height) }
         // Tiles overlap, so the same words can turn up twice, sometimes cut short by the edge. Keep the longer reading.
-        for t in results.flatMap({ $0 }).sorted(by: { $0.text.count > $1.text.count }) where !out.contains(where: { $0.box.overlap(t.box) > 0.2 || $0.box.insetBy(-0.2 * t.height).contains(t.center) }) { out.append(t) }
-        return out
+        for t in results.compactMap({ $0 }).flatMap({ $0 }).sorted(by: { $0.text.count > $1.text.count }) where !out.contains(where: { $0.box.overlap(t.box) > 0.2 || $0.box.insetBy(-0.2 * t.height).contains(t.center) }) { out.append(t) }
+        return (out, results.contains { $0 == nil })
     }
 
-    private static func read(_ image: CGImage, _ area: CGRect, turned: Bool, kx: Double, ky: Double, height: Double) -> [TextRun] {
+    /// For tests: as when the system's text recognition doesn't answer, which it doesn't for some minutes after an update.
+    @TaskLocal static var pretendRecognitionFails = false
+
+    /// Nil when the words couldn't be read at all, which is not the same as there being none.
+    private static func read(_ image: CGImage, _ area: CGRect, turned: Bool, kx: Double, ky: Double, height: Double) -> [TextRun]? {
         guard let piece = image.cropping(to: area) else { return [] }
         var out: [TextRun] = []
         let request = VNRecognizeTextRequest()
@@ -110,7 +115,7 @@ public enum ImageReader {
         request.usesLanguageCorrection = false
         request.minimumTextHeight = 0.008
         // Dimensions up the side of a plan read bottom to top, so read the tile again turned on its side.
-        try? VNImageRequestHandler(cgImage: piece, orientation: turned ? .right : .up).perform([request])
+        do { try VNImageRequestHandler(cgImage: piece, orientation: turned ? .right : .up).perform([request]) } catch { return nil }
         for o in request.results ?? [] {
             guard let best = o.topCandidates(1).first, best.confidence > 0.3 else { continue }
             var b = o.boundingBox, up = 0.0

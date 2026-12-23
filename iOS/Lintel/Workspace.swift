@@ -85,7 +85,7 @@ struct PlanPage: View {
                     switch s.state {
                     case .ready: ready(s)
                     case .waiting, .reading: Reading()
-                    case .failed(let why): ContentUnavailableView { Label("This sheet can't be read", systemImage: "exclamationmark.triangle") } description: { Text(why) } actions: { Button("Back to your plans", action: close).buttonStyle(LineButton()) }
+                    case .failed(let why): ContentUnavailableView { Label("This sheet can't be read", systemImage: "exclamationmark.triangle") } description: { Text(why) } actions: { Button("Try again") { Task { await project.readAgain(s) } }.buttonStyle(LineButton()); Button("Back to your plans", action: close).buttonStyle(LineButton()) }
                     }
                 }
             }

@@ -205,4 +205,15 @@ import Testing
         }
         #expect(door(1, .double, width: 1200).leaves(as: .double).count == 2)
     }
+
+    /// Text recognition that doesn't answer leaves out tags, sizes and the schedule. An order made without them looks complete and isn't.
+    @Test func wordsThatCouldNotBeReadHoldUpTheOrder() throws {
+        let image = KnownPlan.first.image(pixelsPerMetre: 160)
+        let d = try ImageReader.$pretendRecognitionFails.withValue(true) { try ImageReader.read(image) }
+        #expect(d.texts.isEmpty && d.wordsAreMissing)
+        let t = Takeoff(project: "T", sheets: [.init(name: "Ground", plan: Plan.read(d, scale: Scale(millimetresPerUnit: 6.25, source: .manual)))])
+        #expect(t.blocking(.order).contains { $0.title.contains("couldn't be read") && $0.fix == .readSheet } && !t.isFinal(.quantities))
+        // A picture that simply has no words on it is no such case.
+        #expect(try !ImageReader.read(image, words: false).wordsAreMissing)
+    }
 }

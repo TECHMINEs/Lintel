@@ -35,6 +35,12 @@ enum Preferences {
         }
     }
 
+    /// The suppliers this person sends orders to. A project keeps a copy of the one it goes to.
+    static var suppliers: [SupplierProfile] {
+        get { load("suppliers") ?? [] }
+        set { store(newValue, "suppliers") }
+    }
+
     static var recents: [URL] {
         get { ((object("recents") as? [String]) ?? []).map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) } }
         set { set(newValue.map(\.path), "recents") }
@@ -51,7 +57,7 @@ extension Setup {
     /// Without anything that belongs to one job.
     var asStart: Setup {
         var s = self
-        s.prices = []; s.settled = []
+        s.prices = []; s.settled = []; s.supplier = nil
         s.terms.client = ""; s.terms.number = ""; s.terms.revision = ""; s.terms.discount = 0
         return s
     }

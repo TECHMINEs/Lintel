@@ -114,7 +114,7 @@ func run() throws -> Int32 {
             let pages = j.takeoff.sheets.compactMap { s in s.plan.map { p in
                 (PlanRenderer(drawing: p.drawing, pdfData: j.ext == "pdf" ? j.data : nil, page: s.id, picture: ImageReader.extensions.contains(j.ext) ? ImageReader.image(j.data) : nil), p.openings)
             } }
-            try PlanRenderer.markedPDF(pages, naming: j.takeoff.setup.naming, title: "\(j.name), marked").write(to: u, options: .atomic)
+            try PlanRenderer.markedPDF(pages, naming: j.takeoff.setup.hands, title: "\(j.name), marked").write(to: u, options: .atomic)
             print("Marked plan written to \(u.path)")
             return true
         }

@@ -186,9 +186,9 @@ struct DoorCard: View {
                     ForEach(HandNaming.allCases) { n in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(n.title).font(.text(10)).foregroundStyle(Ink.dim)
-                            Text(n == .indian ? "\(c.symbol)" : n.label(c)).font(.figure(13, .bold)).foregroundStyle(project.naming == n ? Ink.red : Ink.white)
+                            Text(n == .indian ? "\(c.symbol)" : n.label(c)).font(.figure(13, .bold)).foregroundStyle(project.setup.naming == n ? Ink.red : Ink.white)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(Ink.panel).overlay(Rectangle().strokeBorder(project.naming == n ? Ink.red : Ink.line)).accessibilityElement(children: .combine)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(Ink.panel).overlay(Rectangle().strokeBorder(project.setup.naming == n ? Ink.red : Ink.line)).accessibilityElement(children: .combine)
                     }
                 }
             }

@@ -101,6 +101,13 @@ final class SheetModel: Identifiable {
         }
     }
 
+    /// Reads the sheet from the beginning. Everything decided about it stays.
+    func readAgain(data: Data, ext: String) async {
+        guard state != .reading else { return }
+        known = record; state = .waiting
+        await read(data: data, ext: ext)
+    }
+
     /// Ends reading early, because the plan has been closed.
     func stop() { stopper.stop() }
 

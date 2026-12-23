@@ -6,18 +6,21 @@ public struct Setup: Codable, Hashable, Sendable {
     public var widthRules = WidthRule.usual
     public var locks = LockRule.usual
     public var naming = HandNaming.indian
+    /// Who this order goes to. A copy, so that an order already made doesn't change when the profile does.
+    public var supplier: SupplierProfile?
     public var terms = QuoteTerms()
     public var prices: [LinePrice] = []
     public var settled: [Settled] = []
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case rules, widthRules, locks, naming, terms, prices, settled }
+    enum CodingKeys: String, CodingKey { case rules, widthRules, locks, naming, supplier, terms, prices, settled }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         rules = try c.decodeIfPresent(ShopRules.self, forKey: .rules) ?? ShopRules()
         widthRules = try c.decodeIfPresent([WidthRule].self, forKey: .widthRules) ?? WidthRule.usual
         locks = try c.decodeIfPresent([LockRule].self, forKey: .locks) ?? LockRule.usual
         naming = try c.decodeIfPresent(HandNaming.self, forKey: .naming) ?? .indian
+        supplier = try c.decodeIfPresent(SupplierProfile.self, forKey: .supplier)
         terms = try c.decodeIfPresent(QuoteTerms.self, forKey: .terms) ?? QuoteTerms()
         prices = try c.decodeIfPresent([LinePrice].self, forKey: .prices) ?? []
         settled = try c.decodeIfPresent([Settled].self, forKey: .settled) ?? []

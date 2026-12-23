@@ -135,6 +135,10 @@ enum Readiness {
                                  advice: "Usually these are details of doors already counted. If not, accept them and type their sizes.", fix: .look, openings: list.map(\.id)))
             }
             for f in s.findings where f.kind != .unsure { out.append(issue(f, t, at(s))) }
+            if s.plan?.drawing.wordsAreMissing == true {
+                out.append(Issue(id: "words|\(s.id)", need: .count, sheet: s.id, title: "The words on \(many ? s.name : "this picture") couldn't be read", detail: "Door tags, written sizes and the schedule are missing. The device's text recognition didn't answer, which can happen for some minutes after an update or when storage is nearly full.",
+                                 advice: "Read the sheet again.", fix: .readSheet))
+            }
             for (n, r) in plan.drawing.remarks.enumerated() {
                 out.append(Issue(id: "remark|\(s.id)|\(n)", need: nil, sheet: s.id, title: "Part of \(many ? s.name : "this file") wasn't read", detail: r, advice: "If there are doors on it, switch it on in the program that made the file and save it again.", fix: .look))
             }

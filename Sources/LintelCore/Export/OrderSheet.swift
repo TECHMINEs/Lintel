@@ -4,7 +4,7 @@ import Foundation
 /// The printed order: one A4 page or more, ready to hand to a workshop.
 public enum OrderSheet {
     public static func pdf(_ t: Takeoff, fonts: Fonts = Fonts()) -> Data {
-        let order = t.order, r = order.rules, priced = order.isPriced, naming = t.setup.naming
+        let order = t.order, r = order.rules, priced = order.isPriced, naming = t.setup.hands
         let margin = 40.0, right = 595 - margin
         // Column edges; numbers sit against the right one.
         let cols: [(name: String, x: Double, right: Bool)] = [
@@ -26,6 +26,11 @@ public enum OrderSheet {
                           foot: "Sizes in millimetres. Read from the drawing by Lintel and to be checked on site before cutting.", head: head) { p in
             let pen = p.pen, counts = order.counts
             func heads() {
+                if let s = naming.supplier {
+                    // The supplier reads down these two columns, so their own words stand at the top of them.
+                    for (c, n) in [(Closing.clockwise, 4), (.anticlockwise, 5)] { pen.whole(s.word(c), cols[n].x, p.y, 8.5, font: fonts.display, color: Pen.red, right: true, width: 50) }
+                    p.y -= 11
+                }
                 for c in cols { pen.text(c.name, c.x, p.y, 8.5, font: fonts.strong, color: Pen.soft, right: c.right) }
                 p.y -= 7; pen.line(margin, p.y, right, p.y, 1, Pen.ink); p.y -= 17
             }
@@ -70,7 +75,7 @@ public enum OrderSheet {
             for (i, c) in [Closing.clockwise, .anticlockwise].enumerated() {
                 let x = margin + 22 + Double(i) * 258
                 pen.swing(c, x, p.y, 40)
-                pen.text(naming == .indian ? naming.label(c) : "\(naming.label(c)), IS 4043 symbol \(c.symbol)", x + 74, p.y + 27, 10, font: fonts.strong)
+                pen.whole(naming.full(c), x + 74, p.y + 27, 10, font: fonts.strong, width: 180)
                 pen.text("Closes \(c.rawValue), seen from above.", x + 74, p.y + 13, 8.5, color: Pen.soft)
                 pen.text(HandNaming.plain(c), x + 74, p.y + 1, 8.5, color: Pen.soft, width: 170)
             }

@@ -68,7 +68,7 @@ extension ProjectModel {
         case .csv: return Data(OrderExport.csv(t).utf8)
         case .marked:
             let pages = t.sheets.compactMap { s in s.plan.flatMap { p in sheets.first { $0.id == s.id }?.renderer.map { ($0, p.openings) } } }
-            return pages.isEmpty ? Data() : PlanRenderer.markedPDF(pages, naming: t.setup.naming, title: "\(t.project), marked")
+            return pages.isEmpty ? Data() : PlanRenderer.markedPDF(pages, naming: t.setup.hands, title: "\(t.project), marked")
         }
     }
 

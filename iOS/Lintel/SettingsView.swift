@@ -13,7 +13,7 @@ struct SettingsView: View {
                 Section("Appearance") {
                     Picker("Colours", selection: $appearance) { ForEach(Appearance.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).accessibilityIdentifier("appearance")
                 }
-                Section { NavigationLink("Workshop and rates") { WorkshopPage(project: project) }; NavigationLink("Your firm and GST") { TermsPage(project: project) } } header: { Text("Where a new plan starts from") }
+                Section { NavigationLink("Workshop and rates") { WorkshopPage(project: project) }; NavigationLink("Your firm and GST") { TermsPage(project: project) }; if Switches.shared.isOn(.suppliers) { NavigationLink("Suppliers") { SuppliersPage(project: project) }.accessibilityIdentifier("suppliers") } } header: { Text("Where a new plan starts from") }
                 Section { ForEach(Feature.allCases) { f in Toggle(f.title, isOn: Binding(get: { Switches.shared.isOn(f) }, set: { Switches.shared.set(f, $0) })).tint(Ink.red) } } header: { Text("Turn parts on or off") } footer: { Text("Turning something off hides it. Nothing you have made is deleted.") }
                 Section { NavigationLink("About Lintel") { AboutPage() }; Button("Show the introduction again") { welcomed = false; dismiss() } }
             }

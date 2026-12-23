@@ -105,7 +105,7 @@ public final class PlanRenderer: @unchecked Sendable {
     /// Every sheet with its doors marked, one page to a sheet.
     ///
     /// Doors on the order are solid red. Those left out are dashed and grey, so that a wrong exclusion shows as plainly as a wrong door.
-    public static func markedPDF(_ sheets: [(renderer: PlanRenderer, openings: [Opening])], naming: HandNaming, title: String) -> Data {
+    public static func markedPDF(_ sheets: [(renderer: PlanRenderer, openings: [Opening])], naming: HandWords, title: String) -> Data {
         let out = NSMutableData()
         var first = CGRect(x: 0, y: 0, width: 595, height: 842)
         guard let consumer = CGDataConsumer(data: out), let ctx = CGContext(consumer: consumer, mediaBox: &first, [kCGPDFContextTitle: title, kCGPDFContextCreator: "Lintel"] as CFDictionary) else { return Data() }
@@ -114,7 +114,7 @@ public final class PlanRenderer: @unchecked Sendable {
         return out as Data
     }
 
-    private func mark(_ openings: [Opening], naming: HandNaming, in ctx: CGContext) {
+    private func mark(_ openings: [Opening], naming: HandWords, in ctx: CGContext) {
         let b = drawing.bounds
         // Keep PDF sheets at their own size. Scale others to fit an A3 page.
         let k = pdf != nil ? 1 : drawing.paperUnit.map { $0 / ScaleReader.paperPoint } ?? min(1190 / max(b.width, 1e-9), 842 / max(b.height, 1e-9))
@@ -139,7 +139,7 @@ public final class PlanRenderer: @unchecked Sendable {
             ctx.move(to: d.opening.a.cg); ctx.addLine(to: d.opening.b.cg); ctx.strokePath()
             ctx.restoreGState()
             let name = o.tag.map { "\($0) #\(o.id)" } ?? "#\(o.id)"
-            let label = on ? [name, String(Int(o.width.rounded())), o.hand.map { naming == .indian ? String($0.symbol) : naming.label($0) }].compactMap { $0 }.joined(separator: " · ") : "\(name) left out"
+            let label = on ? [name, String(Int(o.width.rounded())), o.hand.map(naming.mark)].compactMap { $0 }.joined(separator: " · ") : "\(name) left out"
             var at = d.opening.midpoint + (d.opensToward ?? d.opening.direction.perpendicular) * (-d.width * 0.22)
             let size = min(d.width * 0.13, 9 / k), half = Double(label.count) * size * 0.45
             // The tag printed on the plan stays readable: if the label would cover it, the label goes to the other side.

@@ -127,13 +127,17 @@ struct DoorPanel: View {
             }
             .buttonStyle(.plain)
             if let c = o.hand {
+                if let sup = project.naming.supplier {
+                    VStack(alignment: .leading, spacing: 2) { Text("\(sup.name) calls this").font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim); Text(sup.word(c)).font(.display(22)).foregroundStyle(Ink.white) }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(Ink.raised).overlay(Rectangle().strokeBorder(Ink.red, lineWidth: 1.5)).accessibilityElement(children: .combine)
+                }
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(HandNaming.allCases) { n in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(n.title).font(.text(12, .regular, .caption)).foregroundStyle(Ink.dim).lineLimit(1).minimumScaleFactor(0.7)
                             Text(n == .indian ? "\(c.symbol)" : n.label(c)).font(.figure(15, .bold)).foregroundStyle(Ink.white).lineLimit(1).minimumScaleFactor(0.7)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(Ink.raised).overlay(Rectangle().strokeBorder(project.naming == n ? Ink.red : .clear, lineWidth: 1.5)).accessibilityElement(children: .combine)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(8).background(Ink.raised).overlay(Rectangle().strokeBorder(project.setup.naming == n && project.naming.supplier == nil ? Ink.red : .clear, lineWidth: 1.5)).accessibilityElement(children: .combine)
                     }
                 }
             }

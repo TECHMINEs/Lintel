@@ -84,6 +84,8 @@ public struct Drawing: Sendable {
     public var isTraced = false
     /// The picture that was read, when it had to be straightened first. Everything here lies on this one and not on the original.
     public var picture: CGImage?
+    /// The words on a picture couldn't be read, so tags, sizes and the schedule are missing, and not because there are none.
+    public var wordsAreMissing = false
     /// What was in the file and isn't here, such as layers that are switched off. For the person to know, not a fault.
     public var remarks: [String] = []
 

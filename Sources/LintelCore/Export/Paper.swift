@@ -39,6 +39,13 @@ struct Pen {
         return w
     }
 
+    /// Words that must be read whole, such as a supplier's name for a hand. They are made smaller to fit, and never cut short.
+    @discardableResult
+    func whole(_ s: String, _ x: Double, _ y: Double, _ size: Double, font: String? = nil, color: CGColor = ink, right: Bool = false, center: Bool = false, width: Double) -> Double {
+        let natural = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(line(s, size, font, color)), nil, nil, nil)
+        return text(s, x, y, natural > width ? size * width / natural : size, font: font, color: color, right: right, center: center)
+    }
+
     /// The lines a passage breaks into at this width. Line breaks in it are kept.
     func wrap(_ s: String, _ size: Double, font: String? = nil, width: Double) -> [String] {
         s.components(separatedBy: .newlines).flatMap { part -> [String] in

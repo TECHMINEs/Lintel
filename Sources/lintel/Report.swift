@@ -74,7 +74,7 @@ struct Report: Encodable {
             if t.sheets.count > 1 { out.append("\(s.name)\(s.copies > 1 ? ", for \(s.copies) floors" : "")") }
             out.append("Scale: \([p.scale.ratio(paperUnit: p.drawing.paperUnit), p.scale.explanation].compactMap { $0 }.joined(separator: ". "))")
             for o in p.openings {
-                let hand = o.hand.map(t.setup.naming.label) ?? "no hand", rooms = [o.from, o.into].map { $0 ?? "?" }.joined(separator: " → "), z = o.size(t.setup.rules)
+                let hand = o.hand.map(t.setup.hands.label) ?? "no hand", rooms = [o.from, o.into].map { $0 ?? "?" }.joined(separator: " → "), z = o.size(t.setup.rules)
                 let drawn = z.widthFrom != .drawing && abs(o.drawnWidth - z.width) > Checker.tolerance ? " (drawn \(Int(o.drawnWidth.rounded())))" : ""
                 out.append("\(o.id)\t\(o.tag ?? "-")\t\(o.door.kind.title)\t\(Int(z.width.rounded())) x \(Int(z.height.rounded())) mm\(drawn)\t\(hand)\t\(rooms)\t\(Int(o.read.confidence * 100))%\(o.exclusion.map { "\tleft out: \($0.text)" } ?? "")")
             }

@@ -70,7 +70,8 @@ final class ProjectModel {
     var isSample: Bool { url.map { $0.path.hasPrefix(Bundle.lintel.bundlePath) } ?? false }
     var ext: String { project.map { ($0.source.name as NSString).pathExtension.lowercased() } ?? "" }
     var rules: ShopRules { setup.rules }
-    var naming: HandNaming { setup.naming }
+    /// What the hands are called here and on every document.
+    var naming: HandWords { setup.hands }
     var order: Order { takeoff.order }
 
     // MARK: - Opening
@@ -160,6 +161,14 @@ final class ProjectModel {
             // Most sets have one sheet with dimensions. Go and find it rather than guess.
             if s.plan?.scale.isTrusted == false, sheets.count > 1, sheets.count <= 12 { await readAll() }
         }
+    }
+
+    /// Reads a sheet once more, when the first time went wrong.
+    func readAgain(_ s: SheetModel) async {
+        let mine = opened
+        await s.readAgain(data: data, ext: ext)
+        guard mine == opened else { return }
+        arrived()
     }
 
     /// Reads every page, for an order that covers the whole set.

@@ -78,6 +78,7 @@ struct IssueRow: View {
         case .readSheet:
             if let s = project.sheets.first(where: { $0.id == i.sheet }) {
                 if s.state == .waiting { small("Read it") { Task { await project.readAll() } } }
+                else if s.state != .reading { small("Read it again") { Task { await project.readAgain(s) } } }
                 if project.sheets.count > 1 { small("Leave it out") { project.change("Leave out sheet") { s.isLeftOut = true } } }
             }
         case .workshop:

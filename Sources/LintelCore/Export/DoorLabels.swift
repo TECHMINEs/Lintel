@@ -11,7 +11,7 @@ public enum DoorLabels {
         let w = 99.1 * mm, h = 46.6 * mm, columns = 2, rows = 6
         let left = (page.width - w * 2 - 2.5 * mm) / 2, top = (page.height - h * Double(rows)) / 2
         var media = CGRect(origin: .zero, size: page)
-        let out = NSMutableData(), order = t.order, naming = t.setup.naming, draft = !t.isFinal(.labels)
+        let out = NSMutableData(), order = t.order, naming = t.setup.hands, draft = !t.isFinal(.labels)
         // One for each opening on each floor.
         let all = t.openings.filter(\.isOrdered).flatMap { o in (1...o.count).map { (o, $0) } }
         guard !all.isEmpty, let to = CGDataConsumer(data: out), let ctx = CGContext(consumer: to, mediaBox: &media, [kCGPDFContextTitle: "Door labels, \(t.project)", kCGPDFContextCreator: "Lintel"] as CFDictionary) else { return Data() }
@@ -41,7 +41,7 @@ public enum DoorLabels {
             if let c = o.hand {
                 pen.text(o.door.kind == .unequal ? "Wide leaf. \(HandNaming.plain(c))" : HandNaming.plain(c), x + 8, y + 12, 7, color: Pen.soft, width: w - 84)
                 pen.swing(c, x + w - 62, y + 38, 38)
-                pen.text(naming == .indian ? "\(c.symbol)" : naming.label(c), x + w - 43, y + 16, naming == .indian ? 15 : 9, font: fonts.display, color: Pen.red, center: true)
+                pen.whole(naming.mark(c), x + w - 43, y + 16, naming.mark(c).count == 1 ? 15 : 10, font: fonts.display, color: Pen.red, center: true, width: 74)
             } else {
                 pen.text(o.door.kind == .sliding ? "Slides" : o.door.kind == .double ? "Even pair" : o.door.doubleAction ? "Swings both ways" : "No hand yet", x + w - 43, y + 40, 8.5, font: fonts.strong, center: true)
             }

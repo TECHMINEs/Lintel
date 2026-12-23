@@ -23,7 +23,7 @@ public enum OrderExport {
             let safe = s.first.map { "=+-@\t\r".contains($0) } == true ? "'" + s : s
             return safe.contains(where: { ",\"\n\r".contains($0) }) ? "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : safe
         }
-        let naming = t.setup.naming, r = t.order.rules, state = t.isFinal(.quantities) ? "ready" : "draft"
+        let naming = t.setup.hands, r = t.order.rules, state = t.isFinal(.quantities) ? "ready" : "draft"
         var rows = [["Tag", "Type", "Opening W (mm)", "Opening H (mm)", "Leaf (mm)", naming.label(.clockwise), naming.label(.anticlockwise), "No hand", "Quantity", "Leaf (sq ft)", "Frame (ft)", "Hinges", "Height assumed", "Material and finish", "Doors", "Status", "To settle"]]
         for l in t.order.lines {
             rows.append([
@@ -66,7 +66,7 @@ public enum OrderExport {
     private static func banner(_ why: String?) -> [[Workbook.Cell]] { why.map { [[.draft("DRAFT. \($0) See the sheet “Settle first”.")]] } ?? [] }
 
     private static func order(_ t: Takeoff, _ why: String?) -> Workbook.Sheet {
-        let o = t.order, r = o.rules, priced = o.isPriced, n = t.setup.naming
+        let o = t.order, r = o.rules, priced = o.isPriced, n = t.setup.hands
         var head = ["Tag", "Type", "Opening W", "Opening H", "Leaf size", n.label(.clockwise), n.label(.anticlockwise), "No hand", "Quantity", "Leaf sq ft", "Frame ft", "Hinges", "Material and finish", "Doors"]
         if priced { head += ["Rate", "Amount"] }
         var rows: [[Workbook.Cell]] = banner(why) + [
@@ -101,7 +101,7 @@ public enum OrderExport {
 
     /// One row to a door and the names of the columns on row 1, so it can be sorted and filtered without disturbing anything.
     private static func doors(_ t: Takeoff) -> Workbook.Sheet {
-        let n = t.setup.naming, state = t.isFinal(.order) ? "ready" : "DRAFT"
+        let n = t.setup.hands, state = t.isFinal(.order) ? "ready" : "DRAFT"
         let head = ["Door", "Sheet", "Tag", "Type", "Width", "Width from", "Height", "Height from", "Hand", "How to check it on site", "From", "Opens into", "Material and finish", "Lock", "Floors", "Checked", "Certainty", "Status", "To settle", "Note"]
         let rows: [[Workbook.Cell]] = t.openings.filter(\.isOrdered).map { o in
             let s = o.size(t.order.rules)

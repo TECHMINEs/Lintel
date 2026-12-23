@@ -17,6 +17,7 @@ struct OrderPage: View {
                 if o.lines.isEmpty { Section { Text(t.emptiness) } } else {
                     Section("Doors to order") { ForEach(o.lines) { l in NavigationLink { PricePage(project: project, l: l) } label: { LineRow(project: project, l: l) } } }
                 }
+                if Switches.shared.isOn(.suppliers) { Section { SupplierPicker(project: project) } footer: { Text("Every document then uses this supplier's own words for the two hands.") } }
                 Section("Documents") {
                     ForEach(ProjectModel.Export.allCases) { e in NavigationLink { DocumentPage(project: project, e: e) } label: { DocumentRow(project: project, e: e, t: t) } }
                 }
