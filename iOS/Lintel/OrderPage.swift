@@ -7,6 +7,8 @@ struct OrderPage: View {
     var control: CanvasControl
     var close: () -> Void
 
+    /// Wide enough for the longest word under a figure, whatever size the letters are.
+    @ScaledMetric(relativeTo: .footnote) private var cell = 96.0
     var body: some View {
         let t = project.takeoff, o = t.order
         NavigationStack {
@@ -43,7 +45,7 @@ struct OrderPage: View {
 
     private func totals(_ o: Order) -> some View {
         let c = o.counts
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), alignment: .leading)], alignment: .leading, spacing: 14) {
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), alignment: .leading)], alignment: .leading, spacing: 14) {
             figure("\(c.openings)", c.openings == 1 ? "door" : "doors", true); figure("\(c.leaves)", c.leaves == 1 ? "leaf to make" : "leaves to make")
             figure(o.leafSqFt.formatted(.number.precision(.fractionLength(0))), "sq ft of leaf"); figure(o.frameFt.formatted(.number.precision(.fractionLength(0))), "ft of frame"); figure("\(o.hinges)", "hinges")
         }
@@ -356,7 +358,7 @@ struct WorkshopPage: View {
     var body: some View {
         Form {
             if !project.rules.confirmed {
-                Section { Text("These are common sizes to start from. Change what differs, then say they are yours.").foregroundStyle(Ink.white); Button("These are mine") { project.setUp(\.rules.confirmed, true, "Confirm workshop numbers"); Touch.done() }.buttonStyle(SolidButton()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear).accessibilityIdentifier("these are mine") }
+                Section { VStack(alignment: .leading, spacing: 12) { Text("These are common sizes to start from. Change what differs, then say they are yours.").foregroundStyle(Ink.white); Button("These are mine") { project.setUp(\.rules.confirmed, true, "Confirm workshop numbers"); Touch.done() }.buttonStyle(SolidButton()).accessibilityIdentifier("these are mine") }.padding(.vertical, 6) }
             }
             ForEach(project.rules.problems, id: \.self) { Text($0).foregroundStyle(Ink.redText) }
             Section { rate("Leaf", "₹/sq ft", \.rules.leafRate); rate("Frame", "₹/ft", \.rules.frameRate); rate("Hinge", "₹ each", \.rules.hingeRate) } header: { Text("Your rates") } footer: { Text("Empty means not set, and then nothing is priced. Type 0 for something you don't charge for.") }

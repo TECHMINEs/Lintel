@@ -34,9 +34,9 @@ final class PlanScene {
     }
 
     // What the view tells it about itself.
-    var bounds = CGRect.zero { didSet { if bounds.size != oldValue.size { fitted ? fit() : moved() } } }
+    var bounds = CGRect.zero { didSet { if bounds.size != oldValue.size { fitted ? fit() : moved(); keepInSight() } } }
     /// Edges that something else covers, such as a panel. What is being looked at is kept clear of them.
-    var covered = (top: 0.0, bottom: 0.0) { didSet { if covered != oldValue, fitted { fit() } } }
+    var covered = (top: 0.0, bottom: 0.0) { didSet { if covered != oldValue { if fitted { fit() }; keepInSight() } } }
     var density = 2.0
     /// Nobody is watching, or the person asked for less movement.
     var calm = false
@@ -157,6 +157,9 @@ final class PlanScene {
         flight = ((center, zoom), (to, z), CACurrentMediaTime())
         wake()
     }
+
+    /// What is chosen stays in sight when the room for the plan changes, as it does when a phone is turned.
+    private func keepInSight() { if changes == nil, let s = selection, let o = openings.first(where: { $0.id == s }) { bringIntoView(o) } }
 
     private func bringIntoView(_ o: Opening) {
         let at = toView(o.door.opening.midpoint)
@@ -452,7 +455,9 @@ final class PlanScene {
             else {
                 // Big enough to read as drawn, so frame it and leave the lettering alone.
                 let w = letters * (0.9 * Double(tag.count) + 1.5), h = letters * 2.1
-                ctx.addPath(cutBox(CGRect(x: at.x - w / 2, y: at.y - h / 2, width: w, height: h), letters * 0.5))
+                let frame = CGRect(x: at.x - w / 2, y: at.y - h / 2, width: w, height: h)
+                taken.append(frame)
+                ctx.addPath(cutBox(frame, letters * 0.5))
                 ctx.setFillColor(color.copy(alpha: 0.22)!); ctx.setStrokeColor(color); ctx.setLineWidth(2); ctx.drawPath(using: .fillStroke)
             }
         } else if width > 13 || chosen {
@@ -462,9 +467,10 @@ final class PlanScene {
             plate(words, roomy && !muted ? CGPoint(x: at.x + away.x * 22, y: at.y + away.y * 18 * lettering) : at, size, muted ? CGColor(gray: 0.3, alpha: 1) : color, flagged.contains(o.id), ctx, light: muted)
         }
         if roomy, !muted {
-            let size = 11.5 * lettering, words = "\(Int(o.width.rounded()))" + (o.hand.map { $0 == .clockwise ? " ↻" : " ↺" } ?? ""), at = behind(words, size), t = Lettering(words, size, ink)
-            let box = CGRect(x: at.x - t.width / 2 - 3, y: at.y - t.height / 2, width: t.width + 6, height: t.height)
-            if taken.contains(where: { $0.intersects(box) }) { return }
+            let size = 11.5 * lettering, words = "\(Int(o.width.rounded()))" + (o.hand.map { $0 == .clockwise ? " ↻" : " ↺" } ?? ""), t = Lettering(words, size, ink)
+            // Behind the door where nothing is drawn, or else in the swing itself.
+            let spots = [behind(words, size), CGPoint(x: mid.x - away.x * width * 0.4, y: mid.y - away.y * width * 0.4)].map { CGRect(x: $0.x - t.width / 2 - 3, y: $0.y - t.height / 2, width: t.width + 6, height: t.height) }
+            guard let box = spots.first(where: { b in !taken.contains { $0.intersects(b) } }) else { return }
             taken.append(box)
             ctx.setFillColor(CGColor(gray: paper ? 1 : 0, alpha: 0.85)); ctx.fill(box)
             t.draw(CGPoint(x: box.minX + 3, y: box.minY), ctx)

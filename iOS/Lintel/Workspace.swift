@@ -72,8 +72,14 @@ struct PlanPage: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("plan always on white") private var alwaysPaper = false
     @State private var measured: Measured?
-    @State private var panel: PresentationDetent = .height(Self.low)
-    private static let low: CGFloat = 268
+    /// The panel has been pulled up over the plan.
+    @State private var isRaised = false
+    @Environment(\.dynamicTypeSize) private var letters
+    /// Enough for a door's size, its hand and the two answers.
+    private var low: CGFloat { letters.isAccessibilitySize ? 440 : 268 }
+    @State private var layout = Layout()
+    /// How the page stands at this moment. A panel that closes asks only after the phone has been turned, and by then what it was told before is out of date.
+    private final class Layout { var isBeside = false }
 
     /// Beside the plan where there is room, and over its lower part where there isn't.
     private var beside: Bool { width == .regular || height == .compact }
@@ -98,9 +104,10 @@ struct PlanPage: View {
     }
 
     private func ready(_ s: SheetModel) -> some View {
-        HStack(spacing: 0) {
+        layout.isBeside = beside
+        return HStack(spacing: 0) {
             ZStack(alignment: .top) {
-                PlanView(project: project, sheet: s, control: control, paper: alwaysPaper || scheme == .light, covered: !beside && s.selection != nil ? Self.low - 60 : 0) { a, b in measured = Measured(line: Segment(a, b)) }
+                PlanView(project: project, sheet: s, control: control, paper: alwaysPaper || scheme == .light, covered: !beside && s.selection != nil ? low - 60 : 0) { a, b in measured = Measured(line: Segment(a, b)) }
                     .ignoresSafeArea(edges: .horizontal).accessibilityLabel("Floor plan").accessibilityIdentifier("plan")
                 VStack(spacing: 8) {
                     if project.sheets.count > 1 { SheetPicker(project: project) }
@@ -115,10 +122,10 @@ struct PlanPage: View {
                 SidePanel(project: project, sheet: s, control: control).frame(width: width == .regular ? 380 : 320)
             }
         }
-        .onChange(of: s.selection) { was, now in if was == nil, now != nil { panel = .height(Self.low) } }
-        .sheet(isPresented: Binding(get: { !beside && s.selection != nil && project.mode == .plan && measured == nil && project.tool == .select }, set: { if !$0, !beside { s.selection = nil } })) {
-            NavigationStack { DoorPanel(project: project, sheet: s, control: control, brief: panel == .height(Self.low)).toolbar(.hidden, for: .navigationBar) }
-                .presentationDetents([.height(Self.low), .large], selection: $panel).presentationBackgroundInteraction(.enabled(upThrough: .height(Self.low))).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
+        .onChange(of: s.selection) { was, now in if was == nil, now != nil { isRaised = false } }
+        .sheet(isPresented: Binding(get: { !beside && s.selection != nil && project.mode == .plan && measured == nil && project.tool == .select }, set: { if !$0, !layout.isBeside { s.selection = nil } })) {
+            NavigationStack { DoorPanel(project: project, sheet: s, control: control, brief: !isRaised).toolbar(.hidden, for: .navigationBar) }
+                .presentationDetents([.height(low), .large], selection: Binding(get: { isRaised ? .large : .height(low) }, set: { isRaised = $0 == .large })).presentationBackgroundInteraction(.enabled(upThrough: .height(low))).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
                 .presentationBackground(Ink.panel)
         }
     }

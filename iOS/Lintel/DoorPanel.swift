@@ -60,6 +60,9 @@ struct DoorPanel: View {
     var control: CanvasControl
     /// Only the top of it shows, so what matters most comes first.
     var brief: Bool
+    @Environment(\.dynamicTypeSize) private var letters
+    /// With very large letters, things stand under each other and not side by side, so that no word is cut.
+    private var isLarge: Bool { letters.isAccessibilitySize }
 
     var body: some View {
         if let o = sheet.selected {
@@ -82,15 +85,16 @@ struct DoorPanel: View {
 
     private func top(_ o: Opening) -> some View {
         let s = o.size(project.rules)
-        return HStack(alignment: .center, spacing: 14) {
-            DoorPicture(o: o).frame(width: 78, height: 72)
+        let row = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .center, spacing: 14)), steps = isLarge ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 6))
+        return row {
+            if !isLarge { DoorPicture(o: o).frame(width: 78, height: 72) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) { if let t = o.tag { TagChip(text: t, filled: true) }; Text(o.tag == nil ? "Door \(o.id)" : o.door.kind.title).font(.text(15, .medium)).foregroundStyle(Ink.dim).lineLimit(1) }
                 Text(verbatim: "\(Int(s.width)) × \(Int(s.height))").font(.display(28, .title)).foregroundStyle(s.widthFrom.isSure ? Ink.white : Ink.redText).lineLimit(1).minimumScaleFactor(0.6).accessibilityLabel("\(Int(s.width)) by \(Int(s.height)) millimetres")
-                Text(o.hand.map { HandNaming.plain($0) } ?? (o.door.doubleAction ? "Swings both ways" : "Has no hand")).font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim).lineLimit(2)
+                Text(o.hand.map { HandNaming.plain($0) } ?? (o.door.doubleAction ? "Swings both ways" : "Has no hand")).font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim).lineLimit(isLarge ? nil : 2)
             }
-            Spacer(minLength: 0)
-            VStack(spacing: 6) {
+            if !isLarge { Spacer(minLength: 0) }
+            steps {
                 step("chevron.up", "Previous door", -1); step("chevron.down", "Next door", 1)
             }
         }
@@ -100,7 +104,7 @@ struct DoorPanel: View {
     }
 
     private func decide(_ o: Opening) -> some View {
-        HStack(spacing: 10) {
+        (isLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
             Button { let was = o.isAccepted; sheet.review(o.id, .accepted); if !was { Touch.done(); nextOpen(after: o.id) } } label: { Label(o.isAccepted ? "Accepted" : o.lapse.isEmpty ? "Accept" : "Accept again", systemImage: "checkmark").lineLimit(1).minimumScaleFactor(0.8) }
                 .buttonStyle(LineButton(active: o.isAccepted, wide: true)).accessibilityIdentifier("accept").accessibilityAddTraits(o.isAccepted ? .isSelected : [])
             if o.addedByHand { Button { sheet.remove(o.id) } label: { Label("Delete", systemImage: "trash").lineLimit(1) }.buttonStyle(LineButton(wide: true)) }

@@ -60,9 +60,11 @@ import XCTest
     }
 
     func testTurningThePhoneKeepsEverything() {
-        start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); let count = doors().count; doors().firstMatch.tap(); XCTAssert(find("accept").waitForExistence(timeout: 5))
+        start("sample"); XCTAssert(doors().firstMatch.waitForExistence(timeout: 20)); let count = doors().count, chosen = doors().firstMatch.identifier; doors().firstMatch.tap(); XCTAssert(find("accept").waitForExistence(timeout: 5))
         for (n, way) in [(1, UIDeviceOrientation.landscapeLeft), (2, .landscapeRight), (3, .portrait)] {
-            XCUIDevice.shared.orientation = way; sleep(1); shoot("\(n) turned"); XCTAssert(find("accept").waitForExistence(timeout: 5), "the chosen door is lost on turning")
+            XCUIDevice.shared.orientation = way; sleep(2); shoot("\(n) turned"); XCTAssert(find("accept").waitForExistence(timeout: 5), "the chosen door is lost on turning")
+            let door = find(chosen).frame, plan = find("plan").frame, panel = find("accept").frame
+            XCTAssert(plan.contains(door), "the door at \(door) has left the plan at \(plan)"); XCTAssertFalse(door.intersects(panel), "the panel covers the door")
         }
         XCTAssertEqual(doors().count, count)
     }
