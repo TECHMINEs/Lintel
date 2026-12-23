@@ -214,5 +214,6 @@ fun SettingsPage(app: App) {
             if (any) Status(s.fault == null, s.fault ?: "Their words are used on every paper")
         }
         Card { Title("What Lintel can't do", size = 20); Words("It reads drawings as pictures and can miss a door or take something else for one. It doesn't read door marks or written sizes on Android yet. Measure on site before anything is cut.") }
+        Card { Title("Parts by others", size = 20); Words("Jetpack Compose, AndroidX and Kotlin, under the Apache License 2.0. Chakra Petch, IBM Plex Sans and JetBrains Mono, under the SIL Open Font License 1.1.") }
     }
 }
