@@ -9,6 +9,7 @@
                                                                         Made with `lintel made --plotted`
     python3 Scripts/exam.py flats lintel --scanned 200                  as scans of those, with every word read off the picture.
                                                                         Made with `lintel made --plotted --dpi 200`. Slow: it takes a second a sheet
+    python3 Scripts/exam.py flats android/desk/build/read --pictures 160 --jobs 2       the Android engine, on the same pictures
     python3 Scripts/exam.py flats lintel --least 99                     fails if fewer than 99% are found, or any hinge is wrong
 
 It shares no code with Lintel: it only reads what `lintel read --json` prints. A find counts as the door whose middle lies
@@ -27,7 +28,7 @@ def answers(tool, files, ppm=None, plots=None):
         d = json.loads(r.stdout)
         return d if isinstance(d, list) else [d]
     size = 20
-    with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) - 2)) as pool:
+    with concurrent.futures.ThreadPoolExecutor(int(sys.argv[sys.argv.index('--jobs') + 1]) if '--jobs' in sys.argv else max(2, (os.cpu_count() or 4) - 2)) as pool:
         told = list(itertools.chain(*pool.map(ask, [files[i:i + size] for i in range(0, len(files), size)])))
     out = []
     for i, d in enumerate(told):
