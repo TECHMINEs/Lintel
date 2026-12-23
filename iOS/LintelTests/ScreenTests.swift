@@ -58,6 +58,19 @@ import UIKit
             try await Self.shoot("tablet door \(t)", .tablet, dark: dark, wait: 1.2, AnyView(Workspace(project: p, control: c)))
         }
         s.selection = nil
+        var maker = SupplierProfile(name: "Sharma Doors", clockwise: "Left hand", anticlockwise: "Right hand")
+        maker.contact = "for this test only"
+        Preferences.suppliers = [maker, SupplierProfile(name: "Second maker", clockwise: "LH")]
+        p.setUp(\.supplier, maker, "Supplier")
+        s.edit(door.id, "Site") { $0.decision.site = SiteSize(width: 880, height: 2100) }
+        s.edit(s.openings[1].id, "Site") { $0.decision.site = SiteSize(width: $0.size(p.rules).width) }
+        for dark in [true, false] {
+            let t = dark ? "dark" : "light"
+            try await Self.shoot("suppliers \(t)", dark: dark, AnyView(NavigationStack { SuppliersPage(project: p) }))
+            try await Self.shoot("site \(t)", dark: dark, AnyView(NavigationStack { SitePage(project: p) }))
+            try await Self.shoot("measure \(t)", dark: dark, AnyView(MeasureSheet(project: p, m: Measured(line: Segment(Point(100, 100), Point(400, 100))), text: "9000")))
+            try await Self.shoot("order supplier \(t)", dark: dark, AnyView(OrderPage(project: p, control: c) {}))
+        }
         try await Self.shoot("small plan", .small, wait: 1.2, AnyView(Workspace(project: p, control: c)))
         try await Self.shoot("sideways", .side, wait: 1.2, AnyView(Workspace(project: p, control: c)))
         try await Self.shoot("tablet tall", .tall, wait: 1.2, AnyView(Workspace(project: p, control: c)))

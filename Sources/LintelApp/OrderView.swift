@@ -375,7 +375,7 @@ struct RulesPanel: View {
                     Spacer()
                     Picker("", selection: project.bind(\.naming, "Change hand naming")) { ForEach(HandNaming.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                 }
-                .padding(.bottom, 14)
+                SupplierRow(project: project).padding(.bottom, 14)
                 group("Frame", [("Face", \.frameFace, "mm", 20...200), ("Depth", \.frameDepth, "mm", 40...400), ("Rebate", \.rebate, "mm", 0...40)])
                 group("Leaf", [("Gap around", \.gap, "mm", 0...15), ("Gap at floor", \.floorGap, "mm", 0...40), ("Usual height", \.usualHeight, "mm", 1500...4000), ("Round widths to", \.widthStep, "mm", 1...100)])
                 group("Hinges to a leaf", [("Usually", \.hinges, "each", 1...8), ("Taller doors", \.tallHinges, "each", 1...8), ("Taller means over", \.tallFrom, "mm", 1500...4000)])

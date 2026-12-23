@@ -219,7 +219,7 @@ struct Measured: Identifiable { let id = UUID(); var line: Segment }
 struct MeasureSheet: View {
     var project: ProjectModel
     var m: Measured
-    @State private var text = ""
+    @State var text = ""
     @FocusState private var typing: Bool
     @Environment(\.dismiss) private var dismiss
     private var value: Double? { Typed.length(text, 50...200_000) }

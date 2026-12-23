@@ -26,10 +26,10 @@ struct WorkspaceView: View {
             }
         }
         .sheet(item: $measured) { m in
-            ScaleSheet { mm in
+            ScaleSheet(plan: project.sheet?.plan, length: m.line.length) { mm in
                 if let s = Scale.measured(from: m.line.a, to: m.line.b, millimetres: mm) { project.sheet?.setScale(s, between: m.line) } else { project.problem = "Those two points are too close together to measure by." }
                 project.tool = .select; control.send(.fit)
-            } cancel: { project.tool = .select }
+            } agree: { project.sheet?.confirmScale(); project.tool = .select } cancel: { project.tool = .select }
         }
     }
 
@@ -231,29 +231,47 @@ struct CanvasBar: View {
 }
 
 struct ScaleSheet: View {
+    var plan: Plan?
+    /// What was measured, in units of the drawing.
+    var length: Double
     var apply: (Double) -> Void
+    var agree: () -> Void
     var cancel: () -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
 
     private var value: Double? { Dimension.parse(text).map { $0.millimetres(assuming: .millimetres) }.flatMap { $0 >= 50 ? $0 : nil } }
+    /// What it measures at the present scale, once there is one.
+    private var now: Double? { plan.flatMap { $0.scale.source == .unknown ? nil : length * $0.scale.millimetresPerUnit } }
 
     var body: some View {
+        let trial = value.flatMap { v in plan.flatMap { ScaleTrial($0, length: length, millimetres: v) } }, agrees = plan?.scale.isTrusted == true && value.flatMap { v in now.map { abs(v / max($0, 1) - 1) < 0.012 } } == true
         VStack(alignment: .leading, spacing: 14) {
             Text("How long is that?").font(.display(24)).foregroundStyle(Ink.white)
             Text("Type the real length of the line you drew. Millimetres, or feet and inches such as 9'-6\".").foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
             TextField("", text: $text, prompt: Text("900 or 3'-0\"").foregroundStyle(Ink.stroke))
                 .textFieldStyle(.plain).font(.figure(24)).foregroundStyle(Ink.white).focused($focused)
                 .padding(12).background(Ink.black).overlay(Rectangle().strokeBorder(focused ? Ink.red : Ink.line)).accessibilityLabel("Real length")
-            Text(value.map { "That is \(Int($0)) mm, or \(Dimension.feetText($0))." } ?? " ").font(.text(12)).foregroundStyle(Ink.dim)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(value.map { "That is \(Int($0)) mm, or \(Dimension.feetText($0))." } ?? now.map { "It measures \(Int($0.rounded())) mm at the present scale." } ?? " ").foregroundStyle(Ink.dim)
+                if agrees { Text("That agrees with the present scale.").foregroundStyle(Ink.good) }
+                else if let trial {
+                    if let d = trial.doors { Text("Single doors would be \(Int(d.lowerBound.rounded())) to \(Int(d.upperBound.rounded())) mm wide.").foregroundStyle(Ink.body) }
+                    ForEach(trial.doubts, id: \.self) { Text($0).foregroundStyle(Ink.red) }
+                }
+            }
+            .font(.text(12)).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel") { cancel(); dismiss() }.buttonStyle(LineButton()).keyboardShortcut(.cancelAction)
-                Button("Set the scale") { if let value { apply(value); dismiss() } }.buttonStyle(SolidButton()).keyboardShortcut(.defaultAction).disabled(value == nil)
+                if agrees {
+                    Button("Use this instead") { if let value { apply(value); dismiss() } }.buttonStyle(LineButton())
+                    Button("Keep the scale") { agree(); dismiss() }.buttonStyle(SolidButton()).keyboardShortcut(.defaultAction)
+                } else { Button(trial?.doubts.isEmpty == false ? "Set it all the same" : "Set the scale") { if let value { apply(value); dismiss() } }.buttonStyle(SolidButton()).keyboardShortcut(.defaultAction).disabled(value == nil) }
             }
         }
-        .padding(26).frame(width: 430).background(Ink.panel).font(.text(13)).onAppear { focused = true }
+        .padding(26).frame(width: 470).background(Ink.panel).font(.text(13)).onAppear { focused = true }
     }
 }
 

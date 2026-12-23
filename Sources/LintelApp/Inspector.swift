@@ -234,6 +234,10 @@ struct DoorCard: View {
                 if let clash = FittingList.clash(o, project.setup.locks) { Text("Your rule for this room is \(clash).").font(.text(11)).foregroundStyle(Ink.dim).frame(maxWidth: .infinity, alignment: .trailing) }
             }
             if sheet.copies > 1 { Field(name: "On how many floors", value: o.decision.copies.map(String.init) ?? "", prompt: "all \(sheet.copies)", width: 90, fault: { $0.isEmpty || Int($0).map { (0...500).contains($0) } == true ? nil : "A number from 0 to 500" }) { v in sheet.edit(o.id, "Change floors") { $0.decision.copies = Int(v) } } }
+            Field(name: "Width on site", value: o.decision.site?.width.map(whole) ?? "", prompt: "not measured", fault: { v in fault(v, 300...8000) }) { v in
+                sheet.edit(o.id, "Measure on site") { o in var s = o.decision.site ?? SiteSize(); s.width = number(v, 300...8000); s.on = .now; s.isOverruled = false; o.decision.site = s.width == nil && s.height == nil ? nil : s }
+            }
+            if let gap = o.siteGap(project.rules) { Text(gap + ".").font(.text(11)).foregroundStyle(Ink.red).frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing) }
             Field(name: "Note", value: o.decision.note ?? "", prompt: "for yourself", numbers: false) { v in sheet.edit(o.id, "Change note") { $0.decision.note = v.isEmpty ? nil : v } }
             if o.door.kind == .single || o.door.kind == .unequal {
                 HStack(spacing: 8) {
