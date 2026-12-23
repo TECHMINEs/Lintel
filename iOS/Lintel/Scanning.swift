@@ -28,14 +28,20 @@ struct CameraScan: UIViewControllerRepresentable {
     final class Keeper: NSObject, VNDocumentCameraViewControllerDelegate {
         let done: (Pages?) -> Void
         init(_ d: @escaping (Pages?) -> Void) { done = d }
+        /// PNG has no note for which way up it goes, so a turned page is turned back first.
+        private static func upright(_ i: UIImage) -> CGImage? {
+            if i.imageOrientation == .up { return i.cgImage }
+            return UIGraphicsImageRenderer(size: i.size, format: { $0.scale = i.scale; return $0 }(UIGraphicsImageRendererFormat())).image { _ in i.draw(at: .zero) }.cgImage
+        }
         func documentCameraViewControllerDidCancel(_ c: VNDocumentCameraViewController) { done(nil) }
         func documentCameraViewController(_ c: VNDocumentCameraViewController, didFailWithError error: Error) { done(nil) }
         func documentCameraViewController(_ c: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
             let name = "Scan \(Date.now.formatted(.iso8601.year().month().day()))"
-            if scan.pageCount == 1, let png = scan.imageOfPage(at: 0).pngData() { return done(Pages(data: png, name: "\(name).png")) }
+            if scan.pageCount == 1, let i = Self.upright(scan.imageOfPage(at: 0)), let png = PhotoShape.png(i) { return done(Pages(data: png, name: "\(name).png")) }
             // Several pages become one set of sheets.
             let pdf = PDFDocument()
             for n in 0..<scan.pageCount { if let p = PDFPage(image: scan.imageOfPage(at: n)) { pdf.insert(p, at: pdf.pageCount) } }
+            pdf.documentAttributes = [PDFDocumentAttribute.creatorAttribute: PhotoShape.maker]
             done(pdf.dataRepresentation().map { Pages(data: $0, name: "\(name).pdf") })
         }
     }
@@ -45,6 +51,8 @@ struct CameraScan: UIViewControllerRepresentable {
 /// Four corners to drag onto the corners of the sheet, for a photograph taken at an angle.
 struct StraightenView: View {
     var picture: CGImage
+    /// The lens as the camera noted it, in millimetres on 35 mm film.
+    var film: Double?
     /// The straightened picture, the picture as it was, or nil to give up.
     var done: (Data?) -> Void
     /// Upper left, upper right, lower right, lower left, from 0 to 1 with y pointing down.
@@ -116,10 +124,11 @@ struct StraightenView: View {
 
     private func finish(straight: Bool) {
         busy = true
-        let p = picture, c = corners
+        let p = picture, c = corners, f = film
         Task.detached(priority: .userInitiated) {
-            let out = straight ? Self.straighten(p, c) ?? p : p
-            let png = UIImage(cgImage: out).pngData()
+            // Left as it is, the picture still says which lens it was taken with, and Lintel straightens it by its lines.
+            let out = straight ? PhotoShape.straighten(p, corners: c.map { Point($0.x, $0.y) }, film: f) : nil
+            let png = out.map { PhotoShape.png($0) } ?? PhotoShape.png(p, film: f)
             await MainActor.run { busy = false; done(png) }
         }
     }
@@ -134,14 +143,5 @@ struct StraightenView: View {
                 go.resume(returning: [o.topLeft, o.topRight, o.bottomRight, o.bottomLeft].map { CGPoint(x: $0.x, y: 1 - $0.y) })
             }
         }
-    }
-
-    nonisolated static func straighten(_ p: CGImage, _ c: [CGPoint]) -> CGImage? {
-        let w = Double(p.width), h = Double(p.height), f = CIFilter(name: "CIPerspectiveCorrection")
-        func v(_ q: CGPoint) -> CIVector { CIVector(x: q.x * w, y: (1 - q.y) * h) }
-        f?.setValue(CIImage(cgImage: p), forKey: kCIInputImageKey)
-        for (k, q) in zip(["inputTopLeft", "inputTopRight", "inputBottomRight", "inputBottomLeft"], c) { f?.setValue(v(q), forKey: k) }
-        guard let o = f?.outputImage else { return nil }
-        return CIContext().createCGImage(o, from: o.extent)
     }
 }

@@ -82,6 +82,8 @@ public struct Drawing: Sendable {
     public var paperUnit: Double?
     /// Rebuilt from a picture, so positions are only good to about a pixel.
     public var isTraced = false
+    /// Taken with a camera, which can squeeze a sheet one way.
+    public var isPhoto = false
     /// The picture that was read, when it had to be straightened first. Everything here lies on this one and not on the original.
     public var picture: CGImage?
     /// The words on a picture couldn't be read, so tags, sizes and the schedule are missing, and not because there are none.

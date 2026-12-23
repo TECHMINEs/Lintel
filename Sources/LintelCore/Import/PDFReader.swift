@@ -41,6 +41,12 @@ public enum PDFReader {
         }
     }
 
+    /// Phones turn photographs into PDFs, and those have been straightened by eye. The app that did it signs its work.
+    private static func isFromCamera(_ d: PDFDocument) -> Bool {
+        let by = [PDFDocumentAttribute.creatorAttribute, .producerAttribute].compactMap { d.documentAttributes?[$0] as? String }.joined(separator: " ").lowercased()
+        return [PhotoShape.maker.lowercased(), "camscanner", "adobe scan", "office lens", "microsoft lens", "genius scan", "tapscanner", "tiny scanner", "scanbot"].contains { by.contains($0) }
+    }
+
     public static func read(_ data: Data, page index: Int = 0) throws -> Drawing {
         let doc = try open(data)
         guard let page = doc.page(at: index), let cg = page.pageRef else {
@@ -54,7 +60,11 @@ public enum PDFReader {
         let crop = cg.getBoxRect(.cropBox)
         let size = cg.rotationAngle % 180 == 0 ? crop.size : CGSize(width: crop.height, height: crop.width)
         // A scan inside a PDF has a picture and next to no lines of its own.
-        if interpreter.pictures > 0, interpreter.marks < 60, let picture = rasterise(cg, size) { return try ImageReader.read(picture, size: size) }
+        if interpreter.pictures > 0, interpreter.marks < 60, let picture = rasterise(cg, size) {
+            var d = try ImageReader.read(picture, size: size)
+            d.isPhoto = isFromCamera(doc) || d.remarks.contains { $0.contains("from the side") }
+            return d
+        }
         interpreter.builder.texts = words(on: page, display).filter { !interpreter.isHidden($0) }
         var drawing = interpreter.builder.finish(bounds: Box(minX: 0, minY: 0, maxX: size.width, maxY: size.height))
         drawing.paperUnit = ScaleReader.paperPoint

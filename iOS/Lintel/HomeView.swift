@@ -37,7 +37,7 @@ struct HomeView: View {
         }
         .onChange(of: photo) { _, p in if let p { fetch(p) } }
         .fullScreenCover(isPresented: $scanning) { CameraScan { pages in scanning = false; if let pages { bring { try shelf.take(pages.data, named: pages.name) } } }.ignoresSafeArea() }
-        .fullScreenCover(item: $straightening) { s in StraightenView(picture: s.image) { done in straightening = nil; if let done { bring { try shelf.take(done, named: s.name) } } } }
+        .fullScreenCover(item: $straightening) { s in StraightenView(picture: s.image, film: s.film) { done in straightening = nil; if let done { bring { try shelf.take(done, named: s.name) } } } }
         .sheet(isPresented: $settings) { SettingsView(project: project) }
         .confirmationDialog("Remove \(going?.name ?? "this plan")?", isPresented: Binding(get: { going != nil }, set: { if !$0 { going = nil } }), titleVisibility: .visible, presenting: going) { i in
             Button("Remove", role: .destructive) { shelf.remove(i) }
@@ -87,7 +87,7 @@ struct HomeView: View {
             do {
                 guard let d = try await p.loadTransferable(type: Data.self) else { throw ImportError.unreadable("That photo couldn't be fetched.") }
                 let name = "Photo \(Date.now.formatted(.iso8601.year().month().day())).\(p.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg")"
-                if Switches.shared.isOn(.straighten), let i = ImageReader.image(d) { straightening = Snap(image: i, name: (name as NSString).deletingPathExtension + ".png") }
+                if Switches.shared.isOn(.straighten), let i = ImageReader.image(d) { straightening = Snap(image: i, film: PhotoShape.film(d), name: (name as NSString).deletingPathExtension + ".png") }
                 else { bring { try shelf.take(d, named: name) } }
             } catch { project.problem = error.localizedDescription }
         }
@@ -95,7 +95,7 @@ struct HomeView: View {
 }
 
 /// A photo waiting to be straightened.
-struct Snap: Identifiable { let id = UUID(); var image: CGImage; var name: String }
+struct Snap: Identifiable { let id = UUID(); var image: CGImage; var film: Double?; var name: String }
 
 private struct PlanRow: View {
     var item: PlanShelf.Item

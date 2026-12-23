@@ -232,12 +232,13 @@ struct MeasureSheet: View {
                 if known { Section { Fact("At the present scale", "\(Int(now.rounded())) mm"); if let s = plan?.scale { Text(s.explanation).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) } } }
                 Section {
                     TextField("3600 or 11'-10\"", text: $text).font(.figure(20, .bold)).keyboardType(.numbersAndPunctuation).autocorrectionDisabled().focused($typing).submitLabel(.done).accessibilityIdentifier("real length")
-                    if let v = value, known { Text(difference(v, now)).font(.text(14, .regular, .footnote)).foregroundStyle(agrees ? Ink.good : Ink.redText) }
+                    if let v = value, let squeezed = plan?.squeeze(along: m.line, millimetres: v) { Text(squeezed).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.redText) }
+                    else if let v = value, known { Text(difference(v, now)).font(.text(14, .regular, .footnote)).foregroundStyle(agrees ? Ink.good : Ink.redText) }
                     else if !text.isEmpty, value == nil { Text("Type millimetres, or feet and inches such as 11'-10\".").font(.text(14, .regular, .footnote)).foregroundStyle(Ink.redText) }
                     if let trial, !agrees { TrialRows(trial: trial) }
                 } header: { Text("What it really measures") } footer: { Text("Measure the longest thing you are sure of. A wall fixes the scale better than a door.") }
                 Section {
-                    if agrees, plan?.scale.isTrusted == true { Button("It agrees. Keep the scale") { project.sheet?.confirmScale(); finish() }.buttonStyle(SolidButton()).accessibilityIdentifier("keep scale") }
+                    if agrees, plan?.scale.isTrusted == true { Button("It agrees. Keep the scale") { project.sheet?.confirmScale(along: m.line); finish() }.buttonStyle(SolidButton()).accessibilityIdentifier("keep scale") }
                     Button(trial?.doubts.isEmpty == false && !agrees ? "Set it all the same" : agrees && plan?.scale.isTrusted == true ? "Use this measurement instead" : "Set the scale", action: set)
                         .buttonStyle(LineButton(active: !(agrees && plan?.scale.isTrusted == true) && trial?.doubts.isEmpty != false, wide: true)).disabled(value == nil).accessibilityIdentifier("set scale")
                 }

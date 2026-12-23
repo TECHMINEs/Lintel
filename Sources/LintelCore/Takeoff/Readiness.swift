@@ -104,7 +104,13 @@ enum Readiness {
             } else if !plan.scale.isTrusted, !live.isEmpty {
                 out.append(Issue(id: "scale|\(s.id)", need: nil, sheet: s.id, title: "The scale\(at(s)) isn't certain", detail: "Every width on it is set by you or the schedule, so nothing depends on it.", advice: "Measure something to check the drawn sizes too.", fix: .setScale))
             }
-            if plan.scale.source == .manual, !plan.scaleIsChecked, !live.isEmpty, plan.scaleEvidence?.supports(plan.scale.millimetresPerUnit) != true {
+            // A camera can squeeze a sheet one way, and nothing in the picture shows it.
+            let supported = plan.scaleEvidence?.supports(plan.scale.millimetresPerUnit) == true
+            let otherWay = plan.drawing.isPhoto && plan.scale.source == .manual && !supported ? sizes.filter { $0.1.widthFrom == .drawing && $0.0.decision.site == nil && !plan.isMeasured(along: $0.0.door.opening.angle) }.map(\.0.id) : []
+            if !otherWay.isEmpty {
+                out.append(Issue(id: "one way|\(s.id)", need: .width, sheet: s.id, title: "The photo\(at(s)) has only been measured one way", detail: "\(n(otherWay.count, "door lies", "doors lie")) the other way, and a camera can squeeze a sheet in one direction.",
+                                 advice: "Measure something that runs across the first.", fix: .setScale, openings: otherWay))
+            } else if plan.scale.source == .manual, !plan.scaleIsChecked, !live.isEmpty, !supported {
                 out.append(Issue(id: "one measure|\(s.id)", need: nil, sheet: s.id, title: "The scale\(at(s)) rests on one measurement", detail: "If its length was mistyped, every width is wrong by as much.", advice: "Measure a second thing you know.", fix: .setScale))
             }
             for o in live {

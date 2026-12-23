@@ -25,6 +25,8 @@ public struct SheetRecord: Codable, Hashable, Sendable, Identifiable {
     public var measured: Segment?
     /// A second measurement agreed with it.
     public var scaleIsChecked = false
+    /// The second line that was measured.
+    public var checked: Segment?
     /// How many floors are built to it.
     public var copies = 1
     public var isLeftOut = false
@@ -32,7 +34,7 @@ public struct SheetRecord: Codable, Hashable, Sendable, Identifiable {
 
     public init(id: Int) { self.id = id }
 
-    enum CodingKeys: String, CodingKey { case id, name, millimetresPerUnit, measured, scaleIsChecked, copies, isLeftOut, doors }
+    enum CodingKeys: String, CodingKey { case id, name, millimetresPerUnit, measured, scaleIsChecked, checked, copies, isLeftOut, doors }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
@@ -41,6 +43,7 @@ public struct SheetRecord: Codable, Hashable, Sendable, Identifiable {
         millimetresPerUnit = mm.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         measured = try c.decodeIfPresent(Segment.self, forKey: .measured)
         scaleIsChecked = try c.decodeIfPresent(Bool.self, forKey: .scaleIsChecked) ?? false
+        checked = try c.decodeIfPresent(Segment.self, forKey: .checked)
         copies = min(max(try c.decodeIfPresent(Int.self, forKey: .copies) ?? 1, 1), 500)
         isLeftOut = try c.decodeIfPresent(Bool.self, forKey: .isLeftOut) ?? false
         doors = try c.decodeIfPresent([DoorRecord].self, forKey: .doors) ?? []

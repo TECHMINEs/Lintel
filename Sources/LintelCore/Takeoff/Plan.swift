@@ -12,6 +12,20 @@ public struct Plan: Sendable {
     public var scaleEvidence: ScaleEvidence?
     /// A person measured the scale, and a second measurement agreed with the first.
     public var scaleIsChecked = false
+    /// Lines on the sheet whose real lengths a person gave, and which agree with the scale.
+    public var measuredLines: [Segment] = []
+
+    /// Whether anything was measured that runs roughly this way. A line at 45 degrees speaks for both directions.
+    public func isMeasured(along angle: Double) -> Bool { measuredLines.contains { Angle.betweenLines($0.angle, angle) < Angle.radians(50) } }
+
+    /// What it means when a second line, across the first, doesn't fit the scale of a photo. Nil when that isn't the case.
+    public func squeeze(along line: Segment, millimetres: Double) -> String? {
+        let now = line.length * scale.millimetresPerUnit
+        guard drawing.isPhoto, scale.source == .manual, !measuredLines.isEmpty, !isMeasured(along: line.angle), now > 0 else { return nil }
+        let p = (millimetres / now - 1) * 100
+        guard abs(p) >= 1.2, abs(p) < 20 else { return nil }
+        return "This way the photo is \(String(format: "%.1f", abs(p)))% \(p > 0 ? "shorter" : "longer") than the other way. No one scale fits both. Take the photo again with its corners exactly on the sheet's, or measure the doors that lie this way on site."
+    }
 
     public init(drawing: Drawing, scale: Scale, openings: [Opening] = [], schedule: [ScheduleRow] = [], orphanTags: [DoorTag] = []) {
         self.drawing = drawing; self.scale = scale; self.openings = openings; self.schedule = schedule; looseTags = orphanTags

@@ -25,6 +25,8 @@ final class SheetModel: Identifiable {
     var isLeftOut = false
     /// The two points a person measured the scale between.
     private(set) var measured: Segment?
+    /// The second line, which agreed with the first.
+    private(set) var checked: Segment?
     /// Decisions whose doors weren't found this time.
     private(set) var lost: [DoorRecord] = []
     private(set) var readTime: Double = 0
@@ -45,7 +47,7 @@ final class SheetModel: Identifiable {
         self.label = label
         self.known = known ?? SheetRecord(id: id)
         self.isOld = isOld
-        typedName = known?.name; copies = known?.copies ?? 1; isLeftOut = known?.isLeftOut ?? false; measured = known?.measured
+        typedName = known?.name; copies = known?.copies ?? 1; isLeftOut = known?.isLeftOut ?? false; measured = known?.measured; checked = known?.checked
     }
 
     var openings: [Opening] { plan?.openings ?? [] }
@@ -60,6 +62,7 @@ final class SheetModel: Identifiable {
             r.millimetresPerUnit = plan.scale.source == .manual ? plan.scale.millimetresPerUnit : nil
             r.measured = plan.scale.source == .manual ? measured : nil
             r.scaleIsChecked = plan.scale.source == .manual && plan.scaleIsChecked
+            r.checked = plan.scale.source == .manual ? checked : nil
             r.take(plan, lost: lost)
         }
         return r
@@ -123,6 +126,7 @@ final class SheetModel: Identifiable {
         fresh = p
         (plan, lost) = r.apply(to: p)
         plan?.scaleIsChecked = p.scale.source == .manual && r.scaleIsChecked
+        plan?.measuredLines = p.scale.source == .manual ? [r.measured, r.checked].compactMap { $0 } : []
         plan?.link(owner?.otherSchedules(than: self) ?? [])
         if let s = selection, !openings.contains(where: { $0.id == s }) { selection = nil }
     }
@@ -138,22 +142,22 @@ final class SheetModel: Identifiable {
         guard let drawing else { return }
         var r = record
         // A new scale has to be checked anew.
-        r.scaleIsChecked = false
+        r.scaleIsChecked = false; r.checked = nil; r.measured = ends
         owner?.change("Set scale") {
-            measured = ends
+            measured = ends; checked = nil
             lay(r, over: Plan.read(drawing, scale: s))
         }
     }
 
     /// A second measurement came out right, so the scale no longer rests on one.
-    func confirmScale() { owner?.change("Check scale") { plan?.scaleIsChecked = true } }
+    func confirmScale(along line: Segment) { owner?.change("Check scale") { checked = line; plan?.scaleIsChecked = true; plan?.measuredLines.append(line) } }
 
     /// Goes back to the scale Lintel worked out.
     func forgetScale() {
         guard let drawing else { return }
         let r = record
         owner?.change("Forget scale") {
-            measured = nil
+            measured = nil; checked = nil
             lay(r, over: Plan.read(drawing))
         }
     }
@@ -166,14 +170,15 @@ final class SheetModel: Identifiable {
         var plan: Plan?
         var lost: [DoorRecord]
         var measured: Segment?
+        var checked: Segment?
         var name: String?
         var copies: Int
         var isLeftOut: Bool
     }
     var memory: Memory {
-        get { Memory(fresh: fresh, plan: plan, lost: lost, measured: measured, name: typedName, copies: copies, isLeftOut: isLeftOut) }
+        get { Memory(fresh: fresh, plan: plan, lost: lost, measured: measured, checked: checked, name: typedName, copies: copies, isLeftOut: isLeftOut) }
         set {
-            fresh = newValue.fresh; plan = newValue.plan; lost = newValue.lost; measured = newValue.measured; typedName = newValue.name; copies = newValue.copies; isLeftOut = newValue.isLeftOut
+            fresh = newValue.fresh; plan = newValue.plan; lost = newValue.lost; measured = newValue.measured; checked = newValue.checked; typedName = newValue.name; copies = newValue.copies; isLeftOut = newValue.isLeftOut
             if let s = selection, !openings.contains(where: { $0.id == s }) { selection = nil }
         }
     }

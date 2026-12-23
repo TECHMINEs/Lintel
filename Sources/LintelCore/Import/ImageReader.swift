@@ -21,9 +21,8 @@ public enum ImageReader {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 9000] as CFDictionary
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { throw ImportError.unreadable("This picture can't be opened.") }
         // A phone notes the lens it used, in the terms of 35 mm film. That helps to undo a photo taken from the side.
-        let exif = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyExifDictionary] as? [CFString: Any]
-        let lens = (exif?[kCGImagePropertyExifFocalLenIn35mmFilm] as? Double).flatMap { $0 > 8 && $0 < 400 ? $0 / 36 * Double(max(image.width, image.height)) : nil }
-        var d = try read(image, focal: lens)
+        var d = try read(image, focal: PhotoShape.film(source).map { $0 / 36 * Double(max(image.width, image.height)) })
+        d.isPhoto = PhotoShape.isPhoto(source) || d.remarks.contains { $0.contains("from the side") }
         // A scanner notes how many dots it took to the inch, and that makes the picture a sheet of known size. Cameras and screens
         // write 72, 96 or 144 whatever they show. A sheet photographed from the side has no one size, and has been straightened.
         if let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any], let dpi = about[kCGImagePropertyDPIWidth] as? Double, let up = about[kCGImagePropertyDPIHeight] as? Double,
@@ -70,7 +69,8 @@ public enum ImageReader {
         if words {
             (texts, failed) = text(in: image, width: w, height: h)
             try Stopper.check()
-            texts = ShortMarks.refine(texts, ink: tracer.ink, width: tracer.width, height: tracer.height, image: image, k: k)
+            // Once recognition has failed, looking closer would only mean waiting for it to fail again.
+            if !failed { texts = ShortMarks.refine(texts, ink: tracer.ink, width: tracer.width, height: tracer.height, image: image, k: k) }
         }
         var d = Drawing(strokes: strokes, texts: texts, bounds: Box(minX: 0, minY: 0, maxX: w, maxY: h))
         d.isTraced = true

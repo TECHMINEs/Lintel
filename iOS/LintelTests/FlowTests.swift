@@ -132,8 +132,8 @@ import Testing
         c.setFillColor(gray: 0.2, alpha: 1); c.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
         let q = [CGPoint(x: 150, y: 520), CGPoint(x: 640, y: 480), CGPoint(x: 720, y: 90), CGPoint(x: 90, y: 60)]
         c.setFillColor(gray: 1, alpha: 1); c.addLines(between: q); c.closePath(); c.fillPath()
-        let photo = try #require(c.makeImage()), corners = q.map { CGPoint(x: $0.x / 800, y: 1 - $0.y / 600) }
-        let out = try #require(StraightenView.straighten(photo, corners))
+        let photo = try #require(c.makeImage()), corners = q.map { Point($0.x / 800, 1 - $0.y / 600) }
+        let out = try #require(PhotoShape.straighten(photo, corners: corners))
         let d = try #require(CGContext(data: nil, width: out.width, height: out.height, bitsPerComponent: 8, bytesPerRow: out.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
         d.draw(out, in: CGRect(x: 0, y: 0, width: out.width, height: out.height))
         let p = d.data!.assumingMemoryBound(to: UInt8.self), w = out.width, h = out.height

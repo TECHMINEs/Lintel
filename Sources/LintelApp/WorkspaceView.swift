@@ -26,10 +26,10 @@ struct WorkspaceView: View {
             }
         }
         .sheet(item: $measured) { m in
-            ScaleSheet(plan: project.sheet?.plan, length: m.line.length) { mm in
+            ScaleSheet(plan: project.sheet?.plan, line: m.line) { mm in
                 if let s = Scale.measured(from: m.line.a, to: m.line.b, millimetres: mm) { project.sheet?.setScale(s, between: m.line) } else { project.problem = "Those two points are too close together to measure by." }
                 project.tool = .select; control.send(.fit)
-            } agree: { project.sheet?.confirmScale(); project.tool = .select } cancel: { project.tool = .select }
+            } agree: { project.sheet?.confirmScale(along: m.line); project.tool = .select } cancel: { project.tool = .select }
         }
     }
 
@@ -233,7 +233,8 @@ struct CanvasBar: View {
 struct ScaleSheet: View {
     var plan: Plan?
     /// What was measured, in units of the drawing.
-    var length: Double
+    var line: Segment
+    private var length: Double { line.length }
     var apply: (Double) -> Void
     var agree: () -> Void
     var cancel: () -> Void
@@ -256,6 +257,7 @@ struct ScaleSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(value.map { "That is \(Int($0)) mm, or \(Dimension.feetText($0))." } ?? now.map { "It measures \(Int($0.rounded())) mm at the present scale." } ?? " ").foregroundStyle(Ink.dim)
                 if agrees { Text("That agrees with the present scale.").foregroundStyle(Ink.good) }
+                else if let v = value, let squeezed = plan?.squeeze(along: line, millimetres: v) { Text(squeezed).foregroundStyle(Ink.red).fixedSize(horizontal: false, vertical: true) }
                 else if let trial {
                     if let d = trial.doors { Text("Single doors would be \(Int(d.lowerBound.rounded())) to \(Int(d.upperBound.rounded())) mm wide.").foregroundStyle(Ink.body) }
                     ForEach(trial.doubts, id: \.self) { Text($0).foregroundStyle(Ink.red) }
