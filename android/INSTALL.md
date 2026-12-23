@@ -12,14 +12,14 @@ Android may say that the maker is unknown. That is true: this is a test version,
 
 ## What it does
 
-Opens a PDF, PNG or JPEG floor plan, or a photo of one. Finds single, double, unequal and sliding doors and which way they hang. You set the scale by measuring something you know, check each door, correct what is wrong and measure on site. It writes the door order, a quotation with GST, a cutting list and plain rows for a spreadsheet, and marks each as a draft until what it depends on is settled.
+Opens a PDF, PNG or JPEG floor plan, or a photo of one, or starts from a list of sizes that you type or paste. On a drawing it finds single, double, unequal and sliding doors and which way they hang. In a list it reads feet and inches or millimetres, asks when a line can mean two things, and draws every door the way it understood it. You set the scale by measuring something you know, check the doors side by side, correct what is wrong and measure on site. It writes the door order, a quotation with GST, a cutting list and plain rows for a spreadsheet, and marks each as a draft until what it depends on is settled.
 
 ## What it can't do yet
 
 - It doesn't read door marks, written sizes or the door schedule, so you type the marks. The iPhone and Mac apps read them.
 - It doesn't open DXF or SVG files. Save them as PDF first.
-- One sheet makes one plan. A set of floors is several plans.
-- Drawings are read at up to 4096 pixels on the long side. That suits A3 and A4 at 1:100 or larger. For an A1 or A0 sheet, save the part you need as a file of its own.
+- One sheet makes one plan. A set of floors is several plans, and two issues of a drawing can't be compared. The iPhone and Mac apps do both.
+- Drawings are read at up to 6000 pixels on the long side. For an A0 sheet at 1:100, save the part you need as a file of its own.
 - The PDFs it writes show Latin letters only. It says so when a name has others, and the plain rows keep them.
 
 ## What has been tested, and what hasn't

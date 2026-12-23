@@ -28,7 +28,9 @@ fun main(args: Array<String>) {
             a.selected = null; a.use(Tool.MEASURE); val top = Point((0.7) * 160, 8.7 * 160); a.place(top); a.aim = Point(11.7 * 160, 8.7 * 160); shot("4-aim"); a.aim = null; a.place(Point(11.7 * 160, 8.7 * 160)); shot("4-measure"); a.measure(11_000.0)
             shot("5-measured"); a.page = Page.CHECK; shot("6-check"); shot("6-check-large", letters = 2f); a.change("Accept all") { it.acceptAll() }; a.settle("Rates") { it.copy(rules = it.rules.copy(leafRate = Money.parse("420"), frameRate = Money.parse("160"), hingeRate = Money.parse("85"), confirmed = true), firm = "Example Doors") }
             a.page = Page.ORDER; shot("7-order", h = 2600); shot("7-order-tablet", 1180, 800); shot("7-order-large", letters = 2f); a.page = Page.SETTINGS; shot("8-settings", h = 2500); a.page = Page.PLAN; shot("9-accepted"); shot("9-accepted-tablet", 800, 1180)
-            a.close(); shot("1-home"); a.photo("Photo", Sample.flat(), null); shot("10-corners"); a.close(); a.fail("That drawing couldn't be opened. Lintel reads PDF, PNG and JPEG files."); shot("11-problem")
+            a.change("Take back") { p -> p.copy(openings = p.openings.map { it.copy(review = Review.PENDING) }) }; a.page = Page.SIDE; shot("12-side"); shot("12-side-tablet", 1180, 800)
+            a.close(); a.startList(); shot("13-list-empty"); a.list = DoorList("D1 3'-6\" x 7'-0\" 1 no left teak\nD2 900x2100 4 nos 3L 1R\nD3 2.6 x 7 6 nos bathroom"); shot("13-list", h = 1500)
+            a.list = a.list!!.calling(Closing.CLOCKWISE).leavingHands(true).let { l -> l.replacing(l.lines[2].id, l.lines[2].question!!.answers[0].line) }; a.makeList(); a.isNew = false; shot("14-from-list"); a.close(); shot("1-home"); a.photo("Photo", Sample.flat(), null); shot("10-corners"); a.close(); a.fail("That drawing couldn't be opened. Lintel reads PDF, PNG and JPEG files."); shot("11-problem")
         }
         println("${out.list()!!.count { it.endsWith(".png") }} pictures in $out")
     } finally { home.deleteRecursively() }

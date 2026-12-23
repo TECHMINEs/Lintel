@@ -113,6 +113,22 @@ class ScreensTest {
         }
     }
 
+    @Test fun `a pasted list becomes an order`() {
+        show(); phone.clipboard = "D1 3'-6\" x 7'-0\" 1 no left teak\nD2 900x2100 4 nos 3L 1R\nD3 2.6 x 7 6 nos bathroom"; press("Type or paste a list of sizes"); assertEquals(Page.LIST, app.page); press("Paste"); assertEquals(3, app.list!!.lines.size)
+        rule.onNodeWithText("Make the order: 11 doors").assertIsNotEnabled(); named("Left is clockwise").performScrollToIfNeeded().performClick(); press("2'-6\" x 7'-0\""); press("6 doors have no hand. That is settled on site"); assertEquals(emptyList(), app.list!!.open)
+        press("Make the order: 11 doors"); val p = assertNotNull(app.project); assertEquals(Page.PLAN, app.page); assertEquals(11, p.order.quantity); assertEquals(3 to 1, p.order.lines.first { it.tag == "D2" }.let { it.clockwise to it.anticlockwise })
+        rule.onNodeWithContentDescription("Measure").assertDoesNotExist(); rule.runOnIdle { app.settle("Workshop") { it.copy(rules = it.rules.copy(confirmed = true)) } }; assertTrue(app.project!!.isFinal(Document.ORDER), "${app.project!!.issues.map { it.title }}")
+        // One line more: the list is another plan now, and the workshop's word goes along with it.
+        press("Change it"); rule.runOnIdle { app.list = DoorList(app.list!!.text + "\nSD1 2400x2400 sliding 1") }; press("Make the order: 12 doors"); assertEquals(12, app.project!!.order.quantity); assertTrue(app.project!!.isFinal(Document.ORDER)); named("All plans").performClick(); assertEquals(1, app.plans.size)
+    }
+
+    @Test fun `doors are checked side by side`() {
+        show(); press("Sample"); rule.onNodeWithText("Check", substring = true).performClick(); press("Check them side by side"); assertEquals(Page.SIDE, app.page)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Door 1,", substring = true)); rule.onNode(hasContentDescription("Door 1,", substring = true)).performClick(); var pages = 0
+        while (app.page == Page.SIDE && rule.onAllNodes(hasText("right", substring = true) and hasClickAction() or (hasText("See the rest") and hasClickAction())).fetchSemanticsNodes().isNotEmpty() && pages++ < 20) { rule.onAllNodes(hasText("right", substring = true) and hasClickAction() or (hasText("See the rest") and hasClickAction()))[0].performClick(); rule.waitForIdle() }
+        rule.onNodeWithText("6 doors checked").assertExists(); press("Look at it"); assertEquals(1, app.selected); assertEquals(listOf(1), app.project!!.openings.filter { it.review != Review.ACCEPTED }.map { it.id }); named("Close").performClick(); named("Undo: Accept 6 doors").performClick(); assertTrue(app.project!!.openings.none { it.review == Review.ACCEPTED })
+    }
+
     @Test fun `what can't be read is explained`() {
         show(); rule.runOnIdle { app.take("Nothing") { null } }; rule.onNodeWithText("That drawing couldn't be opened.", substring = true).assertExists(); press("All right"); assertNull(app.problem)
         rule.runOnIdle { app.take("White") { Grey(900, 900, ByteArray(810_000) { -1 }) } }; rule.onNodeWithText("Lintel found no lines on it.", substring = true).assertExists(); assertEquals(Page.HOME, app.page)

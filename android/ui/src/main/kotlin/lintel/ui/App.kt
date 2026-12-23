@@ -24,12 +24,14 @@ interface Phone {
     fun behind(work: () -> Unit)
     fun onScreen(work: () -> Unit)
     fun feel(t: Touch)
+    /** The words on the clipboard, if there are any. */
+    fun pasted(): String?
     val sample: Grey?
 }
 
 enum class Source { FILES, PHOTOS, CAMERA }
 enum class Touch { PICK, DONE, WRONG }
-enum class Page { HOME, PAGES, CORNERS, PLAN, CHECK, ORDER, SETTINGS }
+enum class Page { HOME, PAGES, CORNERS, LIST, PLAN, CHECK, SIDE, ORDER, SETTINGS }
 enum class Tool { LOOK, MEASURE, ADD }
 enum class Theme(val title: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
@@ -52,6 +54,9 @@ class App(val phone: Phone) {
     var plans by mutableStateOf<List<Card>>(emptyList()); private set
     var pages by mutableStateOf<Pages?>(null); private set
     var snap by mutableStateOf<Snap?>(null); private set
+    /** The list that is being gone through, and the name it will have. */
+    var list by mutableStateOf<DoorList?>(null)
+    var listName by mutableStateOf("")
 
     // The plan that is open.
     var project by mutableStateOf<Project?>(null); private set
@@ -112,6 +117,19 @@ class App(val phone: Phone) {
         take(s.name, isPhoto = true) { if (corners == null) s.photo else Straighten.sheet(s.photo, corners, film = s.film) }
         snap = null
     }
+    /** Goes to the list of the plan that is open, or to an empty one. */
+    fun startList() { val p = project; list = DoorList(p?.list ?: ""); listName = p?.name ?: "List, ${java.time.LocalDate.now().let { "${it.dayOfMonth} ${it.month.name.lowercase().replaceFirstChar { c -> c.uppercase() }.take(3)}" }}"; page = Page.LIST }
+
+    /** Draws the list and opens it as a plan. A list that was changed is another plan, and what was set about prices and the client goes along. */
+    fun makeList() { val l = list ?: return; if (l.open.isNotEmpty()) return; val old = project; val oldID = id; val name = listName.trim().ifEmpty { "List" }
+        work("Drawing the doors") {
+            val made = ListPlan(l, name); val g = made.picture; val from = old ?: habit
+            val p = made.project.copy(rules = from.rules, supplier = from.supplier, firm = from.firm, gst = from.gst, client = old?.client ?: "", discount = old?.discount ?: BigDecimal.ZERO, gstConfirmed = old?.gstConfirmed ?: false, prices = old?.prices ?: emptyMap())
+            val i = System.currentTimeMillis().toString(36); val art = phone.ink(g); phone.save(g, drawing(i)); phone.save(g.scaled(min(1.0, 360.0 / max(g.width, g.height))), small(i)); store.save(i, p)
+            if (oldID != null) { store.remove(oldID); drawing(oldID).delete(); small(oldID).delete() };
+            { list = null; show(i, p, null, Box(0.0, 0.0, g.width.toDouble(), g.height.toDouble()), art); isNew = true; phone.feel(Touch.DONE) }
+        }
+    }
     fun takeSample() = take("Sample flat") { phone.sample }
 
     /** Reads a drawing and opens it as a new plan. */
@@ -139,7 +157,7 @@ class App(val phone: Phone) {
         id = i; history = History(p); traced = t; near = t?.let { SpatialIndex(it.lines.map(::boxOf)) }; pictures = art; sheet = box; view = View(); selected = null; isNew = false; use(Tool.LOOK); after(); page = Page.PLAN
     }
 
-    fun close() { project = null; history = null; id = null; traced = null; near = null; pictures = emptyList(); selected = null; pages = null; snap = null; page = Page.HOME; list() }
+    fun close() { project = null; history = null; id = null; traced = null; near = null; pictures = emptyList(); selected = null; pages = null; snap = null; list = null; page = Page.HOME; list() }
 
     fun remove(i: String) = behind { store.remove(i); drawing(i).delete(); small(i).delete(); list() }
 
@@ -188,7 +206,7 @@ class App(val phone: Phone) {
 
     // Tools
 
-    fun use(t: Tool) { tool = t; points = emptyList(); aim = null; if (t != Tool.LOOK) selected = null }
+    fun use(t: Tool) { if (t == Tool.MEASURE && project?.list != null) return; tool = t; points = emptyList(); aim = null; if (t != Tool.LOOK) selected = null }
 
     /** The end of a line or a place on one, if there is one within [reach], so that a finger can hit a corner exactly. */
     fun snap(p: Point, reach: Double): Point {
@@ -227,6 +245,10 @@ class App(val phone: Phone) {
         }
     }
 
+    fun acceptDoors(ids: List<Int>) { if (ids.isNotEmpty()) change("Accept ${ids.size} ${if (ids.size == 1) "door" else "doors"}") { p -> p.copy(openings = p.openings.map { if (it.id in ids) it.copy(review = Review.ACCEPTED) else it }) } }
+    /** Leaves the side-by-side check, for the plan when something on it has to be looked at. */
+    fun finishSide(odd: Set<Int>) { if (odd.isEmpty()) page = Page.CHECK else { page = Page.PLAN; use(Tool.LOOK); selected = odd.min() } }
+
     // What is left to settle
 
     /** The next door that somebody should look at, after the one that is chosen. */
@@ -250,6 +272,8 @@ class App(val phone: Phone) {
     fun back(): Boolean {
         when {
             problem != null -> problem = null
+            page == Page.SIDE -> page = Page.CHECK
+            page == Page.LIST -> { list = null; page = if (project != null) Page.PLAN else Page.HOME }
             page == Page.SETTINGS || page == Page.CHECK || page == Page.ORDER -> page = if (project != null) Page.PLAN else Page.HOME
             page == Page.PLAN && tool != Tool.LOOK -> use(Tool.LOOK)
             page == Page.PLAN && selected != null -> selected = null

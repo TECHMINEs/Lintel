@@ -15,8 +15,8 @@ object Papers {
     fun csv(p: Project): String {
         fun cell(s: String): String { val t = if (s.firstOrNull() in listOf('=', '+', '-', '@', '\t')) "'$s" else s; return if (t.any { it in ",\"\n\r" }) "\"${t.replace("\"", "\"\"")}\"" else t }
         val rows = ArrayList<List<String>>(); rows.add(listOf("Lintel, ${p.name}", if (p.isFinal(Document.ROWS)) "ready" else "draft"))
-        rows.add(listOf("Tag", "Type", "Opening W (mm)", "Opening H (mm)", "Leaf (mm)", p.hand(Closing.CLOCKWISE), p.hand(Closing.ANTICLOCKWISE), "Quantity", "Made of", "Each (Rs)", "Amount (Rs)"))
-        for (l in p.order.lines) rows.add(listOf(l.tag, l.kind.title, "${l.width.roundToInt()}", "${l.height.roundToInt()}", leaf(l, p.rules), "${l.clockwise}", "${l.anticlockwise}", "${l.quantity}", l.make, plain(p.order.price(l)), plain(p.order.amount(l))))
+        rows.add(listOf("Tag", "Type", "Opening W (mm)", "Opening H (mm)", "Leaf (mm)", p.hand(Closing.CLOCKWISE), p.hand(Closing.ANTICLOCKWISE), "Without a hand", "Quantity", "Made of", "Each (Rs)", "Amount (Rs)"))
+        for (l in p.order.lines) rows.add(listOf(l.tag, l.kind.title, "${l.width.roundToInt()}", "${l.height.roundToInt()}", leaf(l, p.rules), "${l.clockwise}", "${l.anticlockwise}", l.withoutHand ?: "", "${l.quantity}", l.make, plain(p.order.price(l)), plain(p.order.amount(l))))
         return "\uFEFF" + rows.joinToString("\r\n") { r -> r.joinToString(",") { cell(it) } } + "\r\n"
     }
     private fun plain(m: Money?) = m?.let { "%d.%02d".format(Locale.ROOT, it.paise / 100, it.paise % 100) } ?: ""
@@ -42,7 +42,9 @@ object Papers {
                 val head = if (money) listOf("Tag", "Type", "Opening", "Quantity", "Each", "Amount") else listOf("Tag", "Type", "Opening", "Leaf", headed(p.hand(Closing.CLOCKWISE)), headed(p.hand(Closing.ANTICLOCKWISE)), "Quantity"); val at = if (money) listOf(0.0, 60.0, 160.0, 260.0, 330.0, 420.0) else listOf(0.0, 50.0, 130.0, 205.0, 303.0, 378.0, 459.0)
                 s.row(head, at, true)
                 for (l in o.lines) { s.need(20.0) { s.row(head, at, true) }
-                    s.row(if (money) listOf(l.name, l.kind.title, l.size, "${l.quantity}", o.price(l)?.let(::rs) ?: "no price", o.amount(l)?.let(::rs) ?: "") else listOf(l.name, l.kind.title, l.size, leaf(l, p.rules), if (l.boughtIn || l.kind == Kind.DOUBLE) "no hand" else "${l.clockwise}", if (l.boughtIn || l.kind == Kind.DOUBLE) "" else "${l.anticlockwise}", "${l.quantity}"), at) }
+                    s.row(if (money) listOf(l.name, l.kind.title, l.size, "${l.quantity}", o.price(l)?.let(::rs) ?: "no price", o.amount(l)?.let(::rs) ?: "") else listOf(l.name, l.kind.title, l.size, leaf(l, p.rules), if (l.boughtIn || l.kind == Kind.DOUBLE) "no hand" else if (l.unhanded == l.quantity) l.withoutHand ?: "no hand" else "${l.clockwise}", if (l.boughtIn || l.kind == Kind.DOUBLE || l.unhanded == l.quantity) "" else "${l.anticlockwise}", "${l.quantity}"), at)
+                    // Doors without a hand are never the reason to leave out those that have one.
+                    val below = listOfNotNull(l.make.ifEmpty { null }, l.withoutHand.takeIf { l.unhanded < l.quantity }).joinToString(", "); if (below.isNotEmpty()) s.under(below, 50.0) }
                 s.gap(10.0)
                 if (money) o.sum(p.discount, p.gst)?.let { t -> s.need(90.0)
                     if (t.discount > Money.ZERO) s.line("Discount of ${p.discount.toPlainString()}%: ${rs(t.discount)}", 10.0); s.line("Before tax: ${rs(t.net)}", 10.0); s.line("GST at ${p.gst.toPlainString()}%: ${rs(t.tax)}", 10.0); s.line("${if (t.missing == 0) "Total" else "So far, ${t.missing} without a price"}: ${rs(t.payable)}", 14.0, true) }
@@ -76,6 +78,8 @@ object Papers {
             while (rest.isNotEmpty()) { val cut = if (rest.length <= fit) rest.length else rest.lastIndexOf(' ', fit).takeIf { it > 0 } ?: fit; put(rest.take(cut), left, y - size, size, bold); y -= size * 1.45; rest = rest.drop(cut).trimStart() }
         }
         fun row(c: List<String>, at: List<Double>, head: Boolean = false) { c.forEachIndexed { i, s -> put(s, left + at[i], y - 11, if (head) 8.5 else 9.5, head || i == 0) }; o.append("0.8 0.8 0.8 RG 0.5 w $left ${f(y - 17)} m 547 ${f(y - 17)} l S\n"); y -= 21 }
+        /** A few small words below the row that was just written. */
+        fun under(s: String, dx: Double) { put(s.take(90), left + dx, y - 5, 7.5, false, "0.4 0.4 0.4"); y -= 12 }
         fun bar(b: CutList.Bar) { val k = 499 / 4300.0; var x = left; for (p in b.pieces) { o.append("0.9 0.9 0.9 rg 0 0 0 RG 0.6 w ${f(x)} ${f(y - 16)} ${f(p * k)} 14 re B\n"); put("${p.roundToInt()}", x + 3, y - 12, 8.0); x += p * k + 1 }; o.append("[2 2] 0 d ${f(left)} ${f(y - 16)} ${f(b.stock * k)} 14 re S [] 0 d\n"); y -= 24 }
         fun swing(clockwise: Boolean, name: String, plain: String, dx: Double) {
             val r = 38.0; val x = left + dx; val b = y - 56; val k = 0.5523 * r; val h = if (clockwise) x + 6 else x + 6 + r; val s = if (clockwise) 1 else -1

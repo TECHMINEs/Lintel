@@ -29,7 +29,7 @@ fun LintelScreen(app: App, faces: Faces, modifier: Modifier = Modifier) {
                 Row(Modifier.weight(1f)) {
                     if (open && (wide || low)) Tabs(app, true)
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        when (app.page) { Page.HOME -> HomePage(app); Page.PAGES -> PagesPage(app); Page.CORNERS -> CornersPage(app); Page.PLAN -> PlanPage(app, wide || low); Page.CHECK -> CheckPage(app); Page.ORDER -> OrderPage(app); Page.SETTINGS -> SettingsPage(app) }
+                        when (app.page) { Page.HOME -> HomePage(app); Page.PAGES -> PagesPage(app); Page.CORNERS -> CornersPage(app); Page.LIST -> ListPage(app); Page.SIDE -> SidePage(app); Page.PLAN -> PlanPage(app, wide || low); Page.CHECK -> CheckPage(app); Page.ORDER -> OrderPage(app); Page.SETTINGS -> SettingsPage(app) }
                     }
                 }
                 if (open && !wide && !low) Tabs(app, false)
@@ -50,8 +50,8 @@ fun LintelScreen(app: App, faces: Faces, modifier: Modifier = Modifier) {
 @Composable
 private fun TopBar(app: App) = Row(Modifier.fillMaxWidth().background(ink.panel).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     val open = app.project; val inPlan = app.page == Page.PLAN
-    SignButton(Sign.BACK, if (inPlan || open == null) "All plans" else "Back to the plan", { if (inPlan) app.close() else app.back() })
-    Title(if (app.page == Page.SETTINGS) "Settings" else open?.name ?: app.snap?.name ?: app.pages?.name ?: "", Modifier.weight(1f).padding(horizontal = 6.dp), 18)
+    SignButton(Sign.BACK, if (inPlan || open == null) "All plans" else if (app.page == Page.SIDE) "Back to the checks" else "Back to the plan", { if (inPlan) app.close() else app.back() })
+    Title(if (app.page == Page.SETTINGS) "Settings" else if (app.page == Page.LIST) "From a list" else open?.name ?: app.snap?.name ?: app.pages?.name ?: "", Modifier.weight(1f).padding(horizontal = 6.dp), 18)
     if (open != null) {
         SignButton(Sign.UNDO, app.undoName?.let { "Undo: $it" } ?: "Nothing to undo", app::undo, enabled = app.undoName != null)
         SignButton(Sign.REDO, app.redoName?.let { "Do again: $it" } ?: "Nothing to do again", app::redo, enabled = app.redoName != null)
@@ -85,12 +85,15 @@ private fun PlanPage(app: App, beside: Boolean) {
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 PlanCanvas(app, view, Modifier.fillMaxSize())
+                if (p.list != null && app.tool == Tool.LOOK && chosen == null) Row(Modifier.align(Alignment.TopCenter).padding(12.dp).widthIn(max = 520.dp).background(ink.panel, Chamfer()).border(1.dp, ink.stroke, Chamfer()).padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Words("Drawn from your list, so that hands and sizes can be checked by eye", Modifier.weight(1f), ink.strong, 14, FontWeight.Medium); Plain("Change it", app::startList)
+                }
                 if (p.scaleFrom != ScaleFrom.PERSON && app.tool == Tool.LOOK && chosen == null) Column(Modifier.align(Alignment.TopCenter).padding(12.dp).widthIn(max = 520.dp).background(ink.panel, Chamfer()).border(1.dp, ink.redText, Chamfer()).padding(14.dp), Arrangement.spacedBy(10.dp)) {
                     Words(if (p.scaleFrom == ScaleFrom.DOORS) "These sizes are a guess from the doors themselves. Measure something whose length you know." else "Lintel can't tell how large this plan is. Measure something whose length you know.", color = ink.strong, weight = FontWeight.Medium)
                     Plain("Measure", { app.use(Tool.MEASURE) }, sign = Sign.RULER, active = true)
                 }
                 if (app.tool == Tool.LOOK && chosen == null) Column(Modifier.align(Alignment.BottomEnd).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                    for ((sign, name, act) in listOf(Triple(Sign.FIT, "Show the whole plan") { view.fit(app.sheet) }, Triple(Sign.RULER, "Measure") { app.use(Tool.MEASURE) }, Triple(Sign.PLUS, "Add a door") { app.use(Tool.ADD) }))
+                    for ((sign, name, act) in listOfNotNull(Triple(Sign.FIT, "Show the whole plan") { view.fit(app.sheet) }, Triple(Sign.RULER, "Measure") { app.use(Tool.MEASURE) }.takeIf { p.list == null }, Triple(Sign.PLUS, "Add a door") { app.use(Tool.ADD) }))
                         Press(act, ink.raised, ink.stroke, Modifier.size(52.dp), name = name) { Icon(sign) }
                 }
                 // What covers the plan from below. The view keeps what is being looked at clear of it.

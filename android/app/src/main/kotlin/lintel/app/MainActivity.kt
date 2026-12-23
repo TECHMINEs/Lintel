@@ -119,6 +119,8 @@ class AndroidPhone(private val context: Application) : Phone {
         window?.window?.decorView?.performHapticFeedback(kind)
     }
 
+    override fun pasted() = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+
     /** Opens a drawing from anywhere on the phone. */
     fun bring(app: App, uri: Uri, isPhoto: Boolean, called: String? = null) = behind {
         try {

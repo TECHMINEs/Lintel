@@ -21,6 +21,8 @@ class Computer(override val files: File, override val hasCamera: Boolean = true)
     override fun share(name: String, type: String, data: ByteArray) { shared.add(Sent(name, type, data)) }
     override fun print(name: String, pdf: ByteArray) { printed.add(name) }
     override fun feel(t: Touch) { felt.add(t) }
+    var clipboard: String? = null
+    override fun pasted() = clipboard
     // At once and in order, so that a test knows when it is done.
     override fun behind(work: () -> Unit) = work()
     override fun onScreen(work: () -> Unit) = work()

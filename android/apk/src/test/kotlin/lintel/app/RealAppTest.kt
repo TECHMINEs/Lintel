@@ -72,6 +72,11 @@ class RealAppTest : OnAndroid() {
         app.straighten(null); until("the plan") { app.project != null }; assertTrue(app.project!!.isPhoto)
     }
 
+    @Test fun `a list of sizes becomes an order`() {
+        val (_, a, app) = start(); app.startList(); app.list = DoorList("D1 1050x2100 1 no left teak\nD2 900x2100 4 nos 3L 1R\nSD1 2400x2400 sliding 1"); rest(); picture(a, "list"); app.list = app.list!!.calling(Closing.CLOCKWISE); app.makeList(); until("the plan") { app.project != null }; rest(); picture(a, "from list")
+        assertEquals(6, app.project!!.order.quantity); app.change("Not checked") { p -> p.copy(openings = p.openings.map { it.copy(review = Review.PENDING) }) }; app.page = Page.SIDE; rest(); picture(a, "side by side")
+    }
+
     @Test fun `what is no drawing is refused in words`() {
         val (_, a, app) = start(); a.holderPhone().bring(app, offer(a, "notes.txt", "hello".toByteArray()), false); until("the refusal") { app.problem != null }; assertTrue("PDF, PNG and JPEG" in app.problem!!); assertNull(app.project)
     }

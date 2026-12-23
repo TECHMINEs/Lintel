@@ -6,7 +6,7 @@ import kotlin.math.*
 enum class ScaleFrom { NOTHING, DOORS, PERSON }
 
 /** One plan and everything decided about it. It never changes: each change makes a new one, which is what makes undoing certain. */
-data class Project(val name: String, val drawing: String, val millimetresPerPixel: Double = 0.0, val scaleFrom: ScaleFrom = ScaleFrom.NOTHING, val scaleChecked: Boolean = false, val isPhoto: Boolean = false, /** Lines whose real lengths a person gave, and which agree with the scale. */ val measured: List<Segment> = emptyList(), val openings: List<Opening> = emptyList(),
+data class Project(val name: String, val drawing: String, val millimetresPerPixel: Double = 0.0, val scaleFrom: ScaleFrom = ScaleFrom.NOTHING, val scaleChecked: Boolean = false, val isPhoto: Boolean = false, /** The list of sizes this was drawn from, when there was no drawing. */ val list: String? = null, /** Lines whose real lengths a person gave, and which agree with the scale. */ val measured: List<Segment> = emptyList(), val openings: List<Opening> = emptyList(),
                    val rules: Rules = Rules(), val prices: Map<String, Money> = emptyMap(), val supplier: Supplier = Supplier(), val firm: String = "", val client: String = "", val discount: BigDecimal = BigDecimal.ZERO, val gst: BigDecimal = BigDecimal(18), val gstConfirmed: Boolean = false) {
     val order by lazy { Order(openings, rules, prices) }
     val issues by lazy { Issue.of(this) }
@@ -81,6 +81,8 @@ data class Issue(val title: String, val detail: String, val fix: Fix, val holdsU
             if (unsure.isNotEmpty()) add(Issue(many(unsure.size, "find might not be a door", "finds might not be doors"), "They are left out until you say.", Fix.LOOK, ALL, unsure.map { it.id }))
             if (open.isNotEmpty()) add(Issue(many(open.size, "door hasn't been checked", "doors haven't been checked"), "Look at each on the plan: its size, and which way it hangs.", Fix.ACCEPT, setOf(Document.ORDER, Document.CUTTING, Document.ROWS), open.map { it.id }))
             for (o in live) o.siteGap(p.rules)?.let { add(Issue("${name(o)} doesn't fit its opening", "$it.", Fix.SITE, ALL, listOf(o.id))) }
+            val bare = live.filter { (it.door.kind == Kind.SINGLE || it.door.kind == Kind.UNEQUAL) && it.hand == null && !it.door.bothWays && !it.hungOnSite }
+            if (bare.isNotEmpty()) add(Issue(many(bare.size, "door has no hinge side", "doors have no hinge side"), "Set which side the hinges are on, or say on the list that the site decides.", Fix.ACCEPT, setOf(Document.ORDER, Document.ROWS), bare.map { it.id }))
             if (live.isEmpty() && unsure.isEmpty()) add(Issue("There are no doors on this order", "Add doors by hand, or measure something so that Lintel can look again.", Fix.MEASURE, ALL))
             if (!p.rules.confirmed) add(Issue("Your workshop's sizes haven't been confirmed", "Leaves and frames are worked out from common ones.", Fix.WORKSHOP, setOf(Document.ORDER, Document.CUTTING)))
             if (p.order.cutting.tooLong.isNotEmpty()) add(Issue("Some pieces are longer than any timber you buy", "The longest is ${p.order.cutting.tooLong.max().roundToInt()} mm.", Fix.WORKSHOP, setOf(Document.CUTTING)))

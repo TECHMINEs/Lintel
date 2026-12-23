@@ -25,7 +25,7 @@ enum class Review { PENDING, ACCEPTED, REJECTED }
 
 /** One door, as it was read and as a person left it. Nothing that was read is ever overwritten. */
 data class Opening(val id: Int, val read: Door, val drawnWidth: Double, val byHand: Boolean = false, val review: Review = Review.PENDING, val changed: Door? = null, val tag: String = "", val into: String = "", val make: String = "",
-                   val width: Double? = null, val height: Double? = null, val site: Double? = null, val siteKept: Boolean = false, val note: String = "") {
+                   val width: Double? = null, val height: Double? = null, val site: Double? = null, val siteKept: Boolean = false, val note: String = "", /** Which side it hinges on is settled in the building. */ val hungOnSite: Boolean = false) {
     val door get() = changed ?: read
     val hand get() = door.hand
     val isUnsure get() = review == Review.PENDING && read.confidence < 0.75 && door.kind != Kind.LIFT
@@ -57,6 +57,10 @@ data class Line(val tag: String, val kind: Kind, val width: Double, val height: 
     val quantity get() = doors.size
     val clockwise get() = doors.count { it.hand == Closing.CLOCKWISE }
     val anticlockwise get() = doors.count { it.hand == Closing.ANTICLOCKWISE }
+    val unhanded get() = quantity - clockwise - anticlockwise
+    /** What to say of doors without a hand, or null when every one has a hand or is of a kind that has none. */
+    val withoutHand: String? get() = if (unhanded == 0 || (kind != Kind.SINGLE && kind != Kind.UNEQUAL)) null else if (doors.all { it.door.bothWays }) "swings both ways"
+        else (if (unhanded < quantity) "$unhanded " else "") + if (doors.count { it.hand == null } == doors.count { it.hungOnSite }) "hung on site" else "without a hand"
     val boughtIn get() = kind == Kind.SLIDING || kind == Kind.LIFT
     val key get() = "$tag|${kind.name}|${width.roundToInt()}x${height.roundToInt()}|$make"
     val name get() = tag.ifEmpty { "No tag" }

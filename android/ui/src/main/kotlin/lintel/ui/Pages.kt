@@ -38,12 +38,13 @@ fun HomePage(app: App) = Scrolled {
         Mark(Modifier.size(44.dp)); Title("Lintel", Modifier.weight(1f), 30); SignButton(Sign.SETTINGS, "Settings", { app.page = Page.SETTINGS })
     }
     Card {
-        Title("Open a floor plan"); Words("Lintel finds the doors on it, and you check them before anything is ordered.")
+        Title("From a plan or a list to a door order"); Words("Lintel finds the doors on a drawing, or reads a list of sizes, and you check them before anything is ordered.")
         Solid("Choose a file", { app.phone.choose(Source.FILES) }, sign = Sign.FILE)
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             if (app.phone.hasCamera) Plain("Camera", { app.phone.choose(Source.CAMERA) }, sign = Sign.CAMERA)
             Plain("Photos", { app.phone.choose(Source.PHOTOS) }, sign = Sign.PHOTO); Plain("Sample", app::takeSample, sign = Sign.SAMPLE)
         }
+        Plain("Type or paste a list of sizes", app::startList, Modifier.fillMaxWidth(), sign = Sign.LIST)
         Words("PDF, PNG or JPEG. Everything stays on this phone.", color = ink.dim, size = 14)
     }
     if (app.plans.isNotEmpty()) Title("Your plans", size = 20)
@@ -122,18 +123,19 @@ fun CornersPage(app: App) {
 }
 
 /** What still has to be settled, and which papers it holds up. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CheckPage(app: App) {
     val p = app.project ?: return; val issues = p.issues
     Scrolled {
         Title(if (issues.none { it.holdsUp.isNotEmpty() }) "Everything is settled" else "What is left to settle", size = 24)
         val sure = p.openings.count { it.isOrdered && it.review != Review.ACCEPTED }
-        if (sure > 1) Card { Words("$sure doors look right to Lintel and nobody has checked them. Look over the plan first. The doubtful ones are never swept along."); Plain("Accept all $sure", { app.change("Accept all") { it.acceptAll() }; app.phone.feel(Touch.DONE) }, sign = Sign.TICK) }
+        if (sure > 1) Card { Words("$sure doors look right to Lintel and nobody has checked them. Look over the plan first. The doubtful ones are never swept along."); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Plain("Check them side by side", { app.page = Page.SIDE }, active = true); Plain("Accept all $sure", { app.change("Accept all") { it.acceptAll() }; app.phone.feel(Touch.DONE) }, sign = Sign.TICK) } }
         for (i in issues) Card {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Icon(Sign.WARN, if (i.holdsUp.isEmpty()) ink.dim else ink.redText, Modifier.padding(top = 2.dp)); Words(i.title, color = ink.strong, size = 17, weight = FontWeight.SemiBold) }
             Words(i.detail)
             Words(if (i.holdsUp.isEmpty()) "Worth doing, but it holds nothing up." else if (i.holdsUp.size == Document.entries.size) "Holds up every paper." else "Holds up: ${i.holdsUp.joinToString(", ") { it.title.lowercase() }}.", color = ink.dim, size = 14)
-            Plain(when (i.fix) { Fix.MEASURE -> "Measure"; Fix.LOOK, Fix.ACCEPT -> if (i.doors.size == 1) "Look at it" else "Look at them"; Fix.SITE -> "Decide"; Fix.WORKSHOP -> "Open the workshop"; Fix.PRICE -> "Give a price"; Fix.TERMS -> "Fill it in" }, { app.fix(i) }, active = i == issues.first())
+            Plain(when (i.fix) { Fix.MEASURE -> "Measure"; Fix.LOOK, Fix.ACCEPT -> if (i.doors.size == 1) "Look at it" else "Look at them"; Fix.SITE -> "Decide"; Fix.WORKSHOP -> "Open the workshop"; Fix.PRICE -> "Give a price"; Fix.TERMS -> "Fill it in" }, { app.fix(i) }, active = i == issues.first() && sure < 2)
         }
     }
 }
