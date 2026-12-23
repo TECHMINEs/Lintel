@@ -91,7 +91,7 @@ struct DoorPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) { if let t = o.tag { TagChip(text: t, filled: true) }; Text(o.tag == nil ? "Door \(o.id)" : o.door.kind.title).font(.text(15, .medium)).foregroundStyle(Ink.dim).lineLimit(1) }
                 Text(verbatim: "\(Int(s.width)) × \(Int(s.height))").font(.display(28, .title)).foregroundStyle(s.widthFrom.isSure ? Ink.white : Ink.redText).lineLimit(1).minimumScaleFactor(0.6).accessibilityLabel("\(Int(s.width)) by \(Int(s.height)) millimetres")
-                Text(o.hand.map { HandNaming.plain($0) } ?? (o.door.doubleAction ? "Swings both ways" : "Has no hand")).font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim).lineLimit(isLarge ? nil : 2)
+                Text(o.hand.map { HandNaming.plain($0) } ?? (o.door.doubleAction ? "Swings both ways" : o.isHungOnSite ? "Which way it hangs is settled on site" : "Has no hand")).font(.text(13, .regular, .footnote)).foregroundStyle(Ink.dim).lineLimit(isLarge ? nil : 2)
             }
             if !isLarge { Spacer(minLength: 0) }
             steps {

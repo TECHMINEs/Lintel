@@ -157,6 +157,8 @@ public struct Opening: Identifiable, Hashable, Sendable {
     public var scheduled: ScheduleRow?
     /// It comes from a list of sizes, and `scheduled` is its line there.
     public var isListed = false
+    /// Which side it hinges on is settled in the building, so nobody is asked for it here.
+    public var isHungOnSite = false
     public var decision = Decision()
     public var addedByHand = false
     /// The sheet it is on, counted from 0, and how many floors that sheet stands for.

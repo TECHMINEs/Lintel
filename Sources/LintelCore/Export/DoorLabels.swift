@@ -37,13 +37,13 @@ public enum DoorLabels {
                 pen.text(l.isBoughtIn ? "Sliding, bought in" : "Leaf " + OrderExport.leafText(l, order.rules), x + 8, y + 41, 8.5, color: Pen.soft, width: w - 84)
             }
             let place = [o.from.map { "From \($0)" }, o.into.map { "opens into \($0)" }].compactMap { $0 }.joined(separator: ", ")
-            pen.text(place.isEmpty ? "Room not named on the plan" : place.prefix(1).uppercased() + place.dropFirst(), x + 8, y + 24, 8.5, width: w - 84)
+            pen.text(place.isEmpty ? (o.isListed ? "Room not given" : "Room not named on the plan") : place.prefix(1).uppercased() + place.dropFirst(), x + 8, y + 24, 8.5, width: w - 84)
             if let c = o.hand {
                 pen.text(o.door.kind == .unequal ? "Wide leaf. \(HandNaming.plain(c))" : HandNaming.plain(c), x + 8, y + 12, 7, color: Pen.soft, width: w - 84)
                 pen.swing(c, x + w - 62, y + 38, 38)
                 pen.whole(naming.mark(c), x + w - 43, y + 16, naming.mark(c).count == 1 ? 15 : 10, font: fonts.display, color: Pen.red, center: true, width: 74)
             } else {
-                pen.text(o.door.kind == .sliding ? "Slides" : o.door.kind == .double ? "Even pair" : o.door.doubleAction ? "Swings both ways" : "No hand yet", x + w - 43, y + 40, 8.5, font: fonts.strong, center: true)
+                pen.text(o.door.kind == .sliding ? "Slides" : o.door.kind == .double ? "Even pair" : o.door.doubleAction ? "Swings both ways" : o.isHungOnSite ? "Hung on site" : "No hand yet", x + w - 43, y + 40, 8.5, font: fonts.strong, center: true)
             }
         }
         ctx.endPDFPage()

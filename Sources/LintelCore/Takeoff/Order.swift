@@ -58,6 +58,9 @@ public struct OrderLine: Identifiable, Hashable, Sendable {
     public var clockwise = 0
     public var anticlockwise = 0
     public var unhanded = 0
+    /// How many of those are hung as the building decides.
+    public var hungOnSite = 0
+    public var bothWays = false
     public var openings: [Int] = []
     /// How many of each opening there are, across the floors its sheet stands for.
     public var each: [Int: Int] = [:]
@@ -70,6 +73,14 @@ public struct OrderLine: Identifiable, Hashable, Sendable {
 
     public var quantity: Int { clockwise + anticlockwise + unhanded }
     public var amount: Money? { rate.known.map { $0 * quantity } }
+    /// How many have a hand, one way or the other.
+    public var handed: Int { clockwise + anticlockwise }
+    /// What to say of the rest. Nil when every door has a hand, or is of a kind that has none.
+    public var withoutHand: String? {
+        guard unhanded > 0, kind == .single || kind == .unequal else { return nil }
+        if bothWays { return "swings both ways" }
+        return (handed > 0 ? "\(unhanded) " : "") + (hungOnSite == unhanded ? "hung on site" : "without a hand")
+    }
 
     /// Leaf sizes in whole millimetres, rounded down so that rounding never makes a leaf too big. The wide leaf comes first.
     public func leaves(_ r: ShopRules) -> [(width: Double, height: Double)] {
@@ -121,8 +132,9 @@ public struct Order: Sendable {
             switch o.hand {
             case .clockwise: line.clockwise += o.count
             case .anticlockwise: line.anticlockwise += o.count
-            case nil: line.unhanded += o.count
+            case nil: line.unhanded += o.count; if o.isHungOnSite { line.hungOnSite += o.count }
             }
+            if door.doubleAction { line.bothWays = true }
             line.openings.append(o.id)
             line.each[o.id] = o.count
             lines[key] = line

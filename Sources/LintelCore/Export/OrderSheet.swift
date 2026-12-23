@@ -45,18 +45,20 @@ public enum OrderSheet {
             p.y -= 62
             heads()
             for l in order.lines {
-                p.need(l.make == nil ? 21 : 31, again: heads)
+                // Doors without a hand are never the reason to leave out those that have one.
+                let below = [l.make, l.handed > 0 ? l.withoutHand : nil].compactMap { $0 }.joined(separator: ", ")
+                p.need(below.isEmpty ? 21 : 31, again: heads)
                 pen.text(l.tag ?? "no tag", cols[0].x, p.y, 10, font: fonts.strong, color: l.tag == nil ? Pen.soft : Pen.ink, width: 42)
                 pen.text(l.kind.title, cols[1].x, p.y, 9.5, width: 80)
                 pen.text(l.sizeText + (l.heightAssumed ? "*" : ""), cols[2].x, p.y, 9.5)
                 pen.text(OrderExport.leafText(l, r), cols[3].x, p.y, 9.5, width: 118)
-                if l.unhanded == 0 {
+                if l.unhanded == 0 || l.handed > 0 {
                     pen.text(l.clockwise == 0 ? "–" : "\(l.clockwise)", cols[4].x, p.y, 9.5, right: true)
                     pen.text(l.anticlockwise == 0 ? "–" : "\(l.anticlockwise)", cols[5].x, p.y, 9.5, right: true)
-                } else { pen.text("no hand", cols[5].x, p.y, 9, color: Pen.soft, right: true) }
+                } else { pen.text(l.withoutHand ?? "no hand", cols[5].x, p.y, 9, color: Pen.soft, right: true) }
                 pen.text("\(l.quantity)", cols[6].x, p.y, 10, font: fonts.strong, right: true)
                 if priced { pen.text(l.amount?.text() ?? "no price", cols[7].x, p.y, 9.5, color: l.amount == nil ? Pen.soft : Pen.ink, right: true) }
-                if let m = l.make { p.y -= 11; pen.text(m, cols[1].x, p.y, 8, color: Pen.soft, width: 300) }
+                if !below.isEmpty { p.y -= 11; pen.text(below, cols[1].x, p.y, 8, color: Pen.soft, width: 300) }
                 p.y -= 7; pen.line(margin, p.y, right, p.y); p.y -= 14
             }
             if priced {

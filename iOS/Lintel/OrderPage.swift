@@ -64,7 +64,7 @@ private struct LineRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) { Text(l.tag ?? "No tag").font(.text(17, .semibold)).foregroundStyle(l.tag == nil ? Ink.dim : Ink.white); Text(l.kind.title).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) }
                 Text(verbatim: "\(Int(l.width)) × \(Int(l.height))\(l.heightAssumed ? " *" : "")").font(.figure()).foregroundStyle(Ink.white)
-                Text(hands).font(.text(14, .regular, .footnote)).foregroundStyle(l.unhanded > 0 && !l.isBoughtIn ? Ink.redText : Ink.body)
+                Text(hands).font(.text(14, .regular, .footnote)).foregroundStyle(l.unhanded > l.hungOnSite && !l.isBoughtIn && l.withoutHand != nil ? Ink.redText : Ink.body)
                 if let m = l.make { Text(m).font(.text(14, .regular, .footnote)).foregroundStyle(Ink.dim) }
                 if l.heightAssumed { Text("* Your usual height. The drawing gives none.").font(.text(12, .regular, .caption)).foregroundStyle(Ink.dim) }
             }
@@ -77,11 +77,11 @@ private struct LineRow: View {
         .accessibilityElement(children: .combine)
     }
     private var hands: String {
-        if l.clockwise + l.anticlockwise == 0 { return l.isBoughtIn ? "Bought in complete" : l.kind == .double ? "Pair, no hand" : "No hand" }
+        if l.clockwise + l.anticlockwise == 0 { return l.isBoughtIn ? "Bought in complete" : l.kind == .double ? "Pair, no hand" : l.withoutHand.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "No hand" }
         var out: [String] = []
         if l.clockwise > 0 { out.append(project.naming.count(l.clockwise, .clockwise)) }
         if l.anticlockwise > 0 { out.append(project.naming.count(l.anticlockwise, .anticlockwise)) }
-        if l.unhanded > 0 { out.append("\(l.unhanded) without a hand") }
+        if let rest = l.withoutHand { out.append(rest) }
         // A number is never left at the end of a line without its word.
         return out.map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }.joined(separator: ", ")
     }

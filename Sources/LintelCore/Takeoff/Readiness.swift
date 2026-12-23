@@ -138,8 +138,8 @@ enum Readiness {
                 out.append(Issue(id: "height|\(s.id)", need: .height, sheet: s.id, title: "\(n(short.count, "door has", "doors have")) no height\(at(s))", detail: "The drawing gives none, so your usual \(Int(t.setup.rules.usualHeight)) mm is filled in.",
                                  advice: "Confirm that height, or type the right one.", fix: .height, openings: short))
             }
-            let handless = live.filter { ($0.door.kind == .single || $0.door.kind == .unequal) && !$0.door.doubleAction && $0.hand == nil }
-            if !handless.isEmpty, plan.drawing.list?.handsLater != true {
+            let handless = live.filter { ($0.door.kind == .single || $0.door.kind == .unequal) && !$0.door.doubleAction && $0.hand == nil && !$0.isHungOnSite }
+            if !handless.isEmpty {
                 out.append(Issue(id: "hand|\(s.id)", need: .hand, sheet: s.id, title: "\(n(handless.count, "door has", "doors have")) no hinge side\(at(s))", detail: "It can't be told from the drawing.", advice: "Set which side the hinges are on.", fix: .look, openings: handless.map(\.id)))
             }
             let apart = Dictionary(grouping: mine.filter { if case .otherScale = $0.exclusion { true } else { false } }, by: { $0.otherScale ?? "" })

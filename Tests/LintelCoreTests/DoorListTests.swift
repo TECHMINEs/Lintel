@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 import Testing
 @testable import LintelCore
 
@@ -122,6 +123,17 @@ import Testing
     @Test func handsCanWaitForTheSite() throws {
         let l = DoorList("900x2100 3 nos"), t = { (l: DoorList) in Takeoff(project: "T", sheets: [.init(name: "List", plan: Plan.read(try! l.drawing()))], setup: .ready()) }
         #expect(!t(l).isFinal(.order) && t(l.leavingHands(true)).isFinal(.order) && !t(l.leavingHands(true).leavingHands(false)).isFinal(.order))
+    }
+
+    /// Three to the left, one to the right and six nobody has decided on: none of the ten may get lost on the way to the paper.
+    @Test func knownHandsAreNeverLostAmongUnknownOnes() throws {
+        let list = DoorList("D2 900x2100 10 nos 3L 1R (checked)").calling(left: .clockwise)
+        let t = Takeoff(project: "T", sheets: [.init(name: "List", plan: Plan.read(try list.leavingHands(true).drawing()))], setup: .ready()), l = try #require(t.order.lines.first)
+        #expect(l.clockwise == 3 && l.anticlockwise == 1 && l.withoutHand == "6 hung on site" && t.isFinal(.order))
+        let open = Takeoff(project: "T", sheets: [.init(name: "List", plan: Plan.read(try list.drawing()))], setup: .ready())
+        #expect(open.order.lines[0].withoutHand == "6 without a hand" && !open.isFinal(.order))
+        let page = try #require(PDFDocument(data: OrderSheet.pdf(t))?.string)
+        #expect(page.contains("6 hung on site"), "\(page.prefix(600))")
     }
 
     @Test func aMistakenNumberDoesNotFillTheMemory() { #expect(throws: ImportError.self) { try DoorList("900x2100 99999 nos (checked)").drawing() } }

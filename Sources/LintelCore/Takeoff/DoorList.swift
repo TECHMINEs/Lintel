@@ -448,6 +448,7 @@ extension Plan {
                 var o = Opening(door: list.door(p, at: y, id: out.count + 1), tag: l.tag, drawnWidth: l.width.rounded(), into: l.into)
                 o.scheduled = ScheduleRow(tag: l.tag ?? "", width: l.width.rounded(), height: l.height.rounded(), quantity: l.quantity, make: l.make)
                 o.isListed = true
+                o.isHungOnSite = list.handsLater && o.hand == nil && (l.kind == .single || l.kind == .unequal)
                 if l.question == nil { o.review = .accepted }
                 out.append(o)
             }

@@ -135,8 +135,9 @@ private struct HandQuestion: View {
             HStack(spacing: 10) {
                 ForEach(Closing.allCases, id: \.self) { c in
                     Button { change(list.calling(left: c)); Touch.pick() } label: {
-                        VStack(spacing: 6) { SwingGlyph(kind: .single, closing: c, wall: Ink.white).frame(height: 62); Text(HandNaming.plain(c)).font(.text(13, .medium, .footnote)).multilineTextAlignment(.center).foregroundStyle(list.left == c ? Color.black : Ink.white) }
-                            .frame(maxWidth: .infinity).padding(10).background(list.left == c ? Ink.red.opacity(0.9) : Ink.raised).overlay(Rectangle().strokeBorder(list.left == c ? Ink.red : Ink.stroke))
+                        VStack(spacing: 6) { SwingGlyph(kind: .single, closing: c, wall: Ink.white).frame(height: 62); Text(HandNaming.plain(c)).font(.text(13, .medium, .footnote)).multilineTextAlignment(.center).foregroundStyle(Ink.white) }
+                            .frame(maxWidth: .infinity).padding(10).background(Ink.raised).overlay(Rectangle().strokeBorder(list.left == c ? Ink.red : Ink.stroke, lineWidth: list.left == c ? 3 : 1))
+                            .overlay(alignment: .topTrailing) { if list.left == c { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.black).frame(width: 26, height: 26).background(Ink.red) } }
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("left is \(c.rawValue)").accessibilityAddTraits(list.left == c ? .isSelected : [])
                 }

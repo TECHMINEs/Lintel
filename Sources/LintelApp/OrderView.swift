@@ -104,8 +104,8 @@ struct OrderView: View {
                     },
                     leaf: Text(leaf(l, o.rules)).font(.figure(12)).foregroundStyle(Ink.dim),
                     hands: HStack(spacing: 0) {
-                        if l.unhanded == 0 { count(l.clockwise).frame(width: 92, alignment: .trailing); count(l.anticlockwise).frame(width: 112, alignment: .trailing) }
-                        else { Text("no hand").foregroundStyle(Ink.dim).frame(width: 204, alignment: .trailing) }
+                        if l.unhanded == 0 || l.handed > 0 { count(l.clockwise).frame(width: 92, alignment: .trailing); count(l.anticlockwise).frame(width: 112, alignment: .trailing) }
+                        else { Text(l.withoutHand ?? "no hand").foregroundStyle(Ink.dim).frame(width: 204, alignment: .trailing) }
                     },
                     quantity: Text("\(l.quantity)").font(.display(20)).foregroundStyle(Ink.white),
                     each: PriceButton(project: project, l: l),
