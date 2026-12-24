@@ -8,7 +8,7 @@ import { type Named, type Project, NotAPlan, newProject, openProject, saveProjec
  * What is open, what is chosen, and what was before. Every change goes through `change`, so that each of them can be undone, is saved on this computer by
  * itself, and says what was lost by it.
  */
-export type Kind = 'room' | 'wall' | 'opening' | 'item' | 'column' | 'corner';
+export type Kind = 'room' | 'wall' | 'opening' | 'item' | 'column' | 'corner' | 'line';
 export interface Chosen { kind: Kind; id: string }
 export type Tool = 'select' | 'pan' | 'wall' | 'line' | 'door' | 'double' | 'slide' | 'window' | 'gap' | 'measure' | 'scale' | 'square' | 'column' | 'duct' | 'place' | 'note';
 export type Tab = 'brief' | 'below' | 'room' | 'furniture' | 'checks' | 'sheet' | 'show';
@@ -87,7 +87,7 @@ class Office {
   say(words: string, bad = false, undo = false): void { this.message = { words, bad, at: Date.now(), undo }; this.tell(); }
   choose(...c: Chosen[]): void { this.chosen = c; const k = c[0]?.kind; if (k && this.tab !== 'room' && !(k === 'item' && this.tab === 'furniture')) this.tab = 'room'; this.tell(); }
   use(tool: Tool, placing: string | null = null): void { this.tool = tool; this.placing = placing; if (tool !== 'select') this.chosen = []; this.tell(); }
-  private prune(): void { const p = this.plan, has: Record<Kind, { id: string }[]> = { room: p.rooms, wall: p.walls, opening: p.openings, item: p.items, column: p.columns, corner: p.corners }; this.chosen = this.chosen.filter((c) => has[c.kind].some((x) => x.id === c.id)); if (this.compare && !this.project.plans.some((n) => n.id === this.compare)) this.compare = null; }
+  private prune(): void { const p = this.plan, has: Record<Kind, { id: string }[]> = { room: p.rooms, wall: p.walls, opening: p.openings, item: p.items, column: p.columns, corner: p.corners, line: this.named.lines ?? [] }; this.chosen = this.chosen.filter((c) => has[c.kind].some((x) => x.id === c.id)); if (this.compare && !this.project.plans.some((n) => n.id === this.compare)) this.compare = null; }
 
   // Kept on this computer after every change, so that closing the window in the middle of work loses nothing.
   keep(): void { if (this.sealed) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.keepNow(), 250); }
@@ -107,7 +107,9 @@ class Office {
     try { this.project = openProject(raw).project; return 'back'; }
     catch (e) { if (!(e instanceof NotAPlan)) throw e; try { localStorage.setItem(`${KEY}-broken`, raw); } catch { /* there is no room for a second copy */ } return 'broken'; }
   }
-  open(p: Project): void { this.past.push({ project: this.project, words: 'Open another project' }); this.next = []; this.project = p; this.chosen = []; this.compare = null; this.message = null; this.keep(); this.tell(); }
+  /** Counts the projects that were opened or begun, so that one isn’t saved over the file of another. */
+  opened = 0;
+  open(p: Project): void { this.opened++; this.past.push({ project: this.project, words: 'Open another project' }); this.next = []; this.project = p; this.chosen = []; this.compare = null; this.message = null; this.keep(); this.tell(); }
 }
 const KEY = 'roomwright-2';
 export const office = new Office();

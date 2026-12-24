@@ -1,5 +1,5 @@
 import { type Piece, pieceOf } from '../engine/catalogue.ts';
-import { type Mark, furniture, labels, measures, shell, wallShape } from '../engine/draw.ts';
+import { type Mark, furniture, labels, measures, ownLines, shell, wallShape } from '../engine/draw.ts';
 import { Cannot, chain, changeOpening, drawWall, moveCorner, moveWall, putOpening, reach, usual, wallNear } from '../engine/edit.ts';
 import { type Point, add, between, clamp, corners, cross, dot, far, inside, less, onLine, times, turn, unit } from '../engine/geometry.ts';
 import { type Item, type OpeningKind, type Plan, type Space, copy, ends, envelope, newID, placeOf, spaces, wallOf } from '../engine/plan.ts';
@@ -71,7 +71,7 @@ export class Stage {
     if (look.furniture) for (const m of furniture(p, office.own)) this.mark(m, c, 1 / k);
     g.globalAlpha = faint ? 0.75 : 1; for (const m of shell(p)) this.mark(m, c, 1 / k); g.globalAlpha = 1;
     this.marksOf(c, 1 / k);
-    const text: Mark[] = [...labels(p, { unit: office.project.unit, names: look.names, areas: false, sizes: look.sizes, furniture: true, floors: true }, all), ...(look.measures ? measures(p, office.project.unit) : [])]; for (const m of text) this.mark(m, c, 1 / k);
+    const text: Mark[] = [...labels(p, { unit: office.project.unit, names: look.names, areas: false, sizes: look.sizes, furniture: true, floors: true }, all), ...(look.measures ? [...measures(p, office.project.unit), ...ownLines(office.named.lines ?? [], office.project.unit)] : [])]; for (const m of text) this.mark(m, c, 1 / k);
     this.pins(c, 1 / k); this.live(c, 1 / k); g.setTransform(r, 0, 0, r, 0, 0);
   }
   private pins(c: Palette, dot1: number): void { const g = this.g; (office.named.pins ?? []).forEach((n, i) => { const r = 11 * dot1, y = n.y - r * 1.55; g.globalAlpha = n.done ? 0.5 : 1; g.beginPath(); g.moveTo(n.x, n.y); g.arc(n.x, y, r, Math.PI * 0.75, Math.PI * 0.25); g.closePath(); g.fillStyle = n.done ? c.size : c.live; g.fill(); g.strokeStyle = isDark() ? '#0f1412' : '#fff'; g.lineWidth = dot1 * 1.5; g.stroke(); g.fillStyle = isDark() ? '#0f1412' : '#fff'; g.font = `700 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n.done ? '✓' : String(i + 1), n.x, y + dot1 * 0.5); g.globalAlpha = 1; }); }
@@ -104,6 +104,7 @@ export class Stage {
       if (x.kind === 'wall') { const w = wallOf(p, x.id); if (!w) return; g.beginPath(); if (w.kind === 'none') { const [a, b] = ends(p, w); g.lineWidth = dot1 * 4; this.path([a, b], false); g.stroke(); } else { this.path(wallShape(p, w)); g.fillStyle = c.chosen; g.globalAlpha = strong ? 0.85 : 0.4; g.fill(); } }
       else if (x.kind === 'opening') { const o = p.openings.find((y) => y.id === x.id), q = o && placeOf(p, o); if (!q) return; const n = times(turn(q.along), q.thick / 2 + 40); g.beginPath(); this.path([add(q.from, n), add(q.to, n), less(q.to, n), less(q.from, n)]); g.stroke(); if (strong && !office.sealed) for (const e of [q.from, q.to]) this.handle(e, c, dot1); }
       else if (x.kind === 'item') { const i = p.items.find((y) => y.id === x.id); if (!i) return; g.beginPath(); this.path(corners({ ...i, w: i.w + 60, h: i.h + 60 })); g.stroke(); if (strong && office.chosen.length === 1 && !office.sealed) { this.handle(this.turner(i), c, dot1, true); for (const q of corners(i)) this.handle(q, c, dot1); } }
+      else if (x.kind === 'line') { const l = office.named.lines?.find((y) => y.id === x.id); if (!l) return; g.lineWidth = dot1 * 3; g.beginPath(); this.path([l.a, l.b], false); g.stroke(); }
       else if (x.kind === 'column') { const i = p.columns.find((y) => y.id === x.id); if (!i) return; g.beginPath(); this.path(corners({ ...i, w: i.w + 60, h: i.h + 60, a: 0 })); g.stroke(); }
       g.globalAlpha = 1;
     };
@@ -132,6 +133,7 @@ export class Stage {
   // Finding what is under the pointer. Small things come before large ones.
   at(q: Point): Chosen | null {
     const p = office.plan, r = 7 / this.eye.k;
+    if (office.look.measures) for (const l of office.named.lines ?? []) if (onLine(q, l.a, l.b).away < r * 0.8) return { kind: 'line', id: l.id };
     for (const o of p.openings) { const x = placeOf(p, o); if (!x) continue; const l = onLine(q, x.from, x.to); if (l.away < Math.max(x.thick / 2, r)) return { kind: 'opening', id: o.id }; }
     const near = wallNear(p, q, Math.max(60, r)), w = near && near.away <= Math.max(near.wall.thick / 2, r * 0.8) ? near.wall : null, none = p.walls.filter((x) => x.kind === 'none').find((x) => onLine(q, ...ends(p, x)).away < r);
     const item = office.look.furniture ? [...p.items].reverse().find((i) => inside(q, corners(i))) : undefined;
@@ -189,7 +191,7 @@ export class Stage {
     }
     const n = this.snapTo(q, this.line.at(-1) ?? null, e.altKey), at = n.at;
     if (t === 'wall' || t === 'line') { const from = this.line.at(-1); if (!from) this.line = [at]; else { const to = this.typedEnd(from, at) ?? at; this.wall(from, to, n.corner); } this.draw(); return; }
-    if (t === 'measure') { if (this.line.length) { this.taken.push([this.line[0], at]); this.line = []; } else { this.line = [at]; } this.draw(); return; }
+    if (t === 'measure') { if (this.line.length) { this.taken.push([this.line[0], at]); this.line = []; office.tell(); } else { this.line = [at]; } this.draw(); return; }
     if (t === 'scale') { const raw = e.altKey ? q : straight(q, this.line[0] ?? null, 9 / this.eye.k); if (this.line.length) { const a = this.line[0]; this.line = []; if (far(a, raw) * this.eye.k > 8) this.onScale?.(a, raw); } else this.line = [raw]; this.draw(); return; }
     if (t === 'square') { this.line.push(q); if (this.line.length === 4) { const c = this.line; this.endLine(); this.onSquare?.(c); } this.draw(); return; }
     if (t === 'place' && office.placing) { const i = this.ghost(q); if (i) { const id = newID(); if (office.edit(`Put in ${i.name.toLowerCase()}`, (p) => ({ ...p, items: [...p.items, { ...i, id }] })) && !e.shiftKey) { office.tool = 'select'; office.placing = null; office.chosen = [{ kind: 'item', id }]; office.tell(); } } return; }
@@ -237,7 +239,10 @@ export class Stage {
     if (e.key === 'Escape') { if (this.line.length) { this.endLine(); return true; } if (this.taken.length && office.tool === 'measure') { this.taken = []; } if (office.tool !== 'select') { office.use('select'); return true; } if (office.chosen.length) { office.choose(); return true; } return false; }
     return false;
   }
-  clearMeasures(): void { this.taken = []; this.draw(); }
+  clearMeasures(): void { this.taken = []; this.draw(); office.tell(); }
+  get measured(): number { return this.taken.length; }
+  /** What was measured becomes part of the plan and of its sheet. */
+  keepMeasures(): void { const add_ = this.taken.filter(([a, b]) => far(a, b) > 30).map(([a, b]) => ({ id: newID(), a: { x: Math.round(a.x * 10) / 10, y: Math.round(a.y * 10) / 10 }, b: { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10 } })); this.taken = []; if (add_.length) office.change('Keep a measure', (p) => ({ ...p, plans: p.plans.map((n) => (n.id === p.now ? { ...n, lines: [...(n.lines ?? []), ...add_], fresh: undefined } : n)) })); this.draw(); }
 }
 export const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
 /** Straight on in one of the two directions when it is nearly so. */

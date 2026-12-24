@@ -1,6 +1,7 @@
 import { type Piece, PIECES } from './catalogue.ts';
 import { THICK, type Item, type Opening, type Plan, type Room, cornerAt, emptyPlan, ends, newID, settled, spaces } from './plan.ts';
 import { type Point, dot, inside, less, onLine, turn, unit as unitOf } from './geometry.ts';
+import type { Own } from './draw.ts';
 import { ROOMS } from './rooms.ts';
 import type { Unit } from './units.ts';
 
@@ -11,7 +12,7 @@ import type { Unit } from './units.ts';
 export interface Underlay { name: string; image: string; w: number; h: number; x: number; y: number; /** Millimetres of the building for one dot of the picture. */ scale: number; turn: number; fade: number; shown: boolean; set: boolean }
 /** Something that somebody wrote at a place on the plan, on site or while looking. */
 export interface Pin { id: string; x: number; y: number; text: string; done: boolean }
-export interface Named { id: string; name: string; plan: Plan; brief: string; about: string; pins?: Pin[]; /** Made from the brief, and nobody has changed anything in it. New layouts may take its place. */ fresh?: boolean }
+export interface Named { id: string; name: string; plan: Plan; brief: string; about: string; pins?: Pin[]; /** Made from the brief, and nobody has changed anything in it. New layouts may take its place. */ fresh?: boolean; /** Lines of measure that somebody put on the plan. */ lines?: Own[] }
 export interface Sheet { client: string; project: string; by: string; number: string; revision: string; date: string; note: string; scale: number; /** Whether a person has chosen the scale. Until then it is the largest usual one that fits. */ own: boolean; paper: 'A4' | 'A3' | 'A2'; north: number; /** From floor to ceiling, in millimetres. Wall areas are worked out with it. */ height: number; /** Whether somebody has typed the height, or it is still assumed. */ known: boolean; /** Doors and windows carry marks, and stand in a list on the sheet. */ marks: boolean; /** The plan that this one is compared with: what is pulled down and what is new is drawn differently. */ against: string }
 /** A side from which the model is looked at. `walls`: 0 low, 1 half, 2 full height. */
 export interface View { id: string; name: string; yaw: number; tilt: number; zoom: number; walls: number; x: number; y: number; stand: boolean }
@@ -58,7 +59,7 @@ export function openProject(text: string): { project: Project; from: 1 | 2 } {
   if (!raw || typeof raw !== 'object') no('it isn’t a Roomwright file.');
   if (raw.version === 1) return { project: fromFirst(raw), from: 1 };
   if (raw.version !== 2) no(typeof raw.version === 'number' && raw.version > 2 ? 'it was made with a newer Roomwright.' : 'it isn’t a Roomwright file.');
-  const pieces = list(raw.pieces ?? [], 'Blocks', 300).map(readPiece), plans = list(raw.plans, 'Plans', 60).map((n): Named => ({ id: str(n.id, 'A plan', 60), name: str(n.name, 'The name of a plan', 80), brief: str(n.brief ?? '', 'A brief', 4000), about: str(n.about ?? '', 'A note', 2000), plan: readPlan(n.plan, pieces), ...(n.pins ? { pins: list(n.pins, 'Notes', 500).map((k) => ({ id: str(k.id, 'A note', 60), x: num(k.x, 'A note'), y: num(k.y, 'A note'), text: str(k.text, 'A note', 500), done: !!k.done })) } : {}), ...(n.fresh ? { fresh: true } : {}) }));
+  const pieces = list(raw.pieces ?? [], 'Blocks', 300).map(readPiece), plans = list(raw.plans, 'Plans', 60).map((n): Named => ({ id: str(n.id, 'A plan', 60), name: str(n.name, 'The name of a plan', 80), brief: str(n.brief ?? '', 'A brief', 4000), about: str(n.about ?? '', 'A note', 2000), plan: readPlan(n.plan, pieces), ...(n.pins ? { pins: list(n.pins, 'Notes', 500).map((k) => ({ id: str(k.id, 'A note', 60), x: num(k.x, 'A note'), y: num(k.y, 'A note'), text: str(k.text, 'A note', 500), done: !!k.done })) } : {}), ...(n.fresh ? { fresh: true } : {}), ...(n.lines ? { lines: list(n.lines, 'Lines of measure', 500).map((k) => { const at = (q: unknown): Point => { const o = (q ?? {}) as Record<string, unknown>; return { x: num(o.x, 'A line of measure'), y: num(o.y, 'A line of measure') }; }; return { id: str(k.id, 'A line of measure', 60), a: at(k.a), b: at(k.b) }; }) } : {}) }));
   if (!plans.length) no('there is no plan in it.');
   const u = raw.underlay as Record<string, unknown> | null | undefined, s = (raw.sheet ?? {}) as Record<string, unknown>, e = emptySheet();
   const underlay: Underlay | null = u ? { name: str(u.name, 'The picture below', 200), image: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]*$/.test(String(u.image)) ? (u.image as string) : no('the picture below is broken.'), w: num(u.w, 'The picture', 1, 30000), h: num(u.h, 'The picture', 1, 30000), x: num(u.x, 'The picture'), y: num(u.y, 'The picture'), scale: num(u.scale, 'The scale', 1e-4, 1e4), turn: num(u.turn ?? 0, 'The picture', -360, 360), fade: num(u.fade ?? 0.5, 'The picture', 0, 1), shown: u.shown !== false, set: !!u.set } : null;

@@ -11,7 +11,7 @@ export type Mark =
   | { t: 'fill'; points: Point[]; holes?: Point[][]; as: string; id?: string }
   | { t: 'line'; points: Point[]; as: string; id?: string }
   | { t: 'text'; at: Point; s: string; as: string; size: number; turn?: number; id?: string };
-export interface Look { unit: Unit; names: boolean; areas: boolean; sizes: boolean; furniture: boolean; floors: boolean; own?: Piece[] }
+export interface Look { unit: Unit; names: boolean; areas: boolean; sizes: boolean; furniture: boolean; floors: boolean; own?: Piece[]; /** The smallest letters that can be read, in millimetres of the building. */ least?: number }
 
 /** The outline of a wall, out to the middle of the walls that it meets, so that corners are full. */
 export function wallShape(p: Plan, w: Wall): Point[] {
@@ -65,21 +65,25 @@ export function labels(p: Plan, look: Look, all: Space[] = spaces(p)): Mark[] {
   for (const s of all) {
     if (!s.room) continue;
     const xs = s.clear.map((q) => q.x), ys = s.clear.map((q) => q.y), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys), square = s.area > w * h * 0.985 && !s.holes.length;
-    const lines: [string, string, number][] = [];
+    let lines: [string, string, number][] = [];
     if (look.names) lines.push([s.room.name, 'name', 1]);
     if (look.sizes) lines.push([square ? `${lengthText(w, look.unit)} × ${lengthText(h, look.unit)}` : areaText(s.area, look.unit), 'size', 0.78]); else if (look.areas) lines.push([areaText(s.area, look.unit), 'size', 0.78]);
     if (!lines.length) continue;
-    const free = heart(s.clear.length > 2 ? s.clear : s.line, s.holes), bw = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }, full = s.area > w * h * 0.97 && !s.holes.length, room = full ? { at: bw, room: Math.min(w, h) / 2 } : free, longest = Math.max(...lines.map(([t, , k]) => t.length * k)), size = Math.max(95, Math.min(260, (Math.min(w, full ? w : room.room * 2.4) * 0.86) / (longest * 0.56), (h * 0.7) / (lines.length * 1.3)));
-    const place = look.furniture ? freePlace(p, s, room.at, longest * 0.56 * size, lines.length * size * 1.25, look.own) : room.at;
-    let y = place.y - ((lines.length - 1) * size * 1.25) / 2;
-    for (const [t, as, k] of lines) { out.push({ t: 'text', at: { x: place.x, y }, s: t, as, size: size * k, id: s.room.id }); y += size * 1.25; }
+    const free = heart(s.clear.length > 2 ? s.clear : s.line, s.holes), middle = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }, full = s.area > w * h * 0.97 && !s.holes.length, room = full ? { at: middle, room: Math.min(w, h) / 2 } : free, least = look.least ?? 95, wide = full ? w : Math.min(w, room.room * 2.4), high = full ? h : Math.min(h, room.room * 2.4);
+    const longest = () => Math.max(...lines.map(([t, , k]) => t.length * k)) * 0.56, fit = (a: number, b: number) => Math.min(260, (a * 0.86) / longest(), (b * 0.7) / (lines.length * 1.3));
+    // In a narrow room the name stands along it. Where two lines are too many, the name is enough.
+    let size = fit(wide, high), turned = false; if (size < Math.max(least, 120) && fit(high, wide) > size * 1.3) { size = fit(high, wide); turned = true; }
+    if (size < least * 0.9 && lines.length > 1) { lines = lines.slice(0, 1); size = fit(wide, high); turned = size < least && fit(high, wide) > size * 1.3; if (turned) size = fit(high, wide); }
+    size = Math.max(least, size); const long = longest() * size, tall = lines.length * size * 1.25, place = look.furniture ? freePlace(p, s, room.at, turned ? tall : long, turned ? long : tall) : room.at;
+    let u = -((lines.length - 1) * size * 1.25) / 2;
+    for (const [t, as, k] of lines) { out.push({ t: 'text', at: turned ? { x: place.x + u, y: place.y } : { x: place.x, y: place.y + u }, s: t, as, size: size * k, id: s.room.id, ...(turned ? { turn: -90 } : {}) }); u += size * 1.25; }
   }
   return out;
 }
 
 /** The place nearest to the middle where a name covers no furniture and no door that swings. Where there is none, the one that covers the least. */
-function freePlace(p: Plan, s: Space, at: Point, w: number, h: number, own: Piece[] = []): Point {
-  void own; const b = boxOf(s.clear), solid = [...p.items.filter((i) => inside(i, s.line)).map((i) => boxOf(corners(i))), ...p.columns.filter((c) => inside(c, s.line)).map((c) => ({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h }))];
+function freePlace(p: Plan, s: Space, at: Point, w: number, h: number): Point {
+  const b = boxOf(s.clear), solid = [...p.items.filter((i) => inside(i, s.line)).map((i) => boxOf(corners(i))), ...p.columns.filter((c) => inside(c, s.line)).map((c) => ({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h }))];
   for (const o of p.openings) { if (o.kind !== 'door' && o.kind !== 'double') continue; const q = placeOf(p, o); if (!q || !s.walls.some((v) => v.id === o.wall)) continue; const deep = o.kind === 'double' ? o.w / 2 : o.w, z = boxOf([q.from, q.to, add(q.from, times(q.into, deep)), add(q.to, times(q.into, deep))]); solid.push({ x: z.x, y: z.y, w: z.w, h: z.h }); }
   if (!solid.length) return at;
   const cost = (c: Point): number => { const x = c.x - w / 2, y = c.y - h / 2, m = 30; if (![[x, y], [x + w, y], [x + w, y + h], [x, y + h]].every(([u, v]) => inside({ x: u, y: v }, s.clear))) return Infinity; let t = 0; for (const o of solid) { const a = Math.min(x + w + m, o.x + o.w) - Math.max(x - m, o.x), d = Math.min(y + h + m, o.y + o.h) - Math.max(y - m, o.y); if (a > 0 && d > 0) t += (a * d) / (w * h); } return t * 12 + far(c, at) / Math.max(b.w, b.h); };
@@ -111,6 +115,15 @@ export function measures(p: Plan, unitName: Unit, k = 1): Mark[] {
   if (top.length > 2) row(top, e.y - one, true, -1); row([e.x, e.x + e.w], e.y - (top.length > 2 ? two : one), true, -1); if (!alike(top, low)) row(low, e.y + e.h + one, true, 1);
   if (left.length > 2) row(left, e.x - one, false, -1); row([e.y, e.y + e.h], e.x - (left.length > 2 ? two : one), false, -1); if (!alike(left, right)) row(right, e.x + e.w + one + 60 * k, false, 1);
   return out;
+}
+/** Lines of measure that somebody put between two places. The length stands above the line and can be read from below or from the right. */
+export interface Own { id: string; a: Point; b: Point }
+export function ownLines(lines: readonly Own[], unitName: Unit, k = 1): Mark[] {
+  return lines.flatMap((l): Mark[] => {
+    const d = unit(less(l.b, l.a)), n = turn(d); let t = (Math.atan2(d.y, d.x) * 180) / Math.PI; if (t > 89.99) t -= 180; if (t < -90.01) t += 180; const r = (t * Math.PI) / 180, up = { x: Math.sin(r), y: -Math.cos(r) }, s = lengthText(far(l.a, l.b), unitName), size = Math.min(150 * k, Math.max(70 * k, (far(l.a, l.b) * 0.92) / (s.length * 0.55))), m = add(add(l.a, times(less(l.b, l.a), 0.5)), times(up, 112 * k));
+    const tick = (q: Point): Mark => ({ t: 'line', points: [add(add(q, times(d, -45 * k)), times(n, 45 * k)), add(add(q, times(d, 45 * k)), times(n, -45 * k))], as: 'tick', id: l.id });
+    return [{ t: 'line', points: [l.a, l.b], as: 'measure', id: l.id }, tick(l.a), tick(l.b), { t: 'text', at: m, s, as: 'measure', size, turn: Math.round(t * 100) / 100 + 0, id: l.id }];
+  });
 }
 /** Only those lines count that reach the side on which the measure stands. */
 function side(p: Plan, all: number[], flat: boolean, at: number, way: 1 | -1): number[] {

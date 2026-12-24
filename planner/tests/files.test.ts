@@ -9,7 +9,7 @@ import { doorRows, dxf, quantityBook } from '../engine/files.ts';
 import { area, boxOf } from '../engine/geometry.ts';
 import { glb, normal, scene, triangles } from '../engine/model.ts';
 import { rim, shapeOf } from '../engine/outline.ts';
-import { bestScale, page, scaleOfSheet, widthOf } from '../engine/paper.ts';
+import { bestScale, choice, page, scaleOfSheet, widthOf } from '../engine/paper.ts';
 import { writePDF } from '../engine/pdf.ts';
 import type { Plan } from '../engine/plan.ts';
 import { type Project, newProject, openProject, saveProject } from '../engine/project.ts';
@@ -74,3 +74,11 @@ test('what is pulled down and what is new, stretch by stretch', () => {
   const p = sample(); p.plans.push({ id: 'two', name: 'New', plan: moved, brief: '', about: '' }); const g = page({ ...p, now: 'two', sheet: { ...p.sheet, against: p.plans[0].id } }), words = g.ink.filter((k) => k.t === 'text').map((k) => k.s!); assert.ok(words.some((w) => /^pulled down, 3\.\d\d m|^pulled down, 4\.\d\d m/.test(w)), words.join('|')); assert.ok(words.includes('compared with Plan 1')); assert.ok(g.ink.some((k) => k.color === '#b3261e')); assert.ok(!page({ ...p, sheet: { ...p.sheet, against: p.plans[0].id } }).ink.some((k) => k.color === '#b3261e'), 'a plan is never compared with itself');
 });
 function splitWall(p: Plan): Plan { const q = structuredClone(p), w = q.walls.find((x) => { const [c, d] = [x.a, x.b].map((k) => q.corners.find((y) => y.id === k)!); return c.x === 4000 && d.x === 4000; })!, low = [w.a, w.b].sort((a, b) => q.corners.find((c) => c.id === b)!.y - q.corners.find((c) => c.id === a)!.y)[0]; q.openings = q.openings.filter((o) => o.wall !== w.id); q.corners.push({ id: 'mid', x: 4000, y: 2000 }); if (w.a === low) w.a = 'mid'; else w.b = 'mid'; return q; }
+test('own lines of measure stand on the sheet and in the file, and read from below or from the right', () => {
+  const p = sample(); p.plans[0].lines = [{ id: 'l1', a: { x: 1000, y: 1000 }, b: { x: 3400, y: 1000 } }, { id: 'l2', a: { x: 5000, y: 3000 }, b: { x: 5000, y: 1500 } }, { id: 'l3', a: { x: 3000, y: 3000 }, b: { x: 1000, y: 3000 } }]; const back = openProject(saveProject(p)).project; assert.deepEqual(back.plans[0].lines, p.plans[0].lines);
+  const words = page(back).ink.filter((k) => k.t === 'text'), of = (s: string) => words.filter((k) => k.s === s); assert.equal(of('2.40 m')[0].turn, 0); assert.equal(of('1.50 m')[0].turn, -90); assert.equal(of('2.00 m')[0].turn, 0, 'drawn from right to left, it still stands upright'); assert.ok(words.some((k) => /^3\.83 m × 3\.77 m$/.test(k.s!)), 'rooms carry their size'); assert.throws(() => openProject(saveProject({ ...p, plans: [{ ...p.plans[0], lines: [{ id: 'x', a: { x: NaN, y: 0 }, b: { x: 1, y: 1 } }] }] })), /line of measure/);
+});
+test('three plans on one sheet share one scale and stay on the paper', () => {
+  const p = sample(); for (const n of ['B', 'C', 'D']) p.plans.push({ ...structuredClone(p.plans[0]), id: n, name: `Option ${n}` }); const g = choice(p, p.plans.map((n) => n.id), (id) => ({ figures: `figures of ${id}`, lines: ['+ A very long sentence that has to be broken into more than one line because the column beside it is needed for the next plan', '– Short'] })); assert.equal(g.problem, null); const words = g.ink.filter((k) => k.t === 'text').map((k) => k.s!); assert.ok(words.includes('Option B') && words.includes('Option C') && !words.includes('Option D'), 'three at most'); assert.ok(words.some((w) => /^1:\d+ on A3\. For choosing/.test(w)));
+  for (const k of g.ink) for (const q of k.points ?? [k.at!]) assert.ok(q.x >= 0 && q.y >= 0 && q.x <= g.w && q.y <= g.h); const walls = boxOf(g.ink.filter((k) => k.t === 'fill' && k.fill === '#1f1f1f').flatMap((k) => k.points!)); assert.ok(walls.w < 400); assert.match(choice(newProject(), [], () => ({ figures: '', lines: [] })).problem ?? '', /no plan/);
+});

@@ -1,4 +1,4 @@
-import { type Look, type Mark, drawing, measures } from './draw.ts';
+import { type Look, type Mark, type Own, drawing, measures, ownLines } from './draw.ts';
 import { type Plan, envelope } from './plan.ts';
 
 /* The plan as a picture made of lines: for the cards on the screen, for a file, and for turning into dots. */
@@ -6,9 +6,9 @@ export const INK: Record<string, string> = { paper: '#ffffff', wall: '#4a4640', 
 const TINT: Record<string, string> = { living: '#fdf6ea', dining: '#fdf3e4', bed: '#f1f4fb', master: '#edf1fb', kitchen: '#fdf0ea', bath: '#e9f4f5', powder: '#e9f4f5', utility: '#eaf2f0', study: '#f3f1fa', pooja: '#fdf1dc', balcony: '#eef6ea', sitout: '#eef6ea', walk: '#f7f5f0', entry: '#f7f5f0', open: '#f2f6fa', meeting: '#f3f1fa', cabin: '#f1f4fb', reception: '#fdf6ea', waiting: '#fdf6ea' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), f = (n: number) => String(Math.round(n * 10) / 10);
 
-export function svg(p: Plan, look: Partial<Look> & { measures?: boolean; colours?: boolean; ink?: Record<string, string>; tint?: Record<string, string>; background?: string | null } = {}): string {
+export function svg(p: Plan, look: Partial<Look> & { lines?: readonly Own[]; measures?: boolean; colours?: boolean; ink?: Record<string, string>; tint?: Record<string, string>; background?: string | null } = {}): string {
   const l: Look = { unit: 'ft', names: true, areas: false, sizes: false, furniture: true, floors: true, ...look }, c = { ...INK, ...look.ink }, tint = look.tint ?? TINT, e = envelope(p), m = look.measures ? 1150 : 160, box = [e.x - m, e.y - m, e.w + m + 260, e.h + m + 260];
-  const all: Mark[] = [...drawing(p, l), ...(look.measures ? measures(p, l.unit) : [])], pts = (q: { x: number; y: number }[]) => q.map((a) => `${f(a.x)},${f(a.y)}`).join(' ');
+  const all: Mark[] = [...drawing(p, l), ...(look.measures ? measures(p, l.unit) : []), ...(look.lines ? ownLines(look.lines, l.unit) : [])], pts = (q: { x: number; y: number }[]) => q.map((a) => `${f(a.x)},${f(a.y)}`).join(' ');
   const out = all.map((k): string => {
     const [as, more] = k.as.split(' ');
     if (k.t === 'text') return `<text x="${f(k.at.x)}" y="${f(k.at.y)}"${k.turn ? ` transform="rotate(${k.turn} ${f(k.at.x)} ${f(k.at.y)})"` : ''} font-size="${f(k.size)}" font-weight="${as === 'name' ? 600 : 400}" fill="${as === 'name' ? c.name : as === 'size' ? c.size : c.measure}" text-anchor="middle" dominant-baseline="central"${as === 'measure' ? '' : ` stroke="${c.paper}" stroke-width="${f(k.size * 0.24)}" stroke-opacity=".8" paint-order="stroke"`}>${esc(k.s)}</text>`;

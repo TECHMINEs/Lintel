@@ -1,5 +1,5 @@
 import { body, changes } from './changes.ts';
-import { type Mark, drawing, measures, shell } from './draw.ts';
+import { type Mark, drawing, measures, ownLines, shell } from './draw.ts';
 import type { Point } from './geometry.ts';
 import { envelope, placeOf, spaces } from './plan.ts';
 import { quantities } from './quantities.ts';
@@ -26,6 +26,18 @@ export function bestScale(p: Project, paper: Sheet['paper'] = p.sheet.paper): nu
 
 /** The scale of the sheet: the one that somebody chose, or the largest of the usual ones at which the plan fits. */
 export const scaleOfSheet = (p: Project): number => (p.sheet.own ? p.sheet.scale : [50, 100, 200, 500].find((k) => { const e = extent(p, k), [w, h] = room(p.sheet); return e.w / k <= w && e.h / k <= h; }) ?? 100);
+const FILL: Record<string, string> = { wall: '#1f1f1f', rail: '#8a8a8a', duct: '#d8d8d8', hole: '#ffffff', leaf: '#1f1f1f', piece: '#ffffff' }, PEN: Record<string, number> = { piece: 0.1, open: 0.12, jamb: 0.25, frame: 0.18, glass: 0.18, swing: 0.13, measure: 0.13, tick: 0.3, lead: 0.1 };
+/** Marks of the building as ink on the paper. Letters keep a size that can be read. */
+function inked(all: Mark[], at: (q: Point) => Point, k: number, grey = false): Ink[] {
+  const ink: Ink[] = [];
+  for (const m of all) {
+    const as = m.as.split(' ')[0];
+    if (m.t === 'text') { const size = Math.max(m.as === 'measure' ? 1.7 : 1.9, Math.min(m.as === 'name' ? 3.6 : 2.7, m.size * k)); ink.push({ t: 'text', at: at(m.at), s: m.s, size, bold: m.as === 'name', align: 'center', turn: m.turn, color: m.as === 'name' ? '#111111' : '#333333' }); }
+    else if (m.t === 'fill') ink.push({ t: 'fill', points: m.points.map(at), fill: grey && as === 'wall' ? '#c9c9c9' : FILL[as] ?? '#ffffff', ...(grey && as === 'wall' ? { color: '#7a7a7a', width: 0.12 } : {}), ...(as === 'piece' ? { color: '#6b6b6b', width: 0.1 } : as === 'duct' ? { color: '#1f1f1f', width: 0.18 } : {}) });
+    else ink.push({ t: 'line', points: m.points.map(at), color: as === 'piece' || as === 'lead' || as === 'swing' ? '#6b6b6b' : '#1f1f1f', width: PEN[as] ?? 0.15, ...(as === 'open' ? { dash: [1, 0.8] as [number, number] } : {}) });
+  }
+  return ink;
+}
 export function page(p0: Project): Page {
   const p = { ...p0, sheet: { ...p0.sheet, scale: scaleOfSheet(p0) } }, s = p.sheet, [w, h] = PAPER[s.paper], ink: Ink[] = [], e = extent(p), [rw, rh] = room(s), k = 1 / s.scale, plan = now(p), named = p.plans.find((n) => n.id === p.now) ?? p.plans[0];
   let problem: string | null = null;
@@ -33,17 +45,11 @@ export function page(p0: Project): Page {
   else if (e.w * k > rw || e.h * k > rh) { const b = bestScale(p), up = (['A3', 'A2'] as const).find((x) => PAPER[x][0] > w && (bestScale(p, x) ?? 1e9) <= s.scale); problem = `At 1:${s.scale} the plan doesn’t fit on ${s.paper}. ${[b ? `Take 1:${b}` : '', up ? `take ${up}` : ''].filter(Boolean).join(', or ') || 'Divide it over several sheets'}.`; }
   // The plan in its middle.
   const ox = BIND + 4 + (rw - e.w * k) / 2, oy = EDGE + 4 + (rh - e.h * k) / 2, at = (q: Point): Point => ({ x: ox + (q.x - e.x) * k, y: oy + (q.y - e.y) * k });
-  const all: Mark[] = [...drawing(plan, { unit: p.unit, names: true, areas: true, sizes: false, furniture: true, floors: false, own: p.pieces }), ...measures(plan, p.unit, s.scale / 100)];
-  const FILL: Record<string, string> = { wall: '#1f1f1f', rail: '#8a8a8a', duct: '#d8d8d8', hole: '#ffffff', leaf: '#1f1f1f', piece: '#ffffff' }, PEN: Record<string, number> = { piece: 0.1, open: 0.12, jamb: 0.25, frame: 0.18, glass: 0.18, swing: 0.13, measure: 0.13, tick: 0.3, lead: 0.1 };
+  const all: Mark[] = [...drawing(plan, { unit: p.unit, names: true, areas: true, sizes: true, furniture: true, floors: false, own: p.pieces, least: 2.1 / k }), ...measures(plan, p.unit, s.scale / 100), ...ownLines(named.lines ?? [], p.unit, s.scale / 100)];
   // Against an earlier plan: what stays is grey, what is new is black, and what goes is a broken outline.
   const base = p.plans.find((n) => n.id === s.against && n.id !== named.id), diff = base ? changes(base.plan, plan) : null;
   if (diff) for (const x of diff.gone) { const q = body(x).map(at); ink.push({ t: 'fill', points: q, fill: '#ffffff' }, { t: 'line', points: [...q, q[0]], color: '#b3261e', width: 0.22, dash: [1.1, 0.8] }, { t: 'line', points: [q[0], q[2]], color: '#b3261e', width: 0.12 }, { t: 'line', points: [q[1], q[3]], color: '#b3261e', width: 0.12 }); }
-  for (const m of all) {
-    const as = m.as.split(' ')[0];
-    if (m.t === 'text') { const size = Math.max(m.as === 'measure' ? 1.7 : 1.9, Math.min(m.as === 'name' ? 3.6 : 2.7, m.size * k)); ink.push({ t: 'text', at: at(m.at), s: m.s, size, bold: m.as === 'name', align: 'center', turn: m.turn, color: m.as === 'name' ? '#111111' : '#333333' }); }
-    else if (m.t === 'fill') ink.push({ t: 'fill', points: m.points.map(at), fill: diff && as === 'wall' ? '#c9c9c9' : FILL[as] ?? '#ffffff', ...(diff && as === 'wall' ? { color: '#7a7a7a', width: 0.12 } : {}), ...(as === 'piece' ? { color: '#6b6b6b', width: 0.1 } : as === 'duct' ? { color: '#1f1f1f', width: 0.18 } : {}) });
-    else ink.push({ t: 'line', points: m.points.map(at), color: as === 'piece' || as === 'lead' || as === 'swing' ? '#6b6b6b' : '#1f1f1f', width: PEN[as] ?? 0.15, ...(as === 'open' ? { dash: [1, 0.8] as [number, number] } : {}) });
-  }
+  ink.push(...inked(all, at, k, !!diff));
   if (diff) {
     // New walls go over the grey ones, and the openings in them are cut out again.
     for (const x of diff.fresh) ink.push({ t: 'fill', points: body(x).map(at), fill: '#1f1f1f' });
@@ -74,6 +80,20 @@ export function page(p0: Project): Page {
   if (list.length && shown.length === rooms.length && end - y > 14) { y += 3.2; line(y - 3.4); text('Doors and windows', X + 3, y, 2.4, { bold: true }); y += 4.4; const n = Math.floor((end - y) / 3.9), some = list.length > n ? list.slice(0, Math.max(0, n - 1)) : list; for (const o of some) { text(o.mark, X + 3, y, 2.3, { bold: true }); text(cutTo(o.kind, 20, 2.2), X + 10, y, 2.2); text(`${lengthText(o.w, p.unit).replace(' m', '')} × ${lengthText(o.h, p.unit).replace(' m', '')}`, X + 52, y, 2, { align: 'right', color: '#444444' }); text(String(o.count), X + STRIP - 3, y, 2.3, { align: 'right' }); y += 3.9; } if (some.length < list.length) text(`and ${list.length - some.length} more, in the Excel file`, X + 3, y, 2.3, { color: '#666666' }); }
   if (s.note) { const ny1 = h - EDGE - 72 - 16; line(ny1 - 3); wrap(s.note, STRIP - 6, 2.3).slice(0, 4).forEach((q, i) => text(q, X + 3, ny1 + 1 + i * 3.4, 2.3)); }
   return { w, h, ink, problem };
+}
+/** Up to three plans beside each other on one sheet, all at the same scale, for a client to choose from. */
+export function choice(p: Project, ids: string[], said: (id: string) => { figures: string; lines: string[] }): Page {
+  const s = p.sheet, [w, h] = PAPER[s.paper], ink: Ink[] = [], some = p.plans.filter((n) => ids.includes(n.id) && n.plan.walls.length).slice(0, 3), cell = (w - 24 - 8 * (some.length - 1)) / Math.max(1, some.length), top = 25, deep = h - top - 62;
+  const text = (t: string, x: number, y: number, size: number, more: Partial<Ink> = {}) => ink.push({ t: 'text', s: t, at: { x, y }, size, align: 'left', color: '#1f1f1f', ...more }), rule = (y: number, from = 12, to = w - 12) => ink.push({ t: 'line', points: [{ x: from, y }, { x: to, y }], color: '#1f1f1f', width: 0.25 });
+  if (!some.length) return { w, h, ink, problem: 'There is no plan to show yet.' };
+  const box = some.map((n) => { const e = envelope(n.plan); return { x: e.x - 100, y: e.y - 620, w: e.w + 200, h: e.h + 720 }; }), scale = [50, 100, 150, 200, 250, 500].find((k) => box.every((b) => b.w / k <= cell && b.h / k <= deep)), k = 1 / (scale ?? 500);
+  text(s.project || p.title, 12, 13, 6, { bold: true }); if (s.client) text(`for ${s.client}`, 12, 19.4, 3, { color: '#555555' }); text([s.by, s.date].filter(Boolean).join(', '), w - 12, 13, 3, { align: 'right', color: '#555555' }); rule(22.6);
+  some.forEach((n, i) => {
+    const x0 = 12 + i * (cell + 8), b = box[i], ox = x0 + (cell - b.w * k) / 2, oy = top + Math.max(0, (deep - b.h * k) / 2), at = (q: Point): Point => ({ x: ox + (q.x - b.x) * k, y: oy + (q.y - b.y) * k }), e = envelope(n.plan), wide = { id: 'w', a: { x: e.x, y: e.y - 330 / (100 * k) }, b: { x: e.x + e.w, y: e.y - 330 / (100 * k) } };
+    ink.push(...inked([...drawing(n.plan, { unit: p.unit, names: true, areas: true, sizes: true, furniture: true, floors: false, own: p.pieces, least: 2.1 / k }), ...ownLines([wide], p.unit, 1 / (100 * k))], at, k));
+    let y = h - 32; const said1 = said(n.id); rule(y - 5, x0, x0 + cell); text(n.name, x0, y, 4, { bold: true }); text(said1.figures, x0 + cell, y, 2.4, { align: 'right', color: '#555555' }); y += 5; for (const l of said1.lines.slice(0, 5)) for (const t of wrap(l, cell, 2.4).slice(0, 2)) { if (y > h - 9) break; text(t, x0, y, 2.4, { color: '#333333' }); y += 3.5; }
+  });
+  text(scale ? `1:${scale} on ${s.paper}. For choosing between, not for building.` : 'Not to scale. For choosing between, not for building.', w - 12, h - 5, 2.2, { align: 'right', color: '#666666' }); return { w, h, ink, problem: scale ? null : `The plans are too large for ${s.paper} beside each other. Take a larger sheet or fewer plans.` };
 }
 const cutTo = (s: string, w: number, size: number): string => { let t = s; while (t.length > 1 && widthOf(t, size, false) > w) t = t.slice(0, -1); return t === s ? s : `${t.trimEnd()}…`; };
 function wrap(s: string, w: number, size: number): string[] { const out: string[] = []; for (const para of s.split('\n')) { let t = ''; for (const word of para.split(/\s+/)) { const u = t ? `${t} ${word}` : word; if (widthOf(u, size, false) <= w || !t) t = u; else { out.push(t); t = word; } } out.push(t); } return out; }
