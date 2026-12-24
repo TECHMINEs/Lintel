@@ -33,6 +33,7 @@ A designer rarely starts from an empty sheet. There is a builder's PDF, an old C
 | **Never leaves anything out in silence** | What it didn't understand and what didn't fit is named, with the reason. |
 | **Edits real walls** | Move a wall and the rooms on both sides follow. Type a size for a room, a wall or a door, and it says what it measures. Any outline, any angle. |
 | **Furnishes and checks** | Doors stay free, and there is a way through. What is in the way is shown at its place, often with a button that puts it right. |
+| **Draws the electrical points** | Lights, fans, switchboards and sockets go in room by room or all at once, by the furniture that stands there. They get a sheet of their own that explains and counts every sign. |
 | **Hands over** | A sheet at a true 1:50 or 1:100 with title block, measures and a list of doors and windows. What is pulled down and what is new. Quantities for Excel, DXF for CAD. |
 | **Shows it to the client** | A model to turn round or to stand in, and one file for the client that shows everything and changes nothing. |
 
@@ -43,6 +44,10 @@ A designer rarely starts from an empty sheet. There is a builder's PDF, an old C
 The sheet for a renovation. Grey stays, black is new, and red is pulled down:
 
 ![A drawing sheet at 1:50 that shows what is pulled down and what is new](docs/images/roomwright-sheet.png)
+
+The sheet for the electrician. The points were put in with one click, as a first arrangement to change:
+
+![A drawing sheet with lights, fans, switches and sockets, and a list of what each sign means and how many there are](docs/images/roomwright-electrical.png)
 
 ## Try it
 

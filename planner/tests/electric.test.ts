@@ -23,7 +23,7 @@ for (const [text, w, h] of [['3 BHK, master bedroom with attached bathroom, comm
 test('the usual points stand where points can stand, in every room of every plan', () => {
   assert.ok(made.length >= 16);
   for (const { name, plan } of made) {
-    const { plan: p, put } = usualPoints(plan), dots = p.items.filter(isPoint), all = spaces(p); assert.equal(dots.length, put, name); assert.ok(put > all.length * 2, name);
+    const { plan: p, put } = usualPoints(plan), dots = p.items.filter(isPoint), all = spaces(p); assert.equal(dots.length, put, name); assert.equal(dots.filter((i) => i.key === 'e-db').length, 1, `${name}: one distribution board`); assert.ok(put > all.length * 2, name);
     for (const i of dots) {
       const d = pieceOf(i.key), s = all.find((x) => inside(i, x.line)); if (i.key === 'e-bell') { assert.equal(s, undefined, `${name}: the bell is outside`); continue; } assert.ok(s, `${name}: ${i.name} is in no room`);
       if (d.stands !== 'wall') { assert.ok(inside(i, s.clear), `${name}: ${i.name} hangs over a wall`); continue; }

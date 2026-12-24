@@ -94,5 +94,7 @@ export function usualPoints(before: Plan, only: string | null = null, replace = 
     // Nobody goes without a socket.
     if (![...WET, 'stair', 'store', 'entry', 'walk'].includes(kind)) { const have = p.items.slice(kept).filter((i) => ['e-6a', 'e-16a'].includes(i.key) && inside(i, s.line)).length, want = m2 > 18 ? 3 : m2 > 8 ? 2 : 1; for (let k = have; k < want; k++) r.wall('e-6a', (x) => -Math.min(...[...r.taken, ...r.items].map((q) => far(q, x.at)), 6000) + hidden(x)); }
   }
+  // Where the way in leads over a balcony, the main board goes to the room that everybody passes.
+  if (main && !only) { const s = ['entry', 'living', 'reception', 'open', 'shop'].flatMap((k) => roomed.filter((x) => x.room!.kind === k))[0] ?? [...roomed].sort((a, b) => b.area - a.area)[0], board = s && p.items.find((i) => i.key === 'e-switch' && inside(i, s.line)); if (s) new Room(p, s, feet).wall('e-db', (x) => (board ? far(x.at, board) : 0) - Math.min(x.clear, 1200)); }
   return { plan: p, put: p.items.length - kept };
 }
