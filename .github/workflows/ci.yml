@@ -6,6 +6,26 @@ on:
 permissions:
   contents: read
 jobs:
+  planner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: planner } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - name: Types
+        run: npm run check
+      - name: Test
+        run: npm test
+      - name: Build the one file
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Roomwright
+          path: planner/out/Roomwright.html
+          if-no-files-found: error
   test:
     runs-on: macos-latest
     timeout-minutes: 30

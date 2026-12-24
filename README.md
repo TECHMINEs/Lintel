@@ -2,16 +2,73 @@
 
 <a href="https://techmines.github.io/"><img src="docs/images/logo-lockup.svg" alt="Lintel by TECHMINES" height="84" /></a>
 
-# Lintel
+# Roomwright and Lintel
 
-**A Mac app that reads an architect's floor plan, finds every door, works out its size and which side it hinges, and writes the workshop's order.**
+**Roomwright** opens the floor plan a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one file that runs in any browser, without a network.
+
+**Lintel** reads an architect's plan, finds every door, works out its size and which side it hinges, and writes the workshop's order. It is a Mac app.
 
 [![Lintel CI](https://github.com/TECHMINEs/Lintel/actions/workflows/ci.yml/badge.svg)](https://github.com/TECHMINEs/Lintel/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
-![macOS](https://img.shields.io/badge/macOS-15+-000000?logo=apple)
-![Dependencies](https://img.shields.io/badge/dependencies-none-39FF14)
+![Network](https://img.shields.io/badge/network-none-1c604b)
 
 </div>
+
+![Three layouts from one brief, side by side in Roomwright, each with what it is good at and what it gives up](docs/images/roomwright-options.png)
+
+# Roomwright
+
+## The problem
+
+A designer rarely starts from an empty sheet. There is a builder's PDF, an old CAD file or a photo of a paper plan, and a client who wants to see what could be done with it. Drawing the flat again takes an evening before the first idea is on paper. The tools that make pretty pictures quickly stop short of a drawing that a contractor can work from.
+
+## What it does
+
+| | |
+|---|---|
+| **Starts from what exists** | A PDF, a photo or a DXF goes under the drawing. The scale comes from the sheet, or from two clicks and a length. A photo is straightened by its four corners. |
+| **Finds the walls** | Walls, doors, windows and the names of rooms are suggested from the drawing. Nothing counts until you take it over, and a wrong wall goes with one click. |
+| **Reads a brief** | “3 BHK, master bedroom with attached bathroom and balcony, pooja, staircase” gives three plans that differ in their arrangement, and not mirror images of one. |
+| **Never leaves anything out in silence** | What it didn't understand and what didn't fit is named, with the reason. |
+| **Edits real walls** | Move a wall and the rooms on both sides follow. Type a size for a room, a wall or a door, and it says what it measures. Any outline, any angle. |
+| **Furnishes and checks** | Doors stay free, and there is a way through. What is in the way is shown at its place, often with a button that puts it right. |
+| **Hands over** | A sheet at a true 1:50 or 1:100 with title block, measures and a list of doors and windows. What is pulled down and what is new. Quantities for Excel, DXF for CAD. |
+| **Shows it to the client** | A model to turn round or to stand in, and one file for the client that shows everything and changes nothing. |
+
+| The plan | The model |
+|---|---|
+| ![A furnished plan with the living room chosen](docs/images/roomwright-plan.png) | ![The same plan as a model with cut walls](docs/images/roomwright-3d.png) |
+
+The sheet for a renovation. Grey stays, black is new, and red is pulled down:
+
+![A drawing sheet at 1:50 that shows what is pulled down and what is new](docs/images/roomwright-sheet.png)
+
+## Try it
+
+You need [Node](https://nodejs.org) 24 or later to build it once.
+
+```bash
+cd planner && npm install && npm run build
+```
+
+Then open `planner/out/Roomwright.html` in a browser. That file is the whole program. It can be copied to any other computer, and it asks for nothing.
+
+The engine has its own tests, which need no browser. One of them changes plans at random and checks after every step that each opening stands in its wall and every space is a room.
+
+```bash
+cd planner && npm run check && npm test
+```
+
+## Limits
+
+Nobody has used Roomwright on a real job yet. It was tried on plans that were made up for the purpose, and real ones will be harder. It knows one floor at a time, and no round walls. The sizes that guide it are planning habits and assumptions, **not a building code, and nothing it says is an approval**.
+
+[docs/ROOMWRIGHT.md](docs/ROOMWRIGHT.md) lists what works, what doesn't, what was measured, and where every size comes from.
+
+---
+
+# Lintel, the door list
 
 ![A floor plan open in Lintel, with every door marked in red](docs/images/plan.png)
 
@@ -83,7 +140,7 @@ Scripts/bundle.sh
 open dist/Lintel.app
 ```
 
-Then choose **Try the sample flat**. It is a three-bedroom plan with five mistakes planted in it.
+The app opens with Roomwright. The door list is under **Window** in the menu. There, choose **Try the sample flat**. It is a three-bedroom plan with five mistakes planted in it.
 
 There is a command-line version too:
 
@@ -148,20 +205,24 @@ A door swing is an arc about a hinge, with a leaf along one end and a gap in the
 ## Layout
 
 ```text
-Sources/
+planner/                 Roomwright
+├── engine/              plans, briefs, layouts, checks, sheets, the finder of walls; no page code
+├── app/                 the page
+└── tests/               of the engine
+Sources/                 Lintel
 ├── LintelCore/          the engine, with no interface code
 │   ├── Geometry/        points, arcs, circle fitting, spatial index
 │   ├── Import/          PDF, DXF, SVG and picture readers; arc rebuilding
 │   ├── Detect/          swings, sliders, the scoring model
 │   ├── Takeoff/         scale, tags, rooms, checks, order, cutting list, comparison
 │   └── Export/          Excel, PDF, CSV, labels
-├── LintelApp/           the Mac app (SwiftUI and AppKit)
+├── LintelApp/           the Mac app (SwiftUI and AppKit), with Roomwright in a window of its own
 └── lintel/              the command line, and the benchmark
-Tests/                   72 tests
+Tests/                   246 tests of Lintel
 Scripts/                 app bundle, icon, sample drawing
 ```
 
-The sample flat is an original drawing made by `Scripts/make_sample.py`. Fonts are Chakra Petch, IBM Plex Sans and JetBrains Mono under the SIL Open Font License.
+The sample flat is an original drawing made by `Scripts/make_sample.py`. Fonts are Chakra Petch, IBM Plex Sans and JetBrains Mono under the SIL Open Font License. Roomwright reads PDF files with [PDF.js](https://github.com/mozilla/pdf.js) by Mozilla, under the [Apache License 2.0](docs/licences/pdfjs.txt).
 
 ---
 
