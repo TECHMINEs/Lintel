@@ -1,0 +1,25 @@
+name: Mac
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        run: swift --version && swift test --package-path mac
+      - name: Build and check the app
+        run: mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Storey for Mac
+          path: dist/Storey-*.zip
+          if-no-files-found: error

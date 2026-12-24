@@ -39,5 +39,5 @@ async function check() { try {
   await js(`storey.office.project = { ...storey.office.project, title: 'Kept' }; storey.office.keepNow()`); await window().loadURL('storey-app://planner/'); ok((await js('return storey.office.project.title')) === 'Kept', 'the work is still there after a new start');
   app.removeAllListeners('window-all-closed'); app.on('window-all-closed', () => {}); window().close(); ok(await until(() => window() === null), 'the window closes');
 } catch (e) { console.log(e); failed++; }
-console.log(failed ? `${failed} failed` : 'all passed'); rmSync(work, { recursive: true, force: true }); app.exit(failed ? 1 : 0); }
+console.log(failed ? `${failed} failed` : 'all passed'); try { rmSync(work, { recursive: true, force: true }); } catch { /* Windows holds the files of a program until it has ended. They lie in the temporary folder. */ } app.exit(failed ? 1 : 0); }
 void check();

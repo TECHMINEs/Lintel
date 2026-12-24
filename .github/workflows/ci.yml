@@ -47,17 +47,3 @@ jobs:
           name: Storey for Windows
           path: windows/out/Storey-Setup-*.exe
           if-no-files-found: error
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - name: Test
-        run: swift --version && swift test --package-path mac
-      - name: Build and check the app
-        run: mac/build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Storey for Mac
-          path: dist/Storey-*.zip
-          if-no-files-found: error
