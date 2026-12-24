@@ -45,7 +45,7 @@ export const out = {
 
 /** One file that a client opens in any browser: it shows these plans and turns the model round, and has nothing in it that changes them. */
 export function clientFile(plans: string[], words: string): string {
-  const p = office.project, part = (id: string) => document.getElementById(id)?.textContent ?? '', only = p.plans.filter((n) => plans.includes(n.id)).map((n) => ({ ...n, brief: '', plan: { ...n.plan, rooms: n.plan.rooms.map(({ note: _, ...r }) => r) } }));
+  const p = office.project, part = (id: string) => document.getElementById(id)?.textContent ?? '', only = p.plans.filter((n) => plans.includes(n.id)).map(({ pins: _, ...n }) => ({ ...n, brief: '', plan: { ...n.plan, rooms: n.plan.rooms.map(({ note: _1, ...r }) => r) } }));
   const data = JSON.stringify({ sealed: true, words, project: { ...p, plans: only, now: only.some((n) => n.id === p.now) ? p.now : only[0]?.id, underlay: null, brief: '', sheet: { ...p.sheet, note: '' }, saved: new Date().toISOString() } }).replace(/</g, '\\u003c');
   const csp = document.querySelector('meta[http-equiv]')?.getAttribute('content') ?? '', esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta http-equiv="Content-Security-Policy" content="${esc(csp)}"><title>${esc(p.title)}</title><style id="look">${part('look')}</style></head><body><div id="app"></div><script type="application/json" id="project">${data}</${'script'}><script id="program">${part('program')}</${'script'}></body></html>`;

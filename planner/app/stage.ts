@@ -27,6 +27,8 @@ export class Stage {
   onScale: ((a: Point, b: Point) => void) | null = null;
   /** The four corners of the house on a photograph. */
   onSquare: ((corners: Point[]) => void) | null = null;
+  /** A note: a new one at this place, or one that is there. */
+  onNote: ((at: Point, id: string | null) => void) | null = null;
   /** Walls that the reader suggests, before anybody has taken them over. */
   ghosts: { a: Point; b: Point; thick: number; sure: number; off?: boolean }[] = [];
   onGhost: ((i: number) => void) | null = null;
@@ -70,8 +72,10 @@ export class Stage {
     g.globalAlpha = faint ? 0.75 : 1; for (const m of shell(p)) this.mark(m, c, 1 / k); g.globalAlpha = 1;
     this.marksOf(c, 1 / k);
     const text: Mark[] = [...labels(p, { unit: office.project.unit, names: look.names, areas: false, sizes: look.sizes, furniture: true, floors: true }, all), ...(look.measures ? measures(p, office.project.unit) : [])]; for (const m of text) this.mark(m, c, 1 / k);
-    this.live(c, 1 / k); g.setTransform(r, 0, 0, r, 0, 0);
+    this.pins(c, 1 / k); this.live(c, 1 / k); g.setTransform(r, 0, 0, r, 0, 0);
   }
+  private pins(c: Palette, dot1: number): void { const g = this.g; (office.named.pins ?? []).forEach((n, i) => { const r = 11 * dot1, y = n.y - r * 1.55; g.globalAlpha = n.done ? 0.5 : 1; g.beginPath(); g.moveTo(n.x, n.y); g.arc(n.x, y, r, Math.PI * 0.75, Math.PI * 0.25); g.closePath(); g.fillStyle = n.done ? c.size : c.live; g.fill(); g.strokeStyle = isDark() ? '#0f1412' : '#fff'; g.lineWidth = dot1 * 1.5; g.stroke(); g.fillStyle = isDark() ? '#0f1412' : '#fff'; g.font = `700 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n.done ? '✓' : String(i + 1), n.x, y + dot1 * 0.5); g.globalAlpha = 1; }); }
+  private pinAt(q: Point): string | null { const d = 1 / this.eye.k; return [...(office.named.pins ?? [])].reverse().find((n) => Math.hypot(q.x - n.x, q.y - (n.y - 17 * d)) < 14 * d)?.id ?? null; }
   private net(c: Palette): void { const g = this.g, { k, x, y } = this.eye, ft = office.project.unit === 'ft'; let step = ft ? 304.8 : 500; while (step * k < 14) step *= ft ? (step < 1000 ? 5 : 2) : 2; g.fillStyle = c.dot; const x0 = Math.ceil(x / step) * step, y0 = Math.ceil(y / step) * step; for (let a = x0; (a - x) * k < this.wide; a += step) for (let b = y0; (b - y) * k < this.high; b += step) g.fillRect((a - x) * k - 0.75, (b - y) * k - 0.75, 1.5, 1.5); }
   private below(): void {
     const u = office.project.underlay; if (!u?.shown) return;
@@ -170,6 +174,7 @@ export class Stage {
     const t = office.tool, begin = (kind: Grab['kind'], id: string, more?: Grab['more']) => { this.grab = { kind, id, from: q, screen: s, before: office.project, plan: office.plan, moved: false, alt: e.altKey, more }; };
     if (e.button === 1 || t === 'pan' || this.space || office.sealed) { begin('pan', ''); this.grab!.more = {}; this.cursor(); return; }
     if (e.button === 2) return;
+    if (t === 'note' || t === 'select') { const id = this.pinAt(q); if (id || t === 'note') { this.fingers.delete(e.pointerId); this.onNote?.(q, id); return; } }
     if (t === 'select') {
       if (this.ghosts.length) { const i = this.ghosts.findIndex((h) => onLine(q, h.a, h.b).away < Math.max(h.thick / 2, 9 / this.eye.k)); if (i >= 0) { this.onGhost?.(i); return; } }
       const near = 9 / this.eye.k, one = office.one;
