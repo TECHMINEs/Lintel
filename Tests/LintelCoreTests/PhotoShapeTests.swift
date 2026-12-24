@@ -31,10 +31,13 @@ private struct Seeded: RandomNumberGenerator {
         for _ in 0..<2000 {
             let ratio = Double.random(in: 0.6...1.7, using: &g), tilt = Double.random(in: -0.55...0.55, using: &g), turn = Double.random(in: -0.55...0.55, using: &g), roll = Double.random(in: -0.2...0.2, using: &g)
             let c = corners(ratio, tilt: tilt, turn: turn, roll: roll)
-            worst = max(worst, abs(try #require(PhotoShape.ratio(c, width: 4000, height: 3000)) / ratio - 1))
+            let near: Double = try #require(PhotoShape.ratio(c, width: 4000, height: 3000))
+            worst = max(worst, abs(near / ratio - 1))
             // With another lens it takes the camera's note.
             let far = corners(ratio, tilt: tilt, turn: turn, roll: roll, film: 77)
-            noted = max(noted, abs(try #require(PhotoShape.ratio(far, width: 4000, height: 3000, focal: 77.0 / 36 * 4000)) / ratio - 1))
+            let lens: Double = 77.0 / 36 * 4000
+            let away: Double = try #require(PhotoShape.ratio(far, width: 4000, height: 3000, focal: lens))
+            noted = max(noted, abs(away / ratio - 1))
         }
         // Two in a hundred is what taking a shape for A-size paper may cost.
         #expect(worst < 0.0205 && noted < 0.0205, "\(worst), \(noted)")

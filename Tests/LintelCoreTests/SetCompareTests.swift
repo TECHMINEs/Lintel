@@ -6,8 +6,12 @@ import Testing
 @Suite struct SetCompareTests {
     /// Doors in a row, a metre and a half apart, on a sheet of its own.
     private func sheet(_ n: Int, at start: Double = 0, widths: [Int: Double] = [:], steps: [Int: Double] = [:], without: Set<Int> = [], flipped: Set<Int> = [], plot: Point = .zero) -> Plan {
-        plan((1...n).filter { !without.contains($0) }.map { i in
-            opening(i, tag: "D\(i)", width: widths[i] ?? 900, left: !flipped.contains(i), at: Point(start + Double(i * i) * 170 + Double(i) * 1500 + (steps[i] ?? 0), Double(i % 3) * 2500) + plot)
+        let all = (1...n).filter { !without.contains($0) }
+        return plan(all.map { (i: Int) -> Opening in
+            let step: Double = steps[i] ?? 0, wide: Double = widths[i] ?? 900
+            let x: Double = start + Double(i * i) * 170 + Double(i) * 1500 + step
+            let y = Double(i % 3) * 2500
+            return opening(i, tag: "D\(i)", width: wide, left: !flipped.contains(i), at: Point(x, y) + plot)
         })
     }
 
@@ -52,7 +56,9 @@ import Testing
     @Test func whatHasOneCauseIsSaidOnce() {
         // Eight doors marked alike that are too narrow for the rule are one decision.
         let many = plan((1...8).map { opening($0, tag: "D3", width: 750, into: "Bedroom", from: "Lobby") })
-        #expect(Checker.findings(many).filter { $0.kind == .narrow }.map(\.openings.count) == [8])
+        let narrow = Checker.findings(many).filter { $0.kind == .narrow }
+        let counts: [Int] = narrow.map { $0.openings.count }
+        #expect(counts == [8])
         // From a bedroom into something without a name: that may be its toilet.
         #expect(!Checker.findings(plan([opening(1, tag: "D3", width: 750, from: "Bedroom")])).contains { $0.kind == .narrow })
         // Two of three D1 are marked, and the third door without a mark is as wide.

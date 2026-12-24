@@ -83,7 +83,8 @@ private func pages(_ d: Data) throws -> [String] { let p = try #require(PDFDocum
         // Quantities.
         let n = t.order.lines.map { String($0.quantity) }
         #expect(csv.dropFirst().map { $0[8] } == n)
-        #expect(book.column("Order", "Quantity", head: 5).prefix(3).map(\.value) == n)
+        let written: [String] = book.column("Order", "Quantity", head: 5).prefix(3).compactMap { $0.value }
+        #expect(written == n)
         // Every door once, under its own number.
         #expect(book.column("Every door", "Door").map(\.value) == t.openings.map { "\($0.id)" })
         // Money: numbers with two decimals and a formula beside them, never words.

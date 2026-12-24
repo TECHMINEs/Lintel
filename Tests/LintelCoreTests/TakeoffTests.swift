@@ -28,8 +28,11 @@ import Testing
         let toilet2 = try #require(p.openings.first { $0.into == "Toilet 2" && $0.tag == "D3" })
         #expect(toilet2.closing == .clockwise)
         #expect(toilet2.from == "Master Bedroom")
-        #expect(p.openings.filter { $0.tag == "D2" }.compactMap(\.into).sorted() == ["Bedroom 2", "Foyer", "Master Bedroom", "Study"])
-        #expect(p.openings.filter { $0.tag == "D2" }.map { ($0.width / 100).rounded() }.sorted() == [8, 9, 9, 9])
+        let second = p.openings.filter { $0.tag == "D2" }
+        let rooms: [String] = second.compactMap { $0.into }.sorted()
+        #expect(rooms == ["Bedroom 2", "Foyer", "Master Bedroom", "Study"])
+        let widths: [Double] = second.map { ($0.width / 100).rounded() }.sorted()
+        #expect(widths == [8, 9, 9, 9])
     }
 
     @Test(arguments: ["pdf", "dxf"]) func scheduleIsRead(ext: String) throws {
