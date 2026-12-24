@@ -45,7 +45,7 @@ A hotel floor with 168 rooms and 1,008 pieces of furniture draws in about 0.05 s
 - DWG can't be read. Save as DXF.
 - No sections, elevations or plumbing drawings. The electrical sheet shows where the points go, not circuits, cables or loads.
 - No prices, on purpose.
-- Never tried: a real builder’s PDF, a photograph from a real phone, a real printer with a scale ruler, and Firefox. The Windows app was built and checked in Electron on a Mac, but nobody has used it on Windows yet.
+- Never tried: a real builder’s PDF, a photograph from a real phone, a real printer with a scale ruler, and Firefox. The Windows app is checked by a program on a real Windows machine at every change, but no person has used it there yet.
 
 ## Where the sizes come from
 
