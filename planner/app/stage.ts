@@ -23,7 +23,7 @@ export interface Snap { at: Point; lines: [Point, Point][]; corner: boolean; wor
 
 export class Stage {
   readonly canvas: HTMLCanvasElement; private readonly g: CanvasRenderingContext2D;
-  private pen = -Infinity; eye: Eye = { x: 0, y: 0, k: 0.05 }; private hover: Chosen | null = null; private pointer: Point | null = null; private grab: Grab | null = null; private line: Point[] = []; private typed = ''; private snap: Snap | null = null; private fingers = new Map<number, Point>(); private pinch: { d: number; k: number; mid: Point } | null = null; private picture: { src: string; img: HTMLImageElement } | null = null; private queued = false; private space = false;
+  private pen = -Infinity; private later = false; /** Doors, columns and furniture one after another, without choosing the tool each time. */ several = false; eye: Eye = { x: 0, y: 0, k: 0.05 }; private hover: Chosen | null = null; private pointer: Point | null = null; private grab: Grab | null = null; private line: Point[] = []; private typed = ''; private snap: Snap | null = null; private fingers = new Map<number, Point>(); private pinch: { d: number; k: number; mid: Point } | null = null; private picture: { src: string; img: HTMLImageElement } | null = null; private queued = false; private space = false;
   /** Two places and a length: the picture below gets its scale. */
   onScale: ((a: Point, b: Point) => void) | null = null;
   /** The four corners of the house on a photograph. */
@@ -127,6 +127,8 @@ export class Stage {
   private live(c: Palette, dot1: number): void {
     const g = this.g, s = this.snap; g.lineWidth = dot1 * 1.6; g.strokeStyle = c.live; g.fillStyle = c.live;
     if (s) { g.setLineDash([5 * dot1, 4 * dot1]); g.lineWidth = dot1; for (const [a, b] of s.lines) { g.beginPath(); this.path([a, b], false); g.stroke(); } g.setLineDash([]); if (['wall', 'line', 'measure', 'scale', 'square'].includes(office.tool)) { g.beginPath(); g.arc(s.at.x, s.at.y, (s.corner ? 5.5 : 3.5) * dot1, 0, 7); if (s.corner) { g.lineWidth = dot1 * 2; g.stroke(); } else g.fill(); } }
+    // Where the next wall goes on. Without a mouse there is nothing else to see it by.
+    if (this.drawing) { const c = this.line.at(-1)!, r = 6 / this.eye.k; g.save(); g.beginPath(); g.arc(c.x, c.y, r * 1.9, 0, 7); g.globalAlpha = 0.18; g.fillStyle = '#1f73c9'; g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(c.x, c.y, r, 0, 7); g.fill(); g.lineWidth = 2 / this.eye.k; g.strokeStyle = '#fff'; g.stroke(); g.restore(); }
     const to = s?.at ?? this.pointer; if (this.line.length && to) { const from = this.line.at(-1)!, a = office.tool === 'square' ? to : this.typedEnd(from, to) ?? to; g.lineWidth = office.tool === 'wall' ? Math.max(115, dot1 * 3) : dot1 * 2; g.globalAlpha = office.tool === 'wall' ? 0.45 : 1; g.beginPath(); this.path([from, a], false); g.stroke(); g.globalAlpha = 1; const l = far(from, a); if (l > 30 && office.tool !== 'square') this.tag(between(from, a), this.typed ? `${this.typed}▏` : lengthText(l, office.project.unit), c, dot1); }
     if (this.line.length > 1) { g.lineWidth = dot1 * 2; g.beginPath(); this.path(this.line, false); g.stroke(); }
     if (office.tool === 'square') for (const q of this.line) { g.beginPath(); g.arc(q.x, q.y, 4 * dot1, 0, 7); g.fill(); }
@@ -181,13 +183,13 @@ export class Stage {
   private spot(e: PointerEvent): Point { const b = this.canvas.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
   private down(e: PointerEvent): void {
     this.canvas.setPointerCapture(e.pointerId); const s = this.spot(e), q = this.toPlan(s); this.fingers.set(e.pointerId, s); this.pointer = q; (document.activeElement as HTMLElement | null)?.blur?.();
-    if (this.fingers.size === 2) { if (this.grab?.moved && this.grab.kind !== 'pan') office.project = this.grab.before; this.grab = null; const [a, b] = [...this.fingers.values()]; this.pinch = { d: far(a, b), k: this.eye.k, mid: this.toPlan(between(a, b)) }; return; }
+    if (this.fingers.size === 2) { this.later = false; if (this.grab?.moved && this.grab.kind !== 'pan') office.project = this.grab.before; this.grab = null; const [a, b] = [...this.fingers.values()]; this.pinch = { d: far(a, b), k: this.eye.k, mid: this.toPlan(between(a, b)) }; return; }
     const t = office.tool, begin = (kind: Grab['kind'], id: string, more?: Grab['more']) => { this.grab = { kind, id, from: q, screen: s, before: office.project, plan: office.plan, moved: false, alt: e.altKey, more }; };
     // Whoever draws with a pencil rests a hand on the glass. For the next minutes a finger only moves the sheet and never draws.
     if (e.pointerType === 'pen') this.pen = Date.now(); const hand = e.pointerType === 'touch' && Date.now() - this.pen < 600_000 && !['select', 'note', 'place'].includes(t);
     if (e.button === 1 || t === 'pan' || this.space || office.sealed || hand) { begin('pan', ''); this.grab!.more = {}; this.cursor(); return; }
     if (e.button === 2) return;
-    if (t === 'note' || t === 'select') { const id = this.pinAt(q); if (id || t === 'note') { this.fingers.delete(e.pointerId); this.onNote?.(q, id); return; } }
+    if (t === 'select' || (t === 'note' && e.pointerType !== 'touch')) { const id = this.pinAt(q); if (id || t === 'note') { this.fingers.delete(e.pointerId); this.onNote?.(q, id); return; } }
     if (t === 'select') {
       if (this.ghosts.length) { const i = this.ghosts.findIndex((h) => onLine(q, h.a, h.b).away < Math.max(h.thick / 2, 9 / this.eye.k)); if (i >= 0) { this.onGhost?.(i); return; } }
       const near = 9 / this.eye.k, one = office.one;
@@ -200,14 +202,21 @@ export class Stage {
       if (hit.kind === 'item') { const all = office.plan.items.filter((i) => office.chosen.some((x) => x.id === i.id) && !i.lock); if (all.length) begin('items', hit.id, { items: all }); } else if (hit.kind === 'wall') begin('wall', hit.id); else if (hit.kind === 'opening') begin('opening', hit.id); else if (hit.kind === 'column') begin('column', hit.id); else begin('pan', '');
       return;
     }
-    const n = this.snapTo(q, this.line.at(-1) ?? null, e.altKey), at = n.at;
-    if (t === 'wall' || t === 'line') { const from = this.line.at(-1); if (!from) this.line = [at]; else { const to = this.typedEnd(from, at) ?? at; this.wall(from, to, n.corner); } this.draw(); return; }
+    // A finger hides what it points at. So the place counts where it lifts, and until then it can slide. A second finger means that nothing was meant.
+    if (e.pointerType === 'touch') { this.later = true; this.snap = this.snapTo(q, this.line.at(-1) ?? null, false); this.draw(); return; }
+    this.act(q, e.altKey, e.shiftKey);
+  }
+  private act(q: Point, alt: boolean, more: boolean): void {
+    const t = office.tool, shift = more || this.several;
+    if (t === 'note') { this.onNote?.(q, this.pinAt(q)); return; }
+    const n = this.snapTo(q, this.line.at(-1) ?? null, alt), at = n.at;
+    if (t === 'wall' || t === 'line') { const from = this.line.at(-1); if (!from) { this.line = [at]; office.tell(); } else { const to = this.typedEnd(from, at) ?? at; this.wall(from, to, n.corner); } this.draw(); return; }
     if (t === 'measure') { if (this.line.length) { this.taken.push([this.line[0], at]); this.line = []; office.tell(); } else { this.line = [at]; } this.draw(); return; }
-    if (t === 'scale') { const raw = e.altKey ? q : straight(q, this.line[0] ?? null, 9 / this.eye.k); if (this.line.length) { const a = this.line[0]; this.line = []; if (far(a, raw) * this.eye.k > 8) this.onScale?.(a, raw); } else this.line = [raw]; this.draw(); return; }
+    if (t === 'scale') { const raw = alt ? q : straight(q, this.line[0] ?? null, 9 / this.eye.k); if (this.line.length) { const a = this.line[0]; this.line = []; if (far(a, raw) * this.eye.k > 8) this.onScale?.(a, raw); } else this.line = [raw]; this.draw(); return; }
     if (t === 'square') { this.line.push(q); if (this.line.length === 4) { const c = this.line; this.endLine(); this.onSquare?.(c); } this.draw(); return; }
-    if (t === 'place' && office.placing) { const i = this.ghost(q); if (i) { const id = newID(); if (office.edit(`Put in ${i.name.toLowerCase()}`, (p) => ({ ...p, items: [...p.items, { ...i, id }] })) && !e.shiftKey) { office.tool = 'select'; office.placing = null; office.chosen = [{ kind: 'item', id }]; office.tell(); } } return; }
-    if (t === 'column' || t === 'duct') { const id = newID(); office.edit(t === 'duct' ? 'A duct' : 'A column', (p) => ({ ...p, columns: [...p.columns, { id, x: at.x, y: at.y, w: t === 'duct' ? 600 : 300, h: t === 'duct' ? 600 : 300, round: false, kind: t === 'duct' ? 'duct' as const : 'column' as const }] })); if (!e.shiftKey) { office.tool = 'select'; office.choose({ kind: 'column', id }); } return; }
-    let id = ''; if (office.edit(`Put in a ${t}`, (p) => { const x = putOpening(p, t as OpeningKind, q, usual(t as OpeningKind, office.project.unit)); id = x.id; return x; }) && !e.shiftKey) { office.tool = 'select'; office.choose({ kind: 'opening', id }); }
+    if (t === 'place' && office.placing) { const i = this.ghost(q); if (i) { const id = newID(); if (office.edit(`Put in ${i.name.toLowerCase()}`, (p) => ({ ...p, items: [...p.items, { ...i, id }] })) && !shift) { office.tool = 'select'; office.placing = null; office.chosen = [{ kind: 'item', id }]; office.tell(); } } return; }
+    if (t === 'column' || t === 'duct') { const id = newID(); office.edit(t === 'duct' ? 'A duct' : 'A column', (p) => ({ ...p, columns: [...p.columns, { id, x: at.x, y: at.y, w: t === 'duct' ? 600 : 300, h: t === 'duct' ? 600 : 300, round: false, kind: t === 'duct' ? 'duct' as const : 'column' as const }] })); if (!shift) { office.tool = 'select'; office.choose({ kind: 'column', id }); } return; }
+    let id = ''; if (office.edit(`Put in a ${t}`, (p) => { const x = putOpening(p, t as OpeningKind, q, usual(t as OpeningKind, office.project.unit)); id = x.id; return x; }) && !shift) { office.tool = 'select'; office.choose({ kind: 'opening', id }); }
   }
   private wall(from: Point, to: Point, close: boolean): void {
     this.typed = ''; if (far(from, to) < 60) { this.endLine(); return; } const first = this.line[0], ok = office.edit('Draw a wall', (p) => drawWall(p, from, to, office.tool === 'line' ? 'none' : p.walls.length && office.spaces.some((s) => inside(between(from, to), s.line)) ? 'inner' : 'outer')); if (!ok) return;
@@ -235,7 +244,7 @@ export class Stage {
     this.draw();
   }
   private up(e: PointerEvent, broken = false): void {
-    this.fingers.delete(e.pointerId); if (this.pinch) { if (this.fingers.size < 2) this.pinch = null; return; } const g = this.grab; this.grab = null; this.snap = null; if (!g) return;
+    this.fingers.delete(e.pointerId); if (this.pinch) { if (this.fingers.size < 2) this.pinch = null; return; } if (this.later) { this.later = false; this.snap = null; if (!broken) this.act(this.toPlan(this.spot(e)), false, false); return; } const g = this.grab; this.grab = null; this.snap = null; if (!g) return;
     if (broken) { office.project = g.before; office.tell(); return; }
     if (g.moved && g.kind !== 'pan') { const words: Record<string, string> = { wall: 'Move a wall', opening: 'Move an opening', items: 'Move furniture', corner: 'Move a corner', turn: 'Turn it', size: 'Change its size', column: 'Move it' }; office.settle(words[g.kind] ?? 'Move it', g.before); if (g.kind === 'wall') { const gone = g.plan.rooms.filter((r) => !office.plan.rooms.some((x) => x.id === r.id)).map((r) => r.name), less1 = g.plan.openings.length - office.plan.openings.length; if (gone.length || less1 > 0) office.say(`${gone.length ? `${gone.join(', ')} is gone. ` : ''}${less1 > 0 ? `${less1 === 1 ? 'One opening' : `${less1} openings`} had no wall any more.` : ''}`.trim(), false, true); } }
     this.cursor(); this.draw();
@@ -249,6 +258,13 @@ export class Stage {
     if (this.line.length && e.key === 'Enter') { const from = this.line.at(-1)!, to = this.snap?.at ?? this.pointer, end = to && this.typedEnd(from, to); if (this.typed && !end) office.say(`“${this.typed}” isn’t a length.`, true); else if (end) this.wall(from, end, false); else this.endLine(); return true; }
     if (e.key === 'Escape') { if (this.line.length) { this.endLine(); return true; } if (this.taken.length && office.tool === 'measure') { this.taken = []; } if (office.tool !== 'select') { office.use('select'); return true; } if (office.chosen.length) { office.choose(); return true; } return false; }
     return false;
+  }
+  /** A wall is being drawn, and the next one goes on from its end. */
+  get drawing(): boolean { return this.line.length > 0 && (office.tool === 'wall' || office.tool === 'line'); }
+  /** The next wall in one of four directions with a length that was typed, for whoever has no keyboard. */
+  go(way: Point, words: string): boolean {
+    const from = this.line.at(-1), l = readLength(words, office.project.unit); if (!from) return false; if (!l) { office.say(words.replace(/[^\d]/g, '') ? `“${words}” isn’t a length.` : 'Type the length first.', true); return false; }
+    const to = add(from, times(way, l)); this.wall(from, to, false); const s = this.toScreen(to), b = this.canvas.getBoundingClientRect(); if (s.x < 60 || s.y < 120 || s.x > b.width - 60 || s.y > b.height - 90) this.fit(); this.draw(); office.tell(); return true;
   }
   clearMeasures(): void { this.taken = []; this.draw(); office.tell(); }
   get measured(): number { return this.taken.length; }

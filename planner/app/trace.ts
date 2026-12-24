@@ -1,3 +1,4 @@
+import { says } from './device.ts';
 import { NoCad, readCad } from '../engine/cadread.ts';
 import { type Found, type Line, findWalls, linesOf, named, squaring, takeOver } from '../engine/find.ts';
 import { type Point, boxOf } from '../engine/geometry.ts';
@@ -33,7 +34,7 @@ async function choosePage(read: Read, name: string, stage: Stage): Promise<void>
 async function usePage(read: Read, n: number, name: string, stage: Stage, had?: PageRead): Promise<void> {
   const p = had ?? (await read.page(n)); open = { read, page: p, n, name }; cad = null; const said = scaleOf(p.words.map((w) => w.s)), mm = said ? (said * 25.4) / 72 / p.k : 0;
   put({ name: read.pages > 1 ? `${name}, page ${n}` : name, image: p.image, w: p.w, h: p.h, x: 0, y: 0, scale: mm || 12000 / p.w, turn: 0, fade: 0.35, shown: true, set: false }, stage);
-  if (said) dialog('The scale of this drawing', [h('p', null, `“1:${said}” is written on it. That is right only if the PDF still has the size it was drawn for, so check one length that you know.`), h('div', { cls: 'row' }, button('Use 1:' + said, () => { setScale(mm, stage); document.querySelector('dialog')?.close(); office.say(`Set to 1:${said}. Measure something whose length you know, to be sure.`); }, { cls: 'main' }), button('Set it by two clicks', () => { document.querySelector('dialog')?.close(); askScale(stage); }))]); else askScale(stage);
+  if (said) dialog('The scale of this drawing', [h('p', null, `“1:${said}” is written on it. That is right only if the PDF still has the size it was drawn for, so check one length that you know.`), h('div', { cls: 'row' }, button('Use 1:' + said, () => { setScale(mm, stage); document.querySelector('dialog')?.close(); office.say(`Set to 1:${said}. Measure something whose length you know, to be sure.`); }, { cls: 'main' }), button(says('Set it by two clicks'), () => { document.querySelector('dialog')?.close(); askScale(stage); }))]); else askScale(stage);
 }
 /** 1:100, Scale 1/50. Only one scale on the sheet can be believed. */
 export function scaleOf(words: string[]): number | null { const all = new Set<number>(); for (const m of words.join(' ').matchAll(/(?:^|[^\d.])1 ?[:/] ?(20|25|50|75|100|125|150|200|250|500)(?![\d.])/g)) all.add(Number(m[1])); return all.size === 1 ? [...all][0] : null; }
@@ -52,7 +53,7 @@ function useCad(text: string, name: string, stage: Stage): void {
   const size = document.querySelector('dialog p b')!, says = () => `The drawing would be ${((raw.w * Number(unit)) / 1000).toFixed(1)} × ${((raw.h * Number(unit)) / 1000).toFixed(1)} m.`; size.textContent = says();
 }
 function put(u: Underlay, stage: Stage): void { found.now = null; stage.ghosts = []; office.change('Put a plan underneath', (p) => ({ ...p, underlay: u, ...(p.title === 'New plan' ? { title: u.name.replace(/\.[a-z]{3,4}(, page \d+)?$/i, '').slice(0, 100) || p.title } : {}) })); office.tab = 'below'; office.tell(); stage.fit(); }
-export function askScale(stage: Stage): void { office.use('scale'); stage.endLine(); office.say('Click on both ends of something whose length you know, such as a wall with its measure.'); }
+export function askScale(stage: Stage): void { office.use('scale'); stage.endLine(); office.say(says('Click on both ends of something whose length you know, such as a wall with its measure.')); }
 /** Changes the scale and keeps the picture’s middle where it is. */
 export function setScale(mm: number, stage: Stage): void { const u = office.project.underlay; if (!u || !(mm > 0)) return; office.change('Set the scale', (p) => ({ ...p, underlay: { ...u, scale: mm, set: true } })); if (!office.plan.walls.length) stage.fit(); }
 
@@ -82,7 +83,7 @@ export function ink(d: Uint8ClampedArray, w: number, hh: number): Uint8Array {
   const grey = new Float32Array(w * hh), sum = new Float64Array((w + 1) * (hh + 1)), out = new Uint8Array(w * hh); for (let i = 0; i < grey.length; i++) grey[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; for (let y = 0; y < hh; y++) { let row = 0; for (let x = 0; x < w; x++) { row += grey[y * w + x]; sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row; } }
   const r = Math.max(12, Math.round(Math.max(w, hh) / 24)); for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(hh, y + r + 1), mean = (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0)), v = grey[y * w + x]; if (v < mean * 0.72 && v < 170) out[y * w + x] = 1; } return out;
 }
-export function askSquare(stage: Stage): void { office.use('square'); stage.endLine(); office.say('Click on the four outer corners of the house, one after the other round it. Begin at the upper left.'); }
+export function askSquare(stage: Stage): void { office.use('square'); stage.endLine(); office.say(says('Click on the four outer corners of the house, one after the other round it. Begin at the upper left.')); }
 /** Turns a photograph that was taken at a slant into one that is straight and has its scale. The corners are places in the building, `w` and `h` the real size. */
 export async function square(corners: Point[], w: number, h: number): Promise<boolean> {
   const u = office.project.underlay; if (!u) return false; const a = (-u.turn * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), mx = (u.w * u.scale) / 2, my = (u.h * u.scale) / 2, dots = corners.map((q) => { const x = q.x - u.x - mx, y = q.y - u.y - my; return { x: (x * c - y * s + mx) / u.scale, y: (x * s + y * c + my) / u.scale }; });

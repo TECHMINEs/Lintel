@@ -10,6 +10,9 @@ import { button, dialog, h, icon, small } from './ui.ts';
 interface Entry { name: string; at: number; size: number }
 /** What the device is called: iPad, iPhone, tablet or phone. Empty on a computer and in a browser. */
 export const device = (): string => (globalThis as { storeyDevice?: string }).storeyDevice ?? '';
+/** Whoever works with a finger has no mouse and mostly no keyboard, and is told so in the right words. */
+export const fingers = (): boolean => !!device() || matchMedia('(pointer:coarse)').matches;
+export const says = (s: string): string => !fingers() ? s : s.replace(/ Hold Shift to put in several\.| Shift puts in several\.| Escape puts it back\./g, '').replace(' Type a length and press Enter. Escape ends it.', ' Slide before you let go, and it sits exactly.').replace('Shift and drag to move it. The wheel comes closer.', 'Two fingers move it and come closer.').replace(' The wheel walks.', ' Two fingers walk.').replace(/\bClick\b/g, 'Tap').replace(/\bclick(s?)\b/g, 'tap$1');
 interface Hooks { openText(name: string, text: string): Promise<number>; fresh(): void; fit(): void; go(tab: 'sheet' | 'show'): void }
 let hooks: Hooks | null = null;
 const send = (m: object) => app()?.postMessage(m), shut = () => document.querySelector('dialog')?.close(), short = (n: string) => n.replace(/\.storey$/i, '');
@@ -37,12 +40,13 @@ function wasPut(no: number, name: string, why = ''): void {
 }
 /** A small picture of the plan for the shelf. */
 async function draw(name: string): Promise<void> {
+  if (!office.plan.walls.length) { set(`storey-look:${name}`, null); return; }
   try { const s = planSVG(), box = /viewBox="([-\d. ]+)"/.exec(s)![1].split(' ').map(Number), img = new Image(), k = Math.min(264 / box[2], 176 / box[3]), w = Math.round(box[2] * k), t = Math.round(box[3] * k); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(s.replace('<svg ', `<svg width="${w}" height="${t}" `))}`; await img.decode();
     const c = document.createElement('canvas'); c.width = 264; c.height = 176; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, 264, 176); g.drawImage(img, (264 - w) / 2, (176 - t) / 2, w, t); set(`storey-look:${name}`, c.toDataURL('image/jpeg', 0.75)); } catch { /* an empty plan has no picture */ }
 }
 
 export function begin(h1: Hooks): void {
-  hooks = h1; if (!device()) return; document.documentElement.classList.add('device'); const at = get('storey-at');
+  hooks = h1; if (!device()) return; document.documentElement.classList.add('device'); addEventListener('focusout', () => setTimeout(() => { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) scrollTo(0, 0); }, 80)); const at = get('storey-at');
   if (!at) { ready = true; changed(); return; }
   names.set(1, at); send({ do: 'take', name: at, start: true }); setTimeout(() => { if (!ready) { ready = true; changed(); } }, 5000);
 }
