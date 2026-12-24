@@ -54,8 +54,8 @@ export class Stage {
   fit(): void {
     this.spread(); this.late = this.wide <= 20; if (this.late) return;
     const p = office.plan, u = office.project.underlay, e = p.walls.length ? envelope(p) : u?.shown ? { x: u.x, y: u.y, w: u.w * u.scale, h: u.h * u.scale } : { x: -500, y: -500, w: 10000, h: 7600 };
-    const left = office.look.measures && p.walls.length ? 1250 : 500, more = left > 500 ? 850 : 700, w = e.w + left + more, h = e.h + left + more, bar = document.querySelector('.over.up')?.getBoundingClientRect(), low = bar?.height ? Math.max(24, bar.bottom - this.canvas.getBoundingClientRect().top + 12) : 74, k = clamp(Math.min(this.wide / w, (this.high - low - 60) / h), 0.002, 0.4);
-    this.eye = { k, x: e.x - left - (this.wide / k - w) / 2, y: e.y - left - ((this.high - low - 60) / k - h) / 2 - low / k }; this.draw();
+    const left = office.look.measures && p.walls.length ? 1250 : 500, more = left > 500 ? 850 : 700, w = e.w + left + more, h = e.h + left + more, box = this.canvas.getBoundingClientRect(), bar = document.querySelector('.over.up')?.getBoundingClientRect(), foot = document.querySelector('.over.low')?.getBoundingClientRect(), low = bar?.height ? Math.max(24, bar.bottom - box.top + 12) : 74, under = foot?.height ? Math.max(24, box.bottom - foot.top + 8) : 60, k = clamp(Math.min(this.wide / w, (this.high - low - under) / h), 0.002, 0.4);
+    this.eye = { k, x: e.x - left - (this.wide / k - w) / 2, y: e.y - left - ((this.high - low - under) / k - h) / 2 - low / k }; this.draw();
   }
 
   /** Brings a place into the middle, close enough to see it. */
