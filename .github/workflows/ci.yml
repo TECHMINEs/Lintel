@@ -27,8 +27,29 @@ jobs:
         run: npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: Roomwright
-          path: planner/out/Roomwright.html
+          name: Storey
+          path: planner/out/Storey.html
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: windows } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - name: Test
+        run: npm test
+      # The whole path from a brief to a saved file, on Windows itself, in a window that nobody sees.
+      - name: Check the program
+        run: npm run check
+      - name: Build the installer
+        run: npm run pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Storey for Windows
+          path: windows/out/Storey-Setup-*.exe
           if-no-files-found: error
   test:
     runs-on: macos-latest
@@ -37,8 +58,16 @@ jobs:
       - uses: actions/checkout@v5
       - name: Versions
         run: swift --version && sw_vers
+      - name: Build the tests
+        run: swift build --build-tests -c release -Xswiftc -enable-testing
       - name: Test
-        run: swift test -c release -Xswiftc -enable-testing
+        run: swift test --skip-build -c release --skip 'ScanTests|TiltedPhotoTests|PictureTests'
+      # These read pictures with Apple's text recognition, which can wait for itself for ever when many ask at once.
+      - name: Test what reads pictures, one after another
+        run: swift test --skip-build -c release --no-parallel --filter 'ScanTests|TiltedPhotoTests|PictureTests'
+      # Storey.app, which goes through the whole path from a brief to a saved file before it is accepted.
+      - name: Build and check Storey
+        run: Scripts/storey.sh
       # Builds the app, zips it, unpacks the zip somewhere else and makes sure that copy reads the sample rightly.
       - name: Build and check the app
         run: Scripts/bundle.sh
@@ -51,6 +80,11 @@ jobs:
           $tool made exam/pictures --limit 60 --seed 2026 --ppm 160
           python3 Scripts/exam.py exam/pictures $tool --pictures 160 --least 97
       # The zip and not the app: files uploaded one by one lose the mark that says they may be run, and then nothing opens.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Storey for Mac
+          path: dist/Storey-*.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Lintel

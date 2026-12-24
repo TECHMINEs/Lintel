@@ -7,7 +7,7 @@ import { furnish } from '../engine/furnish.ts';
 import { type Point, area } from '../engine/geometry.ts';
 import { type Plan, spaces } from '../engine/plan.ts';
 
-/* From a brief to a plan. Whatever was asked for is in the plan or is named as missing. The first four are the cases in which the first Roomwright stayed silent. */
+/* From a brief to a plan. Whatever was asked for is in the plan or is named as missing. The first four are the cases in which the first version stayed silent. */
 const FT = 304.8, S = (...at: [number, number][]): Point[] => at.map(([x, y]) => ({ x: x * FT, y: y * FT })), R = (w: number, h: number) => S([0, 0], [w, 0], [w, h], [0, h]), L = (w: number, h: number, cw: number, ch: number) => S([0, 0], [w, 0], [w, h - ch], [w - cw, h - ch], [w - cw, h], [0, h]);
 const count = (p: Plan, kind: string) => p.rooms.filter((r) => r.kind === kind).length, touch = (p: Plan, a: string, b: string) => { const s = spaces(p), x = s.filter((q) => q.room!.kind === a), y = s.filter((q) => q.room!.kind === b); return x.some((q) => y.some((z) => z.walls.some((w) => q.walls.some((v) => v.id === w.id)))); };
 const door = (p: Plan, a: string, b: string) => { const s = spaces(p), of = (n: string) => s.find((q) => q.room!.name === n)!; return p.openings.some((o) => o.kind !== 'window' && of(a).walls.some((w) => w.id === o.wall) && of(b).walls.some((w) => w.id === o.wall)); };

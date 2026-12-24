@@ -7,7 +7,7 @@ import { type Item, type Plan, type Space, copy, newID, placeOf, spaces, wallOf 
 /*
  * Lights, fans, switches and sockets. The points are pieces on the plan like furniture, but they are drawn, counted and handed over by themselves.
  * `usualPoints` puts a first arrangement into a room, to be moved and completed. Its numbers and heights are habits and no rule of any code: they stand in
- * docs/ROOMWRIGHT.md, and an electrician has to check the load, the circuits and the distances from water.
+ * docs/STOREY.md, and an electrician has to check the load, the circuits and the distances from water.
  */
 /** The usual height of a point, in full quarters of a foot for whoever works in feet. */
 export const usualUp = (key: string, feet = false): number | null => { const up = pieceOf(key).point?.up ?? null; return up === null ? null : inFeet(up, feet); };

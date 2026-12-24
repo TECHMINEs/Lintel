@@ -3,7 +3,7 @@ import { type Point } from './geometry.ts';
 /*
  * Furniture as a drawing sees it from above. Shapes are given in hundredths of the width and the depth, so that a piece can be made larger or smaller. The
  * back of every piece is at the top, where it stands against a wall. `front` and `sides` are the floor that has to stay free for it to be used, in
- * millimetres; where they come from stands in docs/ROOMWRIGHT.md.
+ * millimetres; where they come from stands in docs/STOREY.md.
  */
 export type Tone = 'wood' | 'soft' | 'paper' | 'water' | 'green' | 'line' | 'dark' | 'metal';
 export interface Shape { points: [number, number][]; tone: Tone }

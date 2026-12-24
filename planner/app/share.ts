@@ -9,12 +9,15 @@ import { svg } from '../engine/svg.ts';
 import { office } from './state.ts';
 import { FONT } from './stage.ts';
 
-/* Everything that leaves the program as a file. In the Mac app the files go through a small bridge, everywhere else through the browser. */
+/* Everything that leaves the program as a file. In the apps for Mac and Windows the files go through a small bridge, everywhere else through the browser. */
 interface Bridge { postMessage(m: unknown): void }
-const mac = (): Bridge | null => (globalThis as { webkit?: { messageHandlers?: { roomwright?: Bridge } } }).webkit?.messageHandlers?.roomwright ?? null;
+interface Around { webkit?: { messageHandlers?: { storey?: Bridge } }; storeyApp?: Bridge }
+/** The app around the page, for Mac or for Windows. In a browser there is none. */
+export const app = (): Bridge | null => (globalThis as Around).webkit?.messageHandlers?.storey ?? (globalThis as Around).storeyApp ?? null;
 export const clean = (s: string): string => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Plan';
-export function give(name: string, data: string | Uint8Array, type: string): void {
-  const m = mac(); if (m) { const b = typeof data === 'string' ? new TextEncoder().encode(data) : data; let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); m.postMessage({ do: 'save', name, data: btoa(s) }); return; }
+/** `more` is for projects: which one it is, so that the app can write it into the same file again, and whether to ask for a new place. */
+export function give(name: string, data: string | Uint8Array, type: string, more: { project?: number; anew?: boolean } = {}): void {
+  const m = app(); if (m) { const b = typeof data === 'string' ? new TextEncoder().encode(data) : data; let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); m.postMessage({ do: 'save', name, data: btoa(s), ...more }); return; }
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob([data as BlobPart], { type })); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000); office.say(`${name} is saved.`);
 }
 const title = () => clean(office.project.title === 'New plan' ? office.project.sheet.project || 'New plan' : office.project.title), day = () => new Date().toLocaleDateString('sv');
@@ -22,10 +25,14 @@ interface Handle { name: string; createWritable(): Promise<{ write(d: string): P
 type Picker = (o: object) => Promise<Handle>;
 /** The file that this project was last written to. Where the browser allows it, saving again writes into the same file and asks nothing. */
 let into: { file: Handle; project: number } | null = null;
-export function saveFile(): void {
-  const text = saveProject(office.project), name = `${title()}.roomwright`, ask = (globalThis as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker, mine = office.opened, plain = () => { give(name, text, 'application/json'); office.saved(); };
-  if (!ask || mac()) { plain(); return; }
-  void (async () => { try { const file = into?.project === mine ? into.file : await ask({ suggestedName: name, types: [{ description: 'Roomwright project', accept: { 'application/json': ['.roomwright'] } }] }), w = await file.createWritable(); await w.write(text); await w.close(); into = { file, project: mine }; office.saved(); office.say(`${file.name} is saved.`); } catch (e) { if ((e as Error).name !== 'AbortError') plain(); } })();
+let sent: { no: number; project: Project } | null = null;
+/** The app says that a project lies in its file now. What was changed while it asked for a place isn't in there. */
+export function wasSaved(no: number): void { if (sent?.no === no && office.opened === no) { office.filed = sent.project; office.tell(); } sent = null; }
+export function saveFile(anew = false): void {
+  const text = saveProject(office.project), name = `${title()}.storey`, ask = (globalThis as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker, mine = office.opened, plain = () => { give(name, text, 'application/json'); office.saved(); };
+  if (app()) { sent = { no: mine, project: office.project }; give(name, text, 'application/json', { project: mine, anew }); return; }
+  if (!ask) { plain(); return; }
+  void (async () => { try { const file = into?.project === mine && !anew ? into.file : await ask({ suggestedName: name, types: [{ description: 'Storey project', accept: { 'application/json': ['.storey'] } }] }), w = await file.createWritable(); await w.write(text); await w.close(); into = { file, project: mine }; office.saved(); office.say(`${file.name} is saved.`); } catch (e) { if ((e as Error).name !== 'AbortError') plain(); } })();
 }
 
 /** Letters that the PDF doesn’t have in itself come in as a picture. */

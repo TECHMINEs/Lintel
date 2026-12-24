@@ -7,7 +7,7 @@ import type { Unit } from './units.ts';
 
 /*
  * A project as it is saved: several plans under their names, what lies under the drawing, and what stands on the sheet. Whatever is opened is looked over
- * from end to end before anything of it is shown, because it may come from anywhere. Files of the first Roomwright open as well.
+ * from end to end before anything of it is shown, because it may come from anywhere. Files of the first version open as well.
  */
 export interface Underlay { name: string; image: string; w: number; h: number; x: number; y: number; /** Millimetres of the building for one dot of the picture. */ scale: number; turn: number; fade: number; shown: boolean; set: boolean }
 /** Something that somebody wrote at a place on the plan, on site or while looking. */
@@ -55,10 +55,10 @@ function readPiece(x: Record<string, unknown>): Piece {
 export function openProject(text: string): { project: Project; from: 1 | 2 } {
   if (text.length > 60e6) no('it is larger than 60 MB.');
   let raw: Record<string, unknown>;
-  try { raw = JSON.parse(text) as Record<string, unknown>; } catch { return no('it isn’t a Roomwright file, or it was cut off while it was saved.'); }
-  if (!raw || typeof raw !== 'object') no('it isn’t a Roomwright file.');
+  try { raw = JSON.parse(text) as Record<string, unknown>; } catch { return no('it isn’t a Storey file, or it was cut off while it was saved.'); }
+  if (!raw || typeof raw !== 'object') no('it isn’t a Storey file.');
   if (raw.version === 1) return { project: fromFirst(raw), from: 1 };
-  if (raw.version !== 2) no(typeof raw.version === 'number' && raw.version > 2 ? 'it was made with a newer Roomwright.' : 'it isn’t a Roomwright file.');
+  if (raw.version !== 2) no(typeof raw.version === 'number' && raw.version > 2 ? 'it was made with a newer Storey.' : 'it isn’t a Storey file.');
   const pieces = list(raw.pieces ?? [], 'Blocks', 300).map(readPiece), plans = list(raw.plans, 'Plans', 60).map((n): Named => ({ id: str(n.id, 'A plan', 60), name: str(n.name, 'The name of a plan', 80), brief: str(n.brief ?? '', 'A brief', 4000), about: str(n.about ?? '', 'A note', 2000), plan: readPlan(n.plan, pieces), ...(n.pins ? { pins: list(n.pins, 'Notes', 500).map((k) => ({ id: str(k.id, 'A note', 60), x: num(k.x, 'A note'), y: num(k.y, 'A note'), text: str(k.text, 'A note', 500), done: !!k.done })) } : {}), ...(n.fresh ? { fresh: true } : {}), ...(n.lines ? { lines: list(n.lines, 'Lines of measure', 500).map((k) => { const at = (q: unknown): Point => { const o = (q ?? {}) as Record<string, unknown>; return { x: num(o.x, 'A line of measure'), y: num(o.y, 'A line of measure') }; }; return { id: str(k.id, 'A line of measure', 60), a: at(k.a), b: at(k.b) }; }) } : {}) }));
   if (!plans.length) no('there is no plan in it.');
   const u = raw.underlay as Record<string, unknown> | null | undefined, s = (raw.sheet ?? {}) as Record<string, unknown>, e = emptySheet();
@@ -69,7 +69,7 @@ export function openProject(text: string): { project: Project; from: 1 | 2 } {
 }
 export const saveProject = (p: Project): string => JSON.stringify({ ...p, saved: new Date().toISOString() });
 
-/** The first Roomwright knew rectangles that touch each other. Out of them come walls, with every door in its place. */
+/** The first version knew rectangles that touch each other. Out of them come walls, with every door in its place. */
 function fromFirst(raw: Record<string, unknown>): Project {
   const p = newProject(str(raw.title, 'The title', 120), raw.unit === 'mm' ? 'mm' : raw.unit === 'm' ? 'm' : 'ft'), colours = (c: string): Piece['shapes'][number]['tone'] => (c === 'none' ? 'line' : 'paper');
   p.pieces = list(raw.blocks ?? [], 'Blocks', 200).map((b): Piece => ({ key: str(b.key, 'A block', 60), name: str(b.name, 'A block', 80), group: 'My blocks', w: num(b.w, 'A block', 0.01, 50000), h: num(b.h, 'A block', 0.01, 50000), height: num(b.height ?? 720, 'A block', 1, 12000), front: 0, sides: 0, stands: 'free', words: '', shapes: (Array.isArray(b.geom) ? b.geom : []).slice(0, 3000).map((g: unknown) => { const [pts, fill] = g as [unknown[], string]; return { points: (Array.isArray(pts) ? pts : no('a block has a broken line.')).map((q) => [num((q as number[])[0], 'A block', -1, 101), num((q as number[])[1], 'A block', -1, 101)] as [number, number]), tone: colours(String(fill)) }; }) }));

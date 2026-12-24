@@ -33,7 +33,7 @@ export function writePDF(pages: Page[], about: { title: string; by: string }, pa
     const body = bytes(out.join('\n')), stream = add([bytes(`<< /Length ${body.length} >>\nstream\n`), body, bytes('\nendstream')]);
     kids.push(add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 ${n(p.w * K)} ${n(p.h * K)}] /Resources << /Font << /F ${plain} 0 R /B ${bold} 0 R >>${images.length ? ` /XObject << ${images.map(([a, b]) => `/${a} ${b} 0 R`).join(' ')} >>` : ''} >> /Contents ${stream} 0 R >>`));
   }
-  const wide = (s: string): string => `<FEFF${[...s].flatMap((c) => { const x: string[] = []; for (let i = 0; i < c.length; i++) x.push(c.charCodeAt(i).toString(16).padStart(4, '0')); return x; }).join('')}>`, info = add(`<< /Title ${wide(about.title)}${about.by ? ` /Author ${wide(about.by)}` : ''} /Creator ${wide('Roomwright')} >>`);
+  const wide = (s: string): string => `<FEFF${[...s].flatMap((c) => { const x: string[] = []; for (let i = 0; i < c.length; i++) x.push(c.charCodeAt(i).toString(16).padStart(4, '0')); return x; }).join('')}>`, info = add(`<< /Title ${wide(about.title)}${about.by ? ` /Author ${wide(about.by)}` : ''} /Creator ${wide('Storey')} >>`);
   // Readers are told to print it as large as it is.
   objects[catalog - 1] = `<< /Type /Catalog /Pages ${tree} 0 R /ViewerPreferences << /PrintScaling /None /DisplayDocTitle true >> >>`; objects[tree - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   const parts: Uint8Array[] = [bytes('%PDF-1.5\n%\xE2\xE3\xCF\xD3\n')], at: number[] = []; let length = parts[0].length; const push = (b: Uint8Array) => { parts.push(b); length += b.length; };

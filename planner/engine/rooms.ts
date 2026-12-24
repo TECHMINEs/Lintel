@@ -1,6 +1,6 @@
 /*
  * What the planner knows of each kind of room: what people call it, how large it usually is, and what it needs. The areas are starting values for a home
- * or an office of ordinary size, and nobody's rule. The smallest sizes come from the sources named in docs/ROOMWRIGHT.md or are marked as assumptions there.
+ * or an office of ordinary size, and nobody's rule. The smallest sizes come from the sources named in docs/STOREY.md or are marked as assumptions there.
  */
 export type Zone = 'public' | 'private' | 'service' | 'way' | 'outside';
 export interface RoomKind {

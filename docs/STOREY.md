@@ -1,6 +1,6 @@
-# Roomwright: what works, what doesn't yet, and where its numbers come from
+# Storey: what works, what doesn't yet, and where its numbers come from
 
-Roomwright plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one file, `planner/out/Roomwright.html`, that opens in Chrome, Edge, Safari or Firefox on any computer, without an installation and without a network. The Mac app shows the same file in a window of its own.
+Storey plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one page, and there are three ways to it: Storey.app on a Mac, Storey for Windows, and the file `Storey.html`, which opens in Chrome, Edge, Safari or Firefox on any computer, without an installation. None of them needs a network. Projects end in `.storey`. Until 24 December 2026 it was called Roomwright, and its `.roomwright` files still open.
 
 State: 24 December 2026. **Nobody has used it on a real job yet.** Everything below was tried with made-up plans.
 
@@ -19,7 +19,7 @@ State: 24 December 2026. **Nobody has used it on a real job yet.** Everything be
 | Showing it | Options side by side, a model to turn round or stand in, saved views, and one file for the client that shows everything and changes nothing. Electrical points are hidden there until the client asks for them. |
 | On site | On a phone or tablet: look, measure, and write notes at their place. |
 
-Everything can be taken back. Work is kept in the browser after every change, and lost only when somebody clears the browser or uses a private window, so save a file as well.
+Everything can be taken back. Work is kept on the computer after every change. In a browser it is lost when somebody clears the browser or uses a private window, so save a file as well.
 
 ## What was measured
 
@@ -45,7 +45,7 @@ A hotel floor with 168 rooms and 1,008 pieces of furniture draws in about 0.05 s
 - DWG can't be read. Save as DXF.
 - No sections, elevations or plumbing drawings. The electrical sheet shows where the points go, not circuits, cables or loads.
 - No prices, on purpose.
-- Never tried: a real builder's PDF, a photograph from a real phone, a real printer with a scale ruler, Firefox, and Windows.
+- Never tried: a real builder’s PDF, a photograph from a real phone, a real printer with a scale ruler, and Firefox. The Windows app was built and checked in Electron on a Mac, but nobody has used it on Windows yet.
 
 ## Where the sizes come from
 

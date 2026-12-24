@@ -23,7 +23,6 @@ struct LintelApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
     @State private var project = ProjectModel.shared
     @State private var control = CanvasControl()
-    @State private var planner = Planner.shared
 
     init() {
         Face.register()
@@ -32,13 +31,7 @@ struct LintelApp: App {
     }
 
     var body: some Scene {
-        // The planner opens first. The door list is under Window in the menu.
-        Window("Roomwright", id: "planner") {
-            PlannerWindow().frame(minWidth: 900, minHeight: 600)
-        }
-        .defaultSize(width: 1440, height: 900)
-        .commands { menus }
-        Window("Lintel, door list", id: "main") {
+        Window("Lintel", id: "main") {
             RootView(project: project, control: control)
                 .frame(minWidth: 1080, minHeight: 680)
                 .preferredColorScheme(.dark)
@@ -46,13 +39,14 @@ struct LintelApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
+        .commands { menus }
     }
 
     @CommandsBuilder private var menus: some Commands {
         CommandGroup(replacing: .appInfo) { Button("About Lintel") { About.show() } }
         CommandGroup(replacing: .newItem) {
             Button("New from a List…") { project.draft = .init() }.keyboardShortcut("l", modifiers: [.command, .shift])
-            Button("Open…") { if planner.isKey { planner.run(.open) } else { project.choose() } }.keyboardShortcut("o")
+            Button("Open…") { project.choose() }.keyboardShortcut("o")
             Menu("Open Recent") {
                 ForEach(project.recents, id: \.self) { u in Button(u.lastPathComponent) { project.open(u) } }
                 Divider()
@@ -64,7 +58,7 @@ struct LintelApp: App {
             Button("Close Plan") { project.close() }.keyboardShortcut("w", modifiers: [.command, .shift]).disabled(project.sheet == nil)
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Save") { if planner.isKey { planner.run(.save) } else { project.flush() } }.keyboardShortcut("s").disabled(!planner.isKey && project.sheet == nil)
+            Button("Save") { project.flush() }.keyboardShortcut("s").disabled(project.sheet == nil)
             Divider()
             ForEach(ProjectModel.Export.allCases) { e in
                 Button("Export \(e.title)…") { project.export(e) }
@@ -74,8 +68,8 @@ struct LintelApp: App {
             Button("Export Everything…") { project.exportAll() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(project.sheet?.state != .ready)
         }
         CommandGroup(replacing: .undoRedo) {
-            Button("Undo") { if planner.isKey { planner.run(.undo) } else { project.undo.undo() } }.keyboardShortcut("z")
-            Button("Redo") { if planner.isKey { planner.run(.redo) } else { project.undo.redo() } }.keyboardShortcut("z", modifiers: [.command, .shift])
+            Button("Undo") { project.undo.undo() }.keyboardShortcut("z")
+            Button("Redo") { project.undo.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
         }
         CommandMenu("Plan") {
             ForEach(Array(ProjectModel.Mode.allCases.enumerated()), id: \.element) { i, m in
@@ -130,7 +124,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         }
     }
     /// Files dropped on the Dock icon, or opened from Finder.
-    func application(_ a: NSApplication, open urls: [URL]) { if let u = urls.first { MainActor.assumeIsolated { if u.pathExtension.lowercased() == "roomwright" { Planner.shared.open(u) } else { ProjectModel.shared.open(u) } } } }
+    func application(_ a: NSApplication, open urls: [URL]) { if let u = urls.first { MainActor.assumeIsolated { ProjectModel.shared.open(u) } } }
 }
 
 struct RootView: View {

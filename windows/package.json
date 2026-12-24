@@ -1,0 +1,20 @@
+{
+  "name": "storey",
+  "productName": "Storey",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "description": "Plans rooms and floors.",
+  "author": "Pranav Jangid, TECHMINES",
+  "scripts": {
+    "test": "node --test message.test.mjs",
+    "check": "electron check.mjs",
+    "pack": "electron-builder --win --x64"
+  },
+  "engines": { "node": ">=24" },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

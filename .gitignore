@@ -12,3 +12,8 @@ bench-data/
 # Tools for the planner, and what it builds
 planner/node_modules/
 planner/out/
+.build-storey/
+
+# The Windows app: its tools and what they build
+windows/node_modules/
+windows/out/

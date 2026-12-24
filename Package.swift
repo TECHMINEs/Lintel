@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "LintelCore", targets: ["LintelCore"]),
         .executable(name: "lintel", targets: ["lintel"]),
         .executable(name: "LintelApp", targets: ["LintelApp"]),
+        .executable(name: "StoreyApp", targets: ["StoreyApp"]),
     ],
     targets: [
         .target(name: "LintelCore", swiftSettings: scoring),
@@ -25,5 +26,9 @@ let package = Package(
             resources: [.copy("Resources")]
         ),
         .testTarget(name: "LintelCoreTests", dependencies: ["LintelCore"]),
+        // Storey, the planner for rooms and floors: a window around the one page that planner/ builds.
+        .target(name: "StoreyCore"),
+        .executableTarget(name: "StoreyApp", dependencies: ["StoreyCore"], exclude: ["Storey.html"]),
+        .testTarget(name: "StoreyCoreTests", dependencies: ["StoreyCore"]),
     ]
 )

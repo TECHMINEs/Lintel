@@ -104,7 +104,7 @@ class Office {
   /** What was open when the window was closed. A copy that is broken is put aside and never thrown away. */
   wake(): 'fresh' | 'back' | 'broken' {
     let raw: string | null = null;
-    try { raw = localStorage.getItem(KEY); } catch { this.kept = 'no'; }
+    try { raw = localStorage.getItem(KEY); if (!raw && (raw = localStorage.getItem(WAS))) { localStorage.removeItem(WAS); try { localStorage.setItem(KEY, raw); } catch { localStorage.setItem(WAS, raw); } } } catch { this.kept = 'no'; }
     if (!raw) return 'fresh';
     try { this.project = openProject(raw).project; return 'back'; }
     catch (e) { if (!(e instanceof NotAPlan)) throw e; try { localStorage.setItem(`${KEY}-broken`, raw); } catch { /* there is no room for a second copy */ } return 'broken'; }
@@ -113,5 +113,6 @@ class Office {
   opened = 0;
   open(p: Project): void { this.opened++; this.past.push({ project: this.project, words: 'Open another project' }); this.next = []; this.project = p; this.chosen = []; this.compare = null; this.message = null; this.keep(); this.tell(); }
 }
-const KEY = 'roomwright-2';
+/** WAS is where the same work lay while the planner was called Roomwright. */
+const KEY = 'storey-2', WAS = 'roomwright-2';
 export const office = new Office();

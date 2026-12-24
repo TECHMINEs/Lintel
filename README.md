@@ -2,9 +2,11 @@
 
 <a href="https://techmines.github.io/"><img src="docs/images/logo-lockup.svg" alt="Lintel by TECHMINES" height="84" /></a>
 
-# Roomwright and Lintel
+# Storey and Lintel
 
-**Roomwright** opens the floor plan a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one file that runs in any browser, without a network.
+<img src="docs/images/storey-icon.png" alt="The icon of Storey: a small house of two floors, cut open, in the shape of an S" height="150" />
+
+**Storey** opens the floor plan a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is an app for Mac and Windows, and one file that runs in any browser. It needs no network.
 
 **Lintel** reads an architect's plan, finds every door, works out its size and which side it hinges, and writes the workshop's order. It is a Mac app.
 
@@ -15,9 +17,9 @@
 
 </div>
 
-![Three layouts from one brief, side by side in Roomwright, each with what it is good at and what it gives up](docs/images/roomwright-options.png)
+![Three layouts from one brief, side by side in Storey, each with what it is good at and what it gives up](docs/images/storey-options.png)
 
-# Roomwright
+# Storey
 
 ## The problem
 
@@ -39,25 +41,39 @@ A designer rarely starts from an empty sheet. There is a builder's PDF, an old C
 
 | The plan | The model |
 |---|---|
-| ![A furnished plan with the living room chosen](docs/images/roomwright-plan.png) | ![The same plan as a model with cut walls](docs/images/roomwright-3d.png) |
+| ![A furnished plan with the living room chosen](docs/images/storey-plan.png) | ![The same plan as a model with cut walls](docs/images/storey-3d.png) |
 
 The sheet for a renovation. Grey stays, black is new, and red is pulled down:
 
-![A drawing sheet at 1:50 that shows what is pulled down and what is new](docs/images/roomwright-sheet.png)
+![A drawing sheet at 1:50 that shows what is pulled down and what is new](docs/images/storey-sheet.png)
 
 The sheet for the electrician. The points were put in with one click, as a first arrangement to change:
 
-![A drawing sheet with lights, fans, switches and sockets, and a list of what each sign means and how many there are](docs/images/roomwright-electrical.png)
+![A drawing sheet with lights, fans, switches and sockets, and a list of what each sign means and how many there are](docs/images/storey-electrical.png)
 
 ## Try it
 
-You need [Node](https://nodejs.org) 24 or later to build it once.
+The quickest way is a browser: download [Storey.html](Sources/StoreyApp/Storey.html) and open it. That one file is the whole planner. It can be copied to any other computer, and it asks for nothing.
+
+**On a Mac** with macOS 15 and Xcode, this builds Storey.app into `dist/` and checks it:
+
+```bash
+Scripts/storey.sh
+```
+
+**For Windows** 10 or 11, this makes an installer in `windows/out/`. It needs [Node](https://nodejs.org) 24 and can be made on a Mac, too:
+
+```bash
+cd windows && npm install && npm run pack
+```
+
+Both apps show the same page. What they add is a place in the Dock or the Start menu, projects that open with a double-click, and Save that writes into the same file. Neither is signed with a paid certificate, so Windows and macOS warn once before the first start.
+
+To change the page itself:
 
 ```bash
 cd planner && npm install && npm run build
 ```
-
-Then open `planner/out/Roomwright.html` in a browser. That file is the whole program. It can be copied to any other computer, and it asks for nothing.
 
 The engine has its own tests, which need no browser. One of them changes plans at random and checks after every step that each opening stands in its wall and every space is a room.
 
@@ -67,9 +83,9 @@ cd planner && npm run check && npm test
 
 ## Limits
 
-Nobody has used Roomwright on a real job yet. It was tried on plans that were made up for the purpose, and real ones will be harder. It knows one floor at a time, and no round walls. The sizes that guide it are planning habits and assumptions, **not a building code, and nothing it says is an approval**.
+Nobody has used Storey on a real job yet. It was tried on plans that were made up for the purpose, and real ones will be harder. It knows one floor at a time, and no round walls. The sizes that guide it are planning habits and assumptions, **not a building code, and nothing it says is an approval**.
 
-[docs/ROOMWRIGHT.md](docs/ROOMWRIGHT.md) lists what works, what doesn't, what was measured, and where every size comes from.
+[docs/STOREY.md](docs/STOREY.md) lists what works, what doesn't, what was measured, and where every size comes from.
 
 ---
 
@@ -145,7 +161,7 @@ Scripts/bundle.sh
 open dist/Lintel.app
 ```
 
-The app opens with Roomwright. The door list is under **Window** in the menu. There, choose **Try the sample flat**. It is a three-bedroom plan with five mistakes planted in it.
+Choose **Try the sample flat**. It is a three-bedroom plan with five mistakes planted in it.
 
 There is a command-line version too:
 
@@ -160,7 +176,13 @@ swift run -c release lintel order "Sources/Resources/Sample flat.pdf" --out orde
 Run the tests:
 
 ```bash
-swift test -c release -Xswiftc -enable-testing
+swift test -c release -Xswiftc -enable-testing --skip 'ScanTests|TiltedPhotoTests|PictureTests'
+```
+
+The rest read pictures with Apple's text recognition, which can wait for itself for ever when many ask at once. They run one after another:
+
+```bash
+swift test -c release -Xswiftc -enable-testing --no-parallel --filter 'ScanTests|TiltedPhotoTests|PictureTests'
 ```
 
 ### Keys
@@ -210,24 +232,27 @@ A door swing is an arc about a hinge, with a leaf along one end and a gap in the
 ## Layout
 
 ```text
-planner/                 Roomwright
+planner/                 Storey, the planner itself
 ├── engine/              plans, briefs, layouts, checks, sheets, the finder of walls; no page code
 ├── app/                 the page
 └── tests/               of the engine
-Sources/                 Lintel
+windows/                 Storey for Windows, a window around the page (Electron)
+Sources/
+├── StoreyApp/           Storey for the Mac, the same in SwiftUI and WebKit
+├── StoreyCore/          what the page may ask of the app
 ├── LintelCore/          the engine, with no interface code
 │   ├── Geometry/        points, arcs, circle fitting, spatial index
 │   ├── Import/          PDF, DXF, SVG and picture readers; arc rebuilding
 │   ├── Detect/          swings, sliders, the scoring model
 │   ├── Takeoff/         scale, tags, rooms, checks, order, cutting list, comparison
 │   └── Export/          Excel, PDF, CSV, labels
-├── LintelApp/           the Mac app (SwiftUI and AppKit), with Roomwright in a window of its own
+├── LintelApp/           Lintel's Mac app (SwiftUI and AppKit)
 └── lintel/              the command line, and the benchmark
-Tests/                   246 tests of Lintel
-Scripts/                 app bundle, icon, sample drawing
+Tests/                   247 tests of the Swift code
+Scripts/                 app bundles, icons, sample drawing
 ```
 
-The sample flat is an original drawing made by `Scripts/make_sample.py`. Fonts are Chakra Petch, IBM Plex Sans and JetBrains Mono under the SIL Open Font License. Roomwright reads PDF files with [PDF.js](https://github.com/mozilla/pdf.js) by Mozilla, under the [Apache License 2.0](docs/licences/pdfjs.txt).
+The sample flat is an original drawing made by `Scripts/make_sample.py`. Fonts are Chakra Petch, IBM Plex Sans and JetBrains Mono under the SIL Open Font License. Storey reads PDF files with [PDF.js](https://github.com/mozilla/pdf.js) by Mozilla, under the [Apache License 2.0](docs/licences/pdfjs.txt).
 
 ---
 
