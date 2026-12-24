@@ -13,8 +13,9 @@ State: 24 December 2026. **Nobody has used it on a real job yet.** Everything be
 | Draw | Walls with typed lengths and snapping, any angle, any outline. Moving a wall moves the rooms on both sides. Every room, wall and opening takes a typed size, and it says whether that is between faces or from middle to middle. |
 | Layouts from a brief | “3 BHK, master bedroom with attached bathroom and balcony, common bathroom, pooja, staircase” gives three plans that differ in their arrangement. Each says what it is good at and what it gives up. What isn't understood or doesn't fit is named. Locked rooms stay. |
 | Furniture | 50 pieces and your own from DXF. Whole rooms are furnished in one step, with doors free and a way through. |
+| Electrical points | Lights, fans, switchboards, sockets, points for air conditioners, water heaters, TV and data. “Usual points” puts a first arrangement into a room or into all of them, by the furniture that stands there. Each light is joined to the switchboard of its room. They have a sheet of their own with the meaning and the number of every sign, a page in the Excel file and a layer in the DXF. |
 | Checks | What is in the way is shown at its place, often with a button that puts it right. |
-| Handover | A sheet at a true 1:20 to 1:500 on A4, A3 or A2 with title block, measures, north, marks and a list of doors and windows. Quantities for Excel. DXF, SVG, PNG and GLB. |
+| Handover | A sheet at a true 1:20 to 1:500 on A4, A3 or A2 with title block, measures, your own lines of measure, north, marks and a list of doors and windows. Against an earlier plan it shows what is pulled down and what is new. Up to three options on one sheet for the client. Quantities for Excel. DXF, SVG, PNG and GLB. |
 | Showing it | Options side by side, a model to turn round or stand in, saved views, and one file for the client that shows everything and changes nothing. |
 | On site | On a phone or tablet: look, measure, and write notes at their place. |
 
@@ -42,7 +43,7 @@ A hotel floor with 168 rooms and 1,008 pieces of furniture draws in about 0.05 s
 - Layouts are found only in outlines with right angles, for up to 22 rooms.
 - A scan gives walls, but no names of rooms. The way a door opens isn't read from a scan either.
 - DWG can't be read. Save as DXF.
-- No sections, elevations, electrical or plumbing drawings.
+- No sections, elevations or plumbing drawings. The electrical sheet shows where the points go, not circuits, cables or loads.
 - No prices, on purpose.
 - Never tried: a real builder's PDF, a photograph from a real phone, a real printer with a scale ruler, Firefox, and Windows.
 

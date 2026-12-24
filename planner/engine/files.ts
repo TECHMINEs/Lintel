@@ -1,4 +1,6 @@
+import { PIECES } from './catalogue.ts';
 import { type Mark, drawing } from './draw.ts';
+import { points } from './electric.ts';
 import { type Plan, envelope } from './plan.ts';
 import type { Project } from './project.ts';
 import { type Quantities, quantities } from './quantities.ts';
@@ -30,11 +32,12 @@ export function workbook(sheets: { name: string; widths: number[]; rows: Cell[][
 }
 /** The quantities of a plan as a workbook, in metres and in feet beside each other. */
 export function quantityBook(p: Project, plan: Plan): Uint8Array {
-  const q: Quantities = quantities(plan, p.sheet.height, p.pieces), F = 10.7639104, L = 3.28084, b = (v: string | number): Cell => ({ v, bold: true }), h = `${(p.sheet.height / 1000).toFixed(2)} m`;
+  const q: Quantities = quantities(plan, p.sheet.height, p.pieces), F = 10.7639104, L = 3.28084, b = (v: string | number): Cell => ({ v, bold: true }), h = `${(p.sheet.height / 1000).toFixed(2)} m`, wired = [...new Set(q.points.flatMap((o) => Object.keys(o.where)))];
   return workbook([
     { name: 'Rooms', widths: [24, 12, 12, 13, 13, 13, 13, 13, 9, 9], rows: [['Room', 'Floor, m²', 'Floor, sq ft', 'Skirting, m', 'Skirting, ft', 'Walls, m²', 'Walls, sq ft', 'Openings, m²', 'Doors', 'Windows'].map(b), ...q.rooms.map((r): Cell[] => [r.name, r.floor, r.floor * F, r.skirting, r.skirting * L, r.walls, r.walls * F, r.openings, r.doors, r.windows]), [b('All rooms'), b(q.whole.floor), b(q.whole.floor * F), b(q.whole.skirting), b(q.whole.skirting * L), b(q.whole.walls), b(q.whole.walls * F), '', '', '']] },
     { name: 'Doors and windows', widths: [8, 24, 12, 12, 22, 12, 9, 60], rows: [['Mark', 'What', 'Width, mm', 'Height, mm', 'In feet', 'Sill, mm', 'Nos', 'Where'].map(b), ...q.openings.map((o): Cell[] => [o.mark, o.kind, Math.round(o.w), Math.round(o.h), `${lengthText(o.w, 'ft')} × ${lengthText(o.h, 'ft')}`, Math.round(o.sill), o.count, tally(o.where)])] },
     { name: 'Furniture', widths: [28, 12, 12, 9, 60], rows: [['Piece', 'Width, mm', 'Depth, mm', 'Nos', 'Where'].map(b), ...q.pieces.map((o): Cell[] => [o.name, Math.round(o.w), Math.round(o.h), o.count, tally(o.where)])] },
+    ...(q.points.length ? [{ name: 'Electrical points', widths: [28, 16, 9, ...q.rooms.map(() => 13)], rows: [['Point', 'Usual height, mm', 'Nos', ...wired].map(b), ...q.points.map((o): Cell[] => [o.name, PIECES[o.key].point!.up ?? 'ceiling', o.count, ...wired.map((r) => o.where[r] ?? '')]), [b('All points'), '', b(q.points.reduce((t, o) => t + o.count, 0)), ...wired.map((r) => b(q.points.reduce((t, o) => t + (o.where[r] ?? 0), 0)))]] }] : []),
     { name: 'How it was measured', widths: [110], rows: [[b('How it was measured')], [`Project: ${p.title}. Plan: ${(p.plans.find((n) => n.id === p.now) ?? p.plans[0]).name}.`], ['Floors are measured between the faces of the walls as they are drawn, without the floor of doorways.'], [`Walls are the way round the room times the height, less doors, windows and openings. The height is ${h}${p.sheet.known ? '' : ', which is assumed, because nobody has typed it yet'}.`], ['Skirting is the way round the room less everything that reaches down to the floor.'], [`The floor with all its walls is ${q.whole.built.toFixed(1)} m² (${Math.round(q.whole.built * F)} sq ft).`], ['Nothing is added for waste, and there are no prices. Measure on site before anything is ordered.']] },
   ]);
 }
@@ -48,12 +51,12 @@ export function doorRows(p: Project, plan: Plan): string {
 
 /** A drawing in the oldest form that every CAD program reads, in millimetres, with a layer for each kind of thing. */
 export function dxf(p: Project, plan: Plan): string {
-  const e = envelope(plan), out: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '9', '$EXTMIN', '10', String(Math.round(e.x)), '20', String(Math.round(-e.y - e.h)), '9', '$EXTMAX', '10', String(Math.round(e.x + e.w)), '20', String(Math.round(-e.y)), '0', 'ENDSEC'], LAYERS: [string, number][] = [['WALLS', 7], ['OPENINGS', 3], ['GLASS', 4], ['FURNITURE', 8], ['TEXT', 2], ['COLUMNS', 1]];
+  const e = envelope(plan), out: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '9', '$EXTMIN', '10', String(Math.round(e.x)), '20', String(Math.round(-e.y - e.h)), '9', '$EXTMAX', '10', String(Math.round(e.x + e.w)), '20', String(Math.round(-e.y)), '0', 'ENDSEC'], LAYERS: [string, number][] = [['WALLS', 7], ['OPENINGS', 3], ['GLASS', 4], ['FURNITURE', 8], ['TEXT', 2], ['COLUMNS', 1], ['ELECTRICAL', 6]];
   out.push('0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'LAYER', '70', String(LAYERS.length)); for (const [name, c] of LAYERS) out.push('0', 'LAYER', '2', name, '70', '0', '62', String(c), '6', 'CONTINUOUS'); out.push('0', 'ENDTAB', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES');
   const f = (x: number) => (Math.round(x * 100) / 100).toString(), ascii = (s: string) => s.replace(/½/g, '1/2').replace(/¼/g, '1/4').replace(/¾/g, '3/4').replace(/×/g, 'x').replace(/²/g, '2').replace(/[^\x20-\x7e]/g, (c) => `\\U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
-  const layer = (m: Mark): string => { const a = m.as.split(' ')[0]; return a === 'wall' || a === 'rail' ? 'WALLS' : a === 'piece' ? 'FURNITURE' : a === 'glass' || a === 'frame' ? 'GLASS' : a === 'duct' ? 'COLUMNS' : 'OPENINGS'; };
-  for (const m of drawing(plan, { unit: p.unit, names: true, areas: true, sizes: false, furniture: true, floors: false, own: p.pieces })) {
-    if (m.t === 'text') { out.push('0', 'TEXT', '8', 'TEXT', '10', f(m.at.x), '20', f(-m.at.y - m.size * 0.35), '40', f(m.size), '1', ascii(m.s), '72', '1', '11', f(m.at.x), '21', f(-m.at.y - m.size * 0.35)); continue; }
+  const layer = (m: Mark): string => { const a = m.as.split(' ')[0]; return a === 'wall' || a === 'rail' ? 'WALLS' : a === 'piece' ? 'FURNITURE' : a === 'glass' || a === 'frame' ? 'GLASS' : a === 'duct' ? 'COLUMNS' : a === 'point' || a === 'wire' ? 'ELECTRICAL' : 'OPENINGS'; };
+  for (const m of [...drawing(plan, { unit: p.unit, names: true, areas: true, sizes: false, furniture: true, floors: false, own: p.pieces, points: true }), ...points(plan)]) {
+    if (m.t === 'text') { out.push('0', 'TEXT', '8', m.as === 'point' ? 'ELECTRICAL' : 'TEXT', '10', f(m.at.x), '20', f(-m.at.y - m.size * 0.35), '40', f(m.size), '1', ascii(m.s), '72', '1', '11', f(m.at.x), '21', f(-m.at.y - m.size * 0.35)); continue; }
     if (m.as === 'hole') continue;
     out.push('0', 'POLYLINE', '8', layer(m), '66', '1', '70', m.t === 'fill' ? '1' : '0'); for (const q of m.t === 'fill' && m.points.length > 1 && m.points[0].x === m.points.at(-1)!.x && m.points[0].y === m.points.at(-1)!.y ? m.points.slice(0, -1) : m.points) out.push('0', 'VERTEX', '8', layer(m), '10', f(q.x), '20', f(-q.y)); out.push('0', 'SEQEND');
   }

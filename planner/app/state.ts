@@ -13,7 +13,7 @@ export interface Chosen { kind: Kind; id: string }
 export type Tool = 'select' | 'pan' | 'wall' | 'line' | 'door' | 'double' | 'slide' | 'window' | 'gap' | 'measure' | 'scale' | 'square' | 'column' | 'duct' | 'place' | 'note';
 export type Tab = 'brief' | 'below' | 'room' | 'furniture' | 'checks' | 'sheet' | 'show';
 
-export interface Look { names: boolean; sizes: boolean; measures: boolean; furniture: boolean; colours: boolean; grid: boolean }
+export interface Look { names: boolean; sizes: boolean; measures: boolean; furniture: boolean; points: boolean; colours: boolean; grid: boolean }
 interface Step { project: Project; words: string }
 
 type Listener = () => void;
@@ -24,7 +24,9 @@ class Office {
   /** The piece of furniture that the next click puts down. */
   placing: string | null = null;
   tab: Tab = 'brief';
-  look: Look = { names: true, sizes: true, measures: true, furniture: true, colours: true, grid: true };
+  look: Look = { names: true, sizes: true, measures: true, furniture: true, points: true, colours: true, grid: true };
+  /** The panel of pieces shows furniture, or the electrical points. */
+  electric = false;
   deep = false;
   past: Step[] = [];
   next: Step[] = [];

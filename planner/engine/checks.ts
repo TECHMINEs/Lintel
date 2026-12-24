@@ -1,5 +1,5 @@
 import { type Unit, roughly } from './units.ts';
-import { pieceOf } from './catalogue.ts';
+import { isPoint, pieceOf } from './catalogue.ts';
 import { type Point, boxOf, corners, far, inside, overlap } from './geometry.ts';
 import { blocked, doorways, frontOf, within } from './furnish.ts';
 import { type Plan, type Space, placeOf, spaces } from './plan.ts';
@@ -26,7 +26,7 @@ export function checks(p: Plan, unit: Unit = 'm'): Issue[] {
   const leaves = p.openings.filter((o) => o.kind === 'door').map((o) => { const q = placeOf(p, o)!; return { o, zone: [q.from, q.to, { x: q.to.x + q.into.x * o.w, y: q.to.y + q.into.y * o.w }, { x: q.from.x + q.into.x * o.w, y: q.from.y + q.into.y * o.w }], q }; });
   leaves.forEach((a, i) => leaves.slice(i + 1).forEach((b) => { if (overlap(a.zone, b.zone, 120) && home(a.q.mid) !== undefined && dist(a, b) < a.o.w + b.o.w) say({ weight: 'hint', words: 'Two doors hit each other when both are open.', at: { x: (a.q.mid.x + b.q.mid.x) / 2, y: (a.q.mid.y + b.q.mid.y) / 2 }, about: [a.o.id, b.o.id], fix: { words: 'Let one open to the other side', does: { do: 'swing', opening: b.o.id } } }); }));
   // Furniture.
-  const items = p.items.map((i) => ({ i, q: pieceOf(i.key), body: corners(i), s: home(i) }));
+  const items = p.items.filter((i) => !isPoint(i)).map((i) => ({ i, q: pieceOf(i.key), body: corners(i), s: home(i) }));
   for (const { i, q, body, s } of items) {
     if (['stairs', 'lift', 'partition'].includes(i.key)) continue;
     if (!s) { say({ weight: 'bad', words: `${i.name} stands outside every room.`, at: i, about: [i.id], fix: { words: 'Take it away', does: { do: 'remove', item: i.id } } }); continue; }

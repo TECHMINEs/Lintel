@@ -1,4 +1,4 @@
-import { pieceOf } from './catalogue.ts';
+import { PIECES, isPoint, pieceOf } from './catalogue.ts';
 import { area, far, onLine } from './geometry.ts';
 import { rim } from './outline.ts';
 import { type Opening, type Plan, ends, spaces, wallOf } from './plan.ts';
@@ -11,7 +11,8 @@ import type { Project } from './project.ts';
 export interface RoomRow { name: string; floor: number; round: number; skirting: number; walls: number; openings: number; ceiling: number; doors: number; windows: number }
 export interface OpeningRow { mark: string; kind: string; w: number; h: number; sill: number; count: number; where: string[]; /** Which openings on the plan carry this mark. */ ids: string[] }
 export interface PieceRow { name: string; w: number; h: number; count: number; where: string[] }
-export interface Quantities { rooms: RoomRow[]; openings: OpeningRow[]; pieces: PieceRow[]; whole: { floor: number; built: number; skirting: number; walls: number } }
+export interface PointRow { key: string; name: string; count: number; /** How many in which room. */ where: Record<string, number> }
+export interface Quantities { rooms: RoomRow[]; openings: OpeningRow[]; pieces: PieceRow[]; points: PointRow[]; whole: { floor: number; built: number; skirting: number; walls: number } }
 
 const SAY: Record<Opening['kind'], string> = { door: 'Door', double: 'Double door', slide: 'Sliding door', window: 'Window', gap: 'Opening without a door' };
 export function quantities(p: Plan, height: number, own: Project['pieces'] = []): Quantities {
@@ -29,9 +30,10 @@ export function quantities(p: Plan, height: number, own: Project['pieces'] = [])
     const key = `${o.kind} ${Math.round(o.w)} ${Math.round(o.h)} ${Math.round(o.sill)}`, had = marks.get(key), where = nameOf(o.wall).join(' – ');
     if (had) { had.count++; had.where.push(where); had.ids.push(o.id); } else { const l = o.kind === 'window' ? 'W' as const : o.kind === 'gap' ? 'O' as const : 'D' as const; marks.set(key, { mark: `${l}${++count[l]}`, kind: SAY[o.kind], w: o.w, h: o.h, sill: o.sill, count: 1, where: [where], ids: [o.id] }); }
   }
-  for (const i of p.items) { if (['stairs', 'lift'].includes(i.key)) continue; const name = i.name || pieceOf(i.key, own).name, key = `${name} ${i.w} ${i.h}`, s = all.find((x) => x.room && insideBox(x.line, i)), had = pieces.get(key), where = s?.room?.name ?? 'outside'; if (had) { had.count++; had.where.push(where); } else pieces.set(key, { name, w: i.w, h: i.h, count: 1, where: [where] }); }
+  const points = new Map<string, PointRow>(); for (const i of p.items) if (isPoint(i)) { const r = points.get(i.key) ?? { key: i.key, name: pieceOf(i.key).name, count: 0, where: {} }, at = all.find((x) => x.room && insideBox(x.line, i))?.room?.name ?? 'outside'; r.count++; r.where[at] = (r.where[at] ?? 0) + 1; points.set(i.key, r); }
+  for (const i of p.items) { if (isPoint(i) || ['stairs', 'lift'].includes(i.key)) continue; const name = i.name || pieceOf(i.key, own).name, key = `${name} ${i.w} ${i.h}`, s = all.find((x) => x.room && insideBox(x.line, i)), had = pieces.get(key), where = s?.room?.name ?? 'outside'; if (had) { had.count++; had.where.push(where); } else pieces.set(key, { name, w: i.w, h: i.h, count: 1, where: [where] }); }
   const sum = (k: 'floor' | 'skirting' | 'walls') => rooms.reduce((t, r) => t + r[k], 0);
-  return { rooms, openings: [...marks.values()], pieces: [...pieces.values()].sort((a, b) => a.name.localeCompare(b.name)), whole: { floor: sum('floor'), skirting: sum('skirting'), walls: sum('walls'), built: built(p) } };
+  return { rooms, openings: [...marks.values()], pieces: [...pieces.values()].sort((a, b) => a.name.localeCompare(b.name)), points: Object.keys(PIECES).flatMap((k) => points.get(k) ?? []), whole: { floor: sum('floor'), skirting: sum('skirting'), walls: sum('walls'), built: built(p) } };
 }
 function insideBox(line: { x: number; y: number }[], q: { x: number; y: number }): boolean { let yes = false; for (let i = 0, j = line.length - 1; i < line.length; j = i++) { const a = line[i], b = line[j]; if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) yes = !yes; } return yes; }
 /** The floor with all its walls, out to the outside of the outer ones. */

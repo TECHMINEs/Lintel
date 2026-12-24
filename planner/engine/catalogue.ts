@@ -7,7 +7,9 @@ import { type Point } from './geometry.ts';
  */
 export type Tone = 'wood' | 'soft' | 'paper' | 'water' | 'green' | 'line' | 'dark' | 'metal';
 export interface Shape { points: [number, number][]; tone: Tone }
-export interface Piece { key: string; name: string; group: string; w: number; h: number; height: number; shapes: Shape[]; front: number; sides: number; stands: 'wall' | 'free' | 'corner'; words: string }
+export interface Piece { key: string; name: string; group: string; w: number; h: number; height: number; shapes: Shape[]; front: number; sides: number; stands: 'wall' | 'free' | 'corner'; words: string; /** An electrical point and no furniture. */ point?: Spot }
+/** `up` is the usual height above the floor, or null for the ceiling. `lit` points are switched from the board of their room. */
+export interface Spot { up: number | null; letters?: string; lit?: boolean }
 
 const line = (...points: [number, number][]): Shape => ({ points, tone: 'line' });
 const oval = (x: number, y: number, rx: number, ry: number, tone: Tone = 'paper'): Shape => ({ points: Array.from({ length: 29 }, (_, i) => [x + rx * Math.cos((i * Math.PI) / 14), y + ry * Math.sin((i * Math.PI) / 14)]), tone });
@@ -73,7 +75,30 @@ add('rect', 'Other', 'Rectangle', 900, 600, 720, 0, 0, 'free', 'rectangle', box(
 add('circle', 'Other', 'Circle', 650, 650, 720, 0, 0, 'free', 'circle', oval(50, 50, 50, 50));
 add('partition', 'Other', 'Partition', 1800, 100, 1800, 0, 0, 'free', 'partition', box(0, 0, 100, 100, 'dark'));
 
+// Electrical points. The signs are simple ones that most drawings here use, and every sheet explains them, because no two offices draw them alike.
+const spot = (key: string, name: string, w: number, h: number, up: number | null, words: string, more: Omit<Spot, 'up'>, ...shapes: Shape[]) => { P[key] = { key, group: ELECTRICAL, name, w, h, height: 100, front: 0, sides: 0, stands: up === null ? 'free' : 'wall', words, shapes, point: { up, ...more } }; };
+export const ELECTRICAL = 'Electrical points';
+const half = (tone: Tone): Shape => ({ points: [...Array.from({ length: 15 }, (_, i): [number, number] => [50 - 50 * Math.cos((i * Math.PI) / 14), 100 * Math.sin((i * Math.PI) / 14)]), [0, 0]], tone }), ring = (r: number): Shape => ({ ...oval(50, 50, r, r), tone: 'line' });
+spot('e-light', 'Ceiling light', 300, 300, null, 'ceiling light, lamp, bulb', { lit: true }, oval(50, 50, 50, 50), line([15, 15], [85, 85]), line([15, 85], [85, 15]));
+spot('e-down', 'Downlight', 190, 190, null, 'downlight, spot, cob', { lit: true }, oval(50, 50, 50, 50), oval(50, 50, 20, 20, 'dark'));
+spot('e-strip', 'Strip light', 1200, 90, null, 'strip light, tube light, led profile, cove', { lit: true }, box(), line([0, 50], [100, 50]));
+spot('e-wall', 'Wall light', 260, 170, 1900, 'wall light, mirror light, picture light', { lit: true }, half('paper'), line([50, 0], [50, 100]), line([50, 0], [16, 70]), line([50, 0], [84, 70]));
+spot('e-fan', 'Ceiling fan', 1200, 1200, null, 'ceiling fan', { lit: true }, ring(50), ...[90, 210, 330].map((a): Shape => { const r = (a * Math.PI) / 180, at = (d: number, off: number): [number, number] => [50 + Math.cos(r) * d - Math.sin(r) * off, 50 + Math.sin(r) * d + Math.cos(r) * off]; return { points: [at(8, 2), at(46, 6), at(48, 0), at(46, -6), at(8, -2), at(8, 2)], tone: 'paper' }; }), oval(50, 50, 8, 8, 'dark'));
+spot('e-exhaust', 'Exhaust fan', 300, 170, 2300, 'exhaust fan', { lit: true }, box(), line([0, 0], [100, 100]), line([0, 100], [100, 0]));
+spot('e-switch', 'Switchboard', 260, 90, 1200, 'switchboard, switches', {}, box(0, 0, 100, 100, 'dark'));
+spot('e-6a', 'Socket, 6 A', 230, 150, 300, 'socket 6a, plug, 5 amp', {}, half('paper'), line([50, 0], [50, 100]));
+spot('e-16a', 'Socket, 16 A', 230, 150, 300, 'socket 16a, power socket, 15 amp', {}, half('dark'));
+spot('e-floor', 'Floor box', 260, 260, null, 'floor box, floor socket', { letters: 'F' }, box());
+spot('e-ac', 'Point for air conditioner', 800, 210, 2200, 'air conditioner, ac, split', { letters: 'AC' }, box());
+spot('e-geyser', 'Water heater', 340, 340, 2000, 'geyser, water heater', { letters: 'WH' }, oval(50, 50, 50, 50));
+spot('e-tv', 'TV point', 270, 190, 1000, 'tv, television', { letters: 'TV' }, box());
+spot('e-data', 'Data point', 250, 190, 300, 'data, lan, network, internet, telephone, wifi', { letters: 'D' }, box());
+spot('e-bell', 'Bell', 220, 220, 1200, 'door bell', { letters: 'B' }, oval(50, 50, 50, 50));
+spot('e-db', 'Distribution board', 420, 130, 1700, 'distribution board, db, mcb, main board', {}, box(), { points: [[0, 0], [100, 0], [0, 100], [0, 0]], tone: 'dark' });
+
 export const PIECES: Readonly<Record<string, Piece>> = P;
+/** Whether something on the plan is an electrical point and no furniture. */
+export const isPoint = (i: { key: string }): boolean => Object.hasOwn(P, i.key) && !!P[i.key].point;
 export const pieceOf = (key: string, own: Piece[] = []): Piece => own.find((p) => p.key === key) ?? (Object.hasOwn(P, key) ? P[key] : P.rect);
 /** A shape of a piece on the plan, in millimetres. */
 export function shapeAt(s: Shape, i: { x: number; y: number; w: number; h: number; a: number; flip: boolean }): Point[] {

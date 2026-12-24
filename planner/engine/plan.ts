@@ -12,7 +12,7 @@ export type OpeningKind = 'door' | 'double' | 'slide' | 'window' | 'gap';
 /** `at` is how far the middle of the opening lies from corner a, in millimetres. */
 export interface Opening { id: string; kind: OpeningKind; wall: string; at: number; w: number; h: number; sill: number; flip: boolean; swing: boolean }
 export interface Room { id: string; kind: string; name: string; at: Point; finish?: string; lock?: boolean; note?: string }
-export interface Item { id: string; key: string; name: string; x: number; y: number; w: number; h: number; a: number; flip: boolean; lock?: boolean }
+export interface Item { id: string; key: string; name: string; x: number; y: number; w: number; h: number; a: number; flip: boolean; lock?: boolean; /** Millimetres above the floor, for a point that isn’t at its usual height. */ up?: number }
 export interface Column { id: string; x: number; y: number; w: number; h: number; round: boolean; kind: 'column' | 'duct' }
 export interface Plan { corners: Corner[]; walls: Wall[]; openings: Opening[]; rooms: Room[]; items: Item[]; columns: Column[] }
 

@@ -1,5 +1,6 @@
-import { type Piece, pieceOf } from '../engine/catalogue.ts';
+import { type Piece, isPoint, pieceOf } from '../engine/catalogue.ts';
 import { type Mark, furniture, labels, measures, ownLines, shell, wallShape } from '../engine/draw.ts';
+import { points } from '../engine/electric.ts';
 import { Cannot, chain, changeOpening, drawWall, moveCorner, moveWall, putOpening, reach, usual, wallNear } from '../engine/edit.ts';
 import { type Point, add, between, clamp, corners, cross, dot, far, inside, less, onLine, times, turn, unit } from '../engine/geometry.ts';
 import { type Item, type OpeningKind, type Plan, type Space, copy, ends, envelope, newID, placeOf, spaces, wallOf } from '../engine/plan.ts';
@@ -8,8 +9,8 @@ import { type Chosen, office } from './state.ts';
 
 /* The sheet of paper in the middle: it draws the plan, finds what the pointer is on, and turns what the hand does into changes. */
 export interface Palette { [name: string]: string }
-const LIGHT: Palette = { paper: '#fbfaf6', dot: '#dcdcd2', floor: '#ffffff', wall: '#3a3732', outer: '#24211d', rail: '#a79f91', leaf: '#8a6442', glass: '#4f86a3', swing: '#b9a78f', open: '#b3aa9b', name: '#24302c', size: '#66716c', wood: '#ecdcbf', soft: '#dfe7e0', white: '#fffdf8', water: '#d8e6ec', green: '#a8c6a5', dark: '#55625f', metal: '#d8dcda', line: '#7d766b', measure: '#6f7a74', chosen: '#1c6f56', tint: 'rgba(28,111,86,.13)', bad: '#b4431f', hint: '#a8741b', live: '#1f73c9', duct: '#d3ccbf' };
-const DARK: Palette = { paper: '#161b19', dot: '#2a312e', floor: '#1e2422', wall: '#c9c4b9', outer: '#e9e5da', rail: '#7c776c', leaf: '#cda27a', glass: '#7fb6d2', swing: '#6d6353', open: '#6f695f', name: '#eef2ef', size: '#9fada6', wood: '#4d4230', soft: '#33403b', white: '#2a312e', water: '#2b3d45', green: '#3f5d43', dark: '#8c9a95', metal: '#3b4341', line: '#8b8579', measure: '#91a099', chosen: '#5fd0a8', tint: 'rgba(95,208,168,.16)', bad: '#f08a5d', hint: '#e0b04f', live: '#6db3ff', duct: '#4a463e' };
+const LIGHT: Palette = { paper: '#fbfaf6', dot: '#dcdcd2', floor: '#ffffff', wall: '#3a3732', outer: '#24211d', rail: '#a79f91', leaf: '#8a6442', glass: '#4f86a3', swing: '#b9a78f', open: '#b3aa9b', name: '#24302c', size: '#66716c', wood: '#ecdcbf', soft: '#dfe7e0', white: '#fffdf8', water: '#d8e6ec', green: '#a8c6a5', dark: '#55625f', metal: '#d8dcda', line: '#7d766b', point: '#8c2f1b', wire: '#c0806c', measure: '#6f7a74', chosen: '#1c6f56', tint: 'rgba(28,111,86,.13)', bad: '#b4431f', hint: '#a8741b', live: '#1f73c9', duct: '#d3ccbf' };
+const DARK: Palette = { paper: '#161b19', dot: '#2a312e', floor: '#1e2422', wall: '#c9c4b9', outer: '#e9e5da', rail: '#7c776c', leaf: '#cda27a', glass: '#7fb6d2', swing: '#6d6353', open: '#6f695f', name: '#eef2ef', size: '#9fada6', wood: '#4d4230', soft: '#33403b', white: '#2a312e', water: '#2b3d45', green: '#3f5d43', dark: '#8c9a95', metal: '#3b4341', line: '#8b8579', point: '#f0a48f', wire: '#8a5a4c', measure: '#91a099', chosen: '#5fd0a8', tint: 'rgba(95,208,168,.16)', bad: '#f08a5d', hint: '#e0b04f', live: '#6db3ff', duct: '#4a463e' };
 /** A quiet colour for each use of a floor. */
 const FLOOR: Record<string, [string, string]> = { living: ['#fdf6ea', '#2b2820'], dining: ['#fdf3e4', '#2d271d'], bed: ['#f1f4fb', '#212733'], master: ['#edf1fb', '#222838'], kitchen: ['#fdf0ea', '#30241f'], bath: ['#e9f4f5', '#1c2d30'], powder: ['#e9f4f5', '#1c2d30'], utility: ['#eaf2f0', '#1f2b28'], study: ['#f3f1fa', '#272436'], pooja: ['#fdf1dc', '#33291a'], balcony: ['#eef6ea', '#212c20'], sitout: ['#eef6ea', '#212c20'], walk: ['#f7f5f0', '#232522'], entry: ['#f7f5f0', '#232522'], open: ['#f2f6fa', '#212932'], meeting: ['#f3f1fa', '#272436'], cabin: ['#f1f4fb', '#212733'], reception: ['#fdf6ea', '#2b2820'], waiting: ['#fdf6ea', '#2b2820'] };
 
@@ -70,8 +71,9 @@ export class Stage {
     for (const s of all) if (office.chosen.some((x) => x.kind === 'room' && x.id === s.room?.id) || (this.hover?.kind === 'room' && this.hover.id === s.room?.id && office.tool === 'select')) { g.beginPath(); for (const x of [s.line, ...s.holes]) this.path(x); g.fillStyle = c.tint; g.fill('evenodd'); }
     if (look.furniture) for (const m of furniture(p, office.own)) this.mark(m, c, 1 / k);
     g.globalAlpha = faint ? 0.75 : 1; for (const m of shell(p)) this.mark(m, c, 1 / k); g.globalAlpha = 1;
+    if (look.points) for (const m of points(p)) this.mark(m, c, 1 / k);
     this.marksOf(c, 1 / k);
-    const text: Mark[] = [...labels(p, { unit: office.project.unit, names: look.names, areas: false, sizes: look.sizes, furniture: true, floors: true }, all), ...(look.measures ? [...measures(p, office.project.unit), ...ownLines(office.named.lines ?? [], office.project.unit)] : [])]; for (const m of text) this.mark(m, c, 1 / k);
+    const text: Mark[] = [...labels(p, { unit: office.project.unit, names: look.names, areas: false, sizes: look.sizes, furniture: true, points: look.points, floors: true }, all), ...(look.measures ? [...measures(p, office.project.unit), ...ownLines(office.named.lines ?? [], office.project.unit)] : [])]; for (const m of text) this.mark(m, c, 1 / k);
     this.pins(c, 1 / k); this.live(c, 1 / k); g.setTransform(r, 0, 0, r, 0, 0);
   }
   private pins(c: Palette, dot1: number): void { const g = this.g; (office.named.pins ?? []).forEach((n, i) => { const r = 11 * dot1, y = n.y - r * 1.55; g.globalAlpha = n.done ? 0.5 : 1; g.beginPath(); g.moveTo(n.x, n.y); g.arc(n.x, y, r, Math.PI * 0.75, Math.PI * 0.25); g.closePath(); g.fillStyle = n.done ? c.size : c.live; g.fill(); g.strokeStyle = isDark() ? '#0f1412' : '#fff'; g.lineWidth = dot1 * 1.5; g.stroke(); g.fillStyle = isDark() ? '#0f1412' : '#fff'; g.font = `700 ${r * 1.05}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n.done ? '✓' : String(i + 1), n.x, y + dot1 * 0.5); g.globalAlpha = 1; }); }
@@ -87,6 +89,10 @@ export class Stage {
   private path(points: Point[], close = true): void { points.forEach((q, i) => (i ? this.g.lineTo(q.x, q.y) : this.g.moveTo(q.x, q.y))); if (close) this.g.closePath(); }
   private mark(m: Mark, c: Palette, dot1: number): void {
     const g = this.g, as = m.as.split(' ');
+    if (as[0] === 'point' || as[0] === 'wire') {
+      if (m.t === 'text') { if (m.size * this.eye.k < 4) return; g.font = `700 ${m.size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c.point; g.fillText(m.s, m.at.x, m.at.y); return; }
+      g.beginPath(); this.path(m.points, m.t === 'fill'); if (m.t === 'fill') { g.fillStyle = as[1] === 'dark' ? c.point : c.floor; g.fill(); } g.strokeStyle = as[0] === 'wire' ? c.wire : c.point; g.lineWidth = as[0] === 'wire' ? Math.max(8, dot1 * 0.8) : Math.max(12, dot1 * 1.1); if (as[0] === 'wire') g.setLineDash([70, 55]); g.stroke(); g.setLineDash([]); return;
+    }
     if (m.t === 'text') { if (m.size * this.eye.k < 5.5) return; g.save(); g.translate(m.at.x, m.at.y); if (m.turn) g.rotate((m.turn * Math.PI) / 180); g.font = `${m.as === 'name' ? 620 : 460} ${m.size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (m.as !== 'measure') { g.lineWidth = m.size * 0.28; g.strokeStyle = isDark() ? 'rgba(24,29,27,.82)' : 'rgba(255,255,255,.8)'; g.lineJoin = 'round'; g.strokeText(m.s, 0, 0); } g.fillStyle = m.as === 'name' ? c.name : m.as === 'size' ? c.size : c.measure; g.fillText(m.s, 0, 0); g.restore(); return; }
     g.beginPath();
     if (m.t === 'fill') {
@@ -123,7 +129,7 @@ export class Stage {
     if (this.line.length > 1) { g.lineWidth = dot1 * 2; g.beginPath(); this.path(this.line, false); g.stroke(); }
     if (office.tool === 'square') for (const q of this.line) { g.beginPath(); g.arc(q.x, q.y, 4 * dot1, 0, 7); g.fill(); }
     if (office.tool === 'measure') for (const [a, b] of this.taken) { g.lineWidth = dot1 * 1.6; g.beginPath(); this.path([a, b], false); g.stroke(); for (const q of [a, b]) { g.beginPath(); g.arc(q.x, q.y, 3 * dot1, 0, 7); g.fill(); } this.tag(between(a, b), lengthText(far(a, b), office.project.unit), c, dot1); }
-    if (office.tool === 'place' && office.placing && this.pointer) { const i = this.ghost(this.pointer); if (i) { g.globalAlpha = 0.65; for (const m of furniture({ ...office.plan, items: [i] }, office.own)) this.mark(m, c, dot1); g.globalAlpha = 1; } }
+    if (office.tool === 'place' && office.placing && this.pointer) { const i = this.ghost(this.pointer); if (i) { g.globalAlpha = 0.65; for (const m of [...furniture({ ...office.plan, items: [i] }, office.own), ...points({ ...office.plan, items: [i] }, 0, false)]) this.mark(m, c, dot1); g.globalAlpha = 1; } }
     if (['door', 'double', 'slide', 'window', 'gap'].includes(office.tool) && this.pointer) { try { const x = putOpening(office.plan, office.tool as OpeningKind, this.pointer, usual(office.tool as OpeningKind, office.project.unit)), o = x.plan.openings.at(-1)!; g.globalAlpha = 0.7; for (const m of shell({ ...x.plan, walls: x.plan.walls, columns: [], openings: [o] }).filter((q) => q.id === o.id)) this.mark(m, c, dot1); const q = placeOf(x.plan, o)!; g.globalAlpha = 1; g.strokeStyle = c.live; g.lineWidth = dot1 * 2; const n = times(turn(q.along), q.thick / 2 + 30); g.beginPath(); this.path([add(q.from, n), add(q.to, n), less(q.to, n), less(q.from, n)]); g.stroke(); const w = wallOf(x.plan, o.wall)!, [a, b] = ends(x.plan, w); this.tag(add(q.mid, times(turn(q.along), 16 / this.eye.k + q.thick)), `${lengthText(far(a, q.mid) - o.w / 2, office.project.unit)} · ${lengthText(o.w, office.project.unit)} · ${lengthText(far(b, q.mid) - o.w / 2, office.project.unit)}`, c, dot1); } catch (e) { if (!(e instanceof Cannot)) throw e; } }
     if (this.grab?.moved && this.grab.kind === 'wall') { const w = wallOf(office.plan, this.grab.id); if (w) for (const x of office.spaces.filter((q) => q.walls.some((v) => v.id === w.id))) { const [a, b] = ends(office.plan, w), flat = Math.abs(a.y - b.y) < Math.abs(a.x - b.x), v = x.clear.map((q) => (flat ? q.y : q.x)); this.tag(x.heart, lengthText(Math.max(...v) - Math.min(...v), office.project.unit), c, dot1); } }
   }
@@ -134,9 +140,10 @@ export class Stage {
   at(q: Point): Chosen | null {
     const p = office.plan, r = 7 / this.eye.k;
     if (office.look.measures) for (const l of office.named.lines ?? []) if (onLine(q, l.a, l.b).away < r * 0.8) return { kind: 'line', id: l.id };
+    if (office.look.points) { const i = [...p.items].reverse().find((i) => isPoint(i) && inside(q, corners({ ...i, w: Math.max(i.w * (i.key === 'e-fan' ? 0.3 : 1), r * 1.7), h: Math.max(i.h * (i.key === 'e-fan' ? 0.3 : 1), r * 1.7) }))); if (i) return { kind: 'item', id: i.id }; }
     for (const o of p.openings) { const x = placeOf(p, o); if (!x) continue; const l = onLine(q, x.from, x.to); if (l.away < Math.max(x.thick / 2, r)) return { kind: 'opening', id: o.id }; }
     const near = wallNear(p, q, Math.max(60, r)), w = near && near.away <= Math.max(near.wall.thick / 2, r * 0.8) ? near.wall : null, none = p.walls.filter((x) => x.kind === 'none').find((x) => onLine(q, ...ends(p, x)).away < r);
-    const item = office.look.furniture ? [...p.items].reverse().find((i) => inside(q, corners(i))) : undefined;
+    const item = office.look.furniture ? [...p.items].reverse().find((i) => !isPoint(i) && inside(q, corners(i))) : undefined;
     if (w && !(item && near!.away > near!.wall.thick / 2)) return { kind: 'wall', id: w.id };
     if (item) return { kind: 'item', id: item.id };
     if (none) return { kind: 'wall', id: none.id };

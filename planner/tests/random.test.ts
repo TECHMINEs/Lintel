@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changes } from '../engine/changes.ts';
 import { checks } from '../engine/checks.ts';
+import { usualPoints } from '../engine/electric.ts';
 import { design } from '../engine/design.ts';
 import { Cannot, type Done, changeOpening, changeWall, drawWall, joinRooms, lengthen, moveCorner, moveWall, putOpening, removeWall, resizeRoom, splitRoom } from '../engine/edit.ts';
 import { furnish } from '../engine/furnish.ts';
@@ -48,7 +49,7 @@ for (const [i, [text, shape, w, h]] of BRIEFS.entries()) test(`a plan stays soun
       }
     } catch (e) { if (!(e instanceof Cannot)) throw e; assert.match(e.message, /^[A-Z“].*[.]$/, `a reason is a sentence: ${e.message}`); continue; }
     if (!x) continue; const old = JSON.stringify(p); sound(x.plan, `step ${n}, ${what}`); assert.equal(JSON.stringify(p), old, 'the plan before it is untouched'); if (x.plan.walls.length < 160) p = x.plan; done++;
-    if (n % 16 === 0) { const j = newProject('Random', 'ft'); j.plans[0].plan = p; assert.deepEqual(openProject(saveProject(j)).project.plans[0].plan, JSON.parse(JSON.stringify(p))); quantities(p, 3000); checks(p, 'ft'); page(j); scene(p); changes(start, p); for (const s of spaces(p)) assert.ok(s.area >= 0 && s.area <= s.gross + 1, `a floor of ${s.area} in ${s.gross}, after step ${n}, ${what}`); }
+    if (n % 16 === 0) { const j = newProject('Random', 'ft'); j.plans[0].plan = p; assert.deepEqual(openProject(saveProject(j)).project.plans[0].plan, JSON.parse(JSON.stringify(p))); quantities(p, 3000); checks(p, 'ft'); page(j); scene(p); changes(start, p); const wired = usualPoints(p).plan; for (const i of wired.items) assert.ok([i.x, i.y, i.a].every(Number.isFinite)); page({ ...j, plans: [{ ...j.plans[0], plan: wired }] }, 'points'); for (const s of spaces(p)) assert.ok(s.area >= 0 && s.area <= s.gross + 1, `a floor of ${s.area} in ${s.gross}, after step ${n}, ${what}`); }
   }
   assert.ok(done > STEPS * 0.4, `${done} of ${STEPS} changes went through`);
 });

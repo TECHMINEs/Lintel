@@ -1,4 +1,4 @@
-import { type Piece, type Tone, pieceOf, shapeAt } from './catalogue.ts';
+import { type Piece, type Tone, isPoint, pieceOf, shapeAt } from './catalogue.ts';
 import { type Point, add, boxOf, corners, dot, far, heart, inside, less, times, turn, unit } from './geometry.ts';
 import { type Plan, type Space, type Wall, ends, envelope, placeOf, spaces, wallOf } from './plan.ts';
 import { type Unit, areaText, lengthText } from './units.ts';
@@ -11,7 +11,7 @@ export type Mark =
   | { t: 'fill'; points: Point[]; holes?: Point[][]; as: string; id?: string }
   | { t: 'line'; points: Point[]; as: string; id?: string }
   | { t: 'text'; at: Point; s: string; as: string; size: number; turn?: number; id?: string };
-export interface Look { unit: Unit; names: boolean; areas: boolean; sizes: boolean; furniture: boolean; floors: boolean; own?: Piece[]; /** The smallest letters that can be read, in millimetres of the building. */ least?: number }
+export interface Look { unit: Unit; names: boolean; areas: boolean; sizes: boolean; furniture: boolean; floors: boolean; own?: Piece[]; /** Lights, switches and sockets. */ points?: boolean; /** The smallest letters that can be read, in millimetres of the building. */ least?: number }
 
 /** The outline of a wall, out to the middle of the walls that it meets, so that corners are full. */
 export function wallShape(p: Plan, w: Wall): Point[] {
@@ -56,7 +56,7 @@ export function shell(p: Plan): Mark[] {
 
 const PAINT: Record<Tone, string> = { wood: 'wood', soft: 'soft', paper: 'paper', water: 'water', green: 'green', line: 'line', dark: 'dark', metal: 'metal' };
 export function furniture(p: Plan, own: Piece[] = []): Mark[] {
-  return p.items.flatMap((i) => pieceOf(i.key, own).shapes.map((s): Mark => (s.tone === 'line' ? { t: 'line', points: shapeAt(s, i), as: 'piece line', id: i.id } : { t: 'fill', points: shapeAt(s, i), as: `piece ${PAINT[s.tone]}`, id: i.id })));
+  return p.items.filter((i) => !isPoint(i)).flatMap((i) => pieceOf(i.key, own).shapes.map((s): Mark => (s.tone === 'line' ? { t: 'line', points: shapeAt(s, i), as: 'piece line', id: i.id } : { t: 'fill', points: shapeAt(s, i), as: `piece ${PAINT[s.tone]}`, id: i.id })));
 }
 
 /** Names, areas and sizes, each where the room has the most place for it, and small enough to fit. */
@@ -74,7 +74,7 @@ export function labels(p: Plan, look: Look, all: Space[] = spaces(p)): Mark[] {
     // In a narrow room the name stands along it. Where two lines are too many, the name is enough.
     let size = fit(wide, high), turned = false; if (size < Math.max(least, 120) && fit(high, wide) > size * 1.3) { size = fit(high, wide); turned = true; }
     if (size < least * 0.9 && lines.length > 1) { lines = lines.slice(0, 1); size = fit(wide, high); turned = size < least && fit(high, wide) > size * 1.3; if (turned) size = fit(high, wide); }
-    size = Math.max(least, size); const long = longest() * size, tall = lines.length * size * 1.25, place = look.furniture ? freePlace(p, s, room.at, turned ? tall : long, turned ? long : tall) : room.at;
+    size = Math.max(least, size); const long = longest() * size, tall = lines.length * size * 1.25, place = look.furniture || look.points ? freePlace(p, s, room.at, turned ? tall : long, turned ? long : tall, look) : room.at;
     let u = -((lines.length - 1) * size * 1.25) / 2;
     for (const [t, as, k] of lines) { out.push({ t: 'text', at: turned ? { x: place.x + u, y: place.y } : { x: place.x, y: place.y + u }, s: t, as, size: size * k, id: s.room.id, ...(turned ? { turn: -90 } : {}) }); u += size * 1.25; }
   }
@@ -82,8 +82,8 @@ export function labels(p: Plan, look: Look, all: Space[] = spaces(p)): Mark[] {
 }
 
 /** The place nearest to the middle where a name covers no furniture and no door that swings. Where there is none, the one that covers the least. */
-function freePlace(p: Plan, s: Space, at: Point, w: number, h: number): Point {
-  const b = boxOf(s.clear), solid = [...p.items.filter((i) => inside(i, s.line)).map((i) => boxOf(corners(i))), ...p.columns.filter((c) => inside(c, s.line)).map((c) => ({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h }))];
+function freePlace(p: Plan, s: Space, at: Point, w: number, h: number, look: Look): Point {
+  const b = boxOf(s.clear), solid = [...p.items.filter((i) => (isPoint(i) ? look.points : look.furniture) && inside(i, s.line)).map((i) => boxOf(corners(i))), ...p.columns.filter((c) => inside(c, s.line)).map((c) => ({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h }))];
   for (const o of p.openings) { if (o.kind !== 'door' && o.kind !== 'double') continue; const q = placeOf(p, o); if (!q || !s.walls.some((v) => v.id === o.wall)) continue; const deep = o.kind === 'double' ? o.w / 2 : o.w, z = boxOf([q.from, q.to, add(q.from, times(q.into, deep)), add(q.to, times(q.into, deep))]); solid.push({ x: z.x, y: z.y, w: z.w, h: z.h }); }
   if (!solid.length) return at;
   const cost = (c: Point): number => { const x = c.x - w / 2, y = c.y - h / 2, m = 30; if (![[x, y], [x + w, y], [x + w, y + h], [x, y + h]].every(([u, v]) => inside({ x: u, y: v }, s.clear))) return Infinity; let t = 0; for (const o of solid) { const a = Math.min(x + w + m, o.x + o.w) - Math.max(x - m, o.x), d = Math.min(y + h + m, o.y + o.h) - Math.max(y - m, o.y); if (a > 0 && d > 0) t += (a * d) / (w * h); } return t * 12 + far(c, at) / Math.max(b.w, b.h); };

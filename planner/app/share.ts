@@ -1,6 +1,7 @@
 import { drawing } from '../engine/draw.ts';
 import { doorRows, dxf, quantityBook } from '../engine/files.ts';
 import { glb, scene } from '../engine/model.ts';
+import { isPoint } from '../engine/catalogue.ts';
 import { choice, page } from '../engine/paper.ts';
 import { type Painted, writePDF } from '../engine/pdf.ts';
 import { type Named, type Project, saveProject } from '../engine/project.ts';
@@ -32,7 +33,7 @@ export function paint(s: string, size: number, bold: boolean, color: string): Pa
   const k = 24, c = document.createElement('canvas'), g = c.getContext('2d')!, font = `${bold ? 700 : 400} ${size * k}px ${FONT}, "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", sans-serif`; g.font = font; const m = g.measureText(s), up = Math.ceil(size * k * 1.15), down = Math.ceil(size * k * 0.45); c.width = Math.max(1, Math.ceil(m.width) + 4); c.height = up + down; g.font = font; g.fillStyle = color; g.textBaseline = 'alphabetic'; g.fillText(s, 2, up);
   const d = g.getImageData(0, 0, c.width, c.height).data, rgb = new Uint8Array(c.width * c.height * 3), alpha = new Uint8Array(c.width * c.height), col = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)); for (let i = 0; i < alpha.length; i++) { rgb.set(col, i * 3); alpha[i] = d[i * 4 + 3]; } return { w: c.width, h: c.height, rgb, alpha, mm: [c.width / k, c.height / k], base: down / k };
 }
-export const sheetPDF = (project: Project, plans: string[] = [project.now]): Uint8Array => writePDF(plans.map((id, i) => page({ ...project, now: id, sheet: plans.length > 1 && i ? { ...project.sheet, number: after(project.sheet.number, i) } : project.sheet })), { title: `${project.sheet.project || project.title}, ${project.sheet.number}`, by: project.sheet.by }, paint);
+export const sheetPDF = (project: Project, plans: string[] = [project.now]): Uint8Array => writePDF(plans.flatMap((id, i) => { const p = { ...project, now: id, sheet: plans.length > 1 && i ? { ...project.sheet, number: after(project.sheet.number, i) } : project.sheet }; return [page(p), ...(p.sheet.points && p.plans.find((n) => n.id === id)?.plan.items.some(isPoint) ? [page(p, 'points')] : [])]; }), { title: `${project.sheet.project || project.title}, ${project.sheet.number}`, by: project.sheet.by }, paint);
 /** A-01, A-02, A-03. */
 const after = (n: string, i: number): string => n.replace(/(\d+)(?!.*\d)/, (d) => String(Number(d) + i).padStart(d.length, '0')) || String(i + 1);
 
@@ -41,7 +42,7 @@ export async function picturePNG(markup: string, wide = 3200): Promise<Uint8Arra
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); return bytesOf(c.toDataURL('image/png'));
 }
 export const bytesOf = (url: string): Uint8Array => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
-export const planSVG = (n: Named = office.named): string => svg(n.plan, { unit: office.project.unit, names: true, sizes: true, furniture: true, measures: true, own: office.project.pieces, lines: n.lines });
+export const planSVG = (n: Named = office.named): string => svg(n.plan, { unit: office.project.unit, names: true, sizes: true, furniture: true, measures: true, own: office.project.pieces, lines: n.lines, points: office.look.points });
 /** Puts rows on the clipboard, also where the browser only allows the old way. */
 async function copyText(t: string): Promise<boolean> { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* not allowed either */ } a.remove(); return ok; } }
 export const out = {

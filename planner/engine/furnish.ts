@@ -1,5 +1,5 @@
 import { type Brief } from './brief.ts';
-import { type Piece, PIECES, pieceOf } from './catalogue.ts';
+import { type Piece, PIECES, isPoint, pieceOf } from './catalogue.ts';
 import { type Point, add, boxOf, corners, dot, far, heart, inside, less, onLine, overlap, times, toEdge, turn, unit } from './geometry.ts';
 import { type Item, type Opening, type Plan, type Space, copy, newID, placeOf, spaces } from './plan.ts';
 
@@ -49,7 +49,7 @@ export function blocked(p: Plan, s: Space, bodies: Point[][]): boolean {
 interface Try { x: number; y: number; w: number; h: number; a: number; score: number }
 class Room {
   readonly p: Plan; readonly s: Space; readonly doors: ReturnType<typeof doorways>; readonly windows: ReturnType<typeof windowsOf>; readonly mine: Item[] = []; readonly kept: Item[]; readonly need: Zone[] = []; readonly out: string[] = [];
-  constructor(p: Plan, s: Space) { this.p = p; this.s = s; this.doors = doorways(p, s); this.windows = windowsOf(p, s); this.kept = p.items.filter((i) => inside(i, s.line)); for (const i of this.kept) { const q = pieceOf(i.key); if (q.front) this.need.push(frontOf(i, q.front)); } }
+  constructor(p: Plan, s: Space) { this.p = p; this.s = s; this.doors = doorways(p, s); this.windows = windowsOf(p, s); this.kept = p.items.filter((i) => !isPoint(i) && inside(i, s.line)); for (const i of this.kept) { const q = pieceOf(i.key); if (q.front) this.need.push(frontOf(i, q.front)); } }
   get area(): number { return this.s.area / 1e6; }
   get size(): { w: number; h: number } { const b = boxOf(this.s.clear); return { w: b.w, h: b.h }; }
   /** Whether it may stand there, and how good the place is apart from what the caller wants. */
@@ -192,8 +192,8 @@ export function furnish(before: Plan, brief: Brief | null, only: string | null =
   const p = copy(before), out: Furnished['out'] = [];
   for (const s of spaces(p)) {
     if (!s.room || (only && s.room.id !== only) || (!only && s.room.lock)) continue;
-    if (replace) p.items = p.items.filter((i) => i.lock || !inside(i, s.line) || ['stairs', 'lift'].includes(i.key));
-    else if (!only && p.items.some((i) => inside(i, s.line) && !['stairs', 'lift'].includes(i.key))) continue;
+    if (replace) p.items = p.items.filter((i) => i.lock || isPoint(i) || !inside(i, s.line) || ['stairs', 'lift'].includes(i.key));
+    else if (!only && p.items.some((i) => inside(i, s.line) && !isPoint(i) && !['stairs', 'lift'].includes(i.key))) continue;
     const fill = FILL[s.room.kind]; if (!fill || brief?.bare) continue;
     const r = new Room(p, s), wish = brief?.rooms.find((w) => w.name === s.room!.name), keys = (brief?.furniture ?? []).map((f) => f.words);
     fill(r, { seats: wish?.seats, keys }); clearWay(r); for (const n of r.out) out.push({ room: s.room.name, name: n });

@@ -1,4 +1,4 @@
-import { type Piece, pieceOf, shapeAt } from './catalogue.ts';
+import { type Piece, isPoint, pieceOf, shapeAt } from './catalogue.ts';
 import { wallShape } from './draw.ts';
 import { type Point, add, cross, far, less, times, turn, unit } from './geometry.ts';
 import { type Item, type Plan, ends, spaces } from './plan.ts';
@@ -49,7 +49,7 @@ export function scene(p: Plan, own: Piece[] = [], cut = 1250, full = 3000): Face
     part(from, last, 0, high, WALL, TOP);
   }
   for (const c of p.columns) prism(c.round ? Array.from({ length: 24 }, (_, i) => ({ x: c.x + (c.w / 2) * Math.cos((i * Math.PI) / 12), y: c.y + (c.h / 2) * Math.sin((i * Math.PI) / 12) })) : [{ x: c.x - c.w / 2, y: c.y - c.h / 2 }, { x: c.x + c.w / 2, y: c.y - c.h / 2 }, { x: c.x + c.w / 2, y: c.y + c.h / 2 }, { x: c.x - c.w / 2, y: c.y + c.h / 2 }], 0, Math.min(cut, full), '#cfc9bd', TOP);
-  for (const i of p.items) solid(i, pieceOf(i.key, own), prism, cut);
+  for (const i of p.items) if (!isPoint(i)) solid(i, pieceOf(i.key, own), prism, cut);
   return out;
 }
 
