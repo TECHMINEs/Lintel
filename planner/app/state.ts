@@ -39,7 +39,7 @@ class Office {
   private listeners = new Set<Listener>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private cache: { plan: Plan; spaces: Space[] } | null = null;
-  private looked: { plan: Plan; issues: Issue[] } | null = null;
+  private looked: { plan: Plan; unit: string; issues: Issue[] } | null = null;
 
   on(f: Listener): void { this.listeners.add(f); }
   tell(): void { for (const f of this.listeners) f(); }
@@ -48,7 +48,7 @@ class Office {
   get plan(): Plan { return this.named.plan; }
   get own(): Piece[] { return this.project.pieces; }
   get spaces(): Space[] { if (this.cache?.plan !== this.plan) this.cache = { plan: this.plan, spaces: spaces(this.plan) }; return this.cache.spaces; }
-  get issues(): Issue[] { if (this.looked?.plan !== this.plan) this.looked = { plan: this.plan, issues: checks(this.plan) }; return this.looked.issues; }
+  get issues(): Issue[] { if (this.looked?.plan !== this.plan || this.looked.unit !== this.project.unit) this.looked = { plan: this.plan, unit: this.project.unit, issues: checks(this.plan, this.project.unit) }; return this.looked.issues; }
   get one(): Chosen | null { return this.chosen.length === 1 ? this.chosen[0] : null; }
 
   /** Puts another project in the place of this one, as one step that can be taken back. */

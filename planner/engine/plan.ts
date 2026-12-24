@@ -193,11 +193,13 @@ function shrink(path: Half[]): Point[] {
 }
 
 /** Gives every space a room, and takes away rooms whose space is gone. A room that was swallowed by another is told. */
+/** Room, Room 2, Room 3: no two rooms carry the same name by themselves. */
+const free = (p: Plan, title: string): string => { const has = new Set(p.rooms.map((r) => r.name)); let t = title, n = 2; while (has.has(t)) t = `${title} ${n++}`; return t; };
 export function nameSpaces(p: Plan): { added: Room[]; gone: Room[] } {
   const all = spaces(p), kept = new Set<Room>(), added: Room[] = [];
   for (const s of all) {
     if (s.room) { kept.add(s.room); continue; }
-    const r: Room = { id: newID(), kind: 'room', name: 'Room', at: { ...s.heart } };
+    const r: Room = { id: newID(), kind: 'room', name: free(p, 'Room'), at: { ...s.heart } };
     p.rooms.push(r); kept.add(r); added.push(r);
   }
   const gone = p.rooms.filter((r) => !kept.has(r));

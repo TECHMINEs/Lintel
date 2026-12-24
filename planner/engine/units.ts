@@ -23,3 +23,8 @@ export function readLength(raw: string, unit: Unit): number | null {
   m = whole(N); if (m) return n(m[1]) * (unit === 'ft' ? 304.8 : unit === 'm' ? 1000 : 1);
   return null;
 }
+
+/** A length in a sentence, where a quarter of an inch says nothing: 2'-0", 60 cm, 1.2 m. */
+export function roughly(mm: number, unit: Unit): string { if (unit === 'mm') return `${Math.round(mm)} mm`; if (unit === 'm') return mm < 1000 ? `${Math.round(mm / 10)} cm` : `${(Math.round(mm / 50) / 20).toFixed(2).replace(/0$/, '')} m`; const i = Math.round(mm / 25.4); return i < 24 && i % 12 ? `${i} in` : `${Math.floor(i / 12)}'-${i % 12}"`; }
+/** A floor in a sentence, from square metres. */
+export const floorText = (m2: number, unit: Unit): string => (unit === 'ft' ? `${Math.round(m2 * 10.7639).toLocaleString('en-IN')} sq ft` : `${m2 < 10 ? m2.toFixed(1).replace(/\.0$/, '') : Math.round(m2)} m²`);

@@ -104,7 +104,7 @@ export function measures(p: Plan, unitName: Unit, k = 1): Mark[] {
       out.push({ t: 'line', points: [pt(x - 45 * k, at + 45 * k), pt(x + 45 * k, at - 45 * k)], as: 'tick' }, { t: 'line', points: [pt(x, at + out_ * 90 * k), pt(x, at - out_ * 220 * k)], as: 'lead' });
       if (!i) return;
       const l = x - v[i - 1], t = lengthText(l, unitName), size = Math.min(150 * k, (l * 0.92) / (t.length * 0.55));
-      if (size > 62 * k) out.push({ t: 'text', at: pt((x + v[i - 1]) / 2, at - 95 * k), s: t, as: 'measure', size, turn: flat ? 0 : -90 });
+      if (size > 62 * k) out.push({ t: 'text', at: pt((x + v[i - 1]) / 2, at - 112 * k), s: t, as: 'measure', size, turn: flat ? 0 : -90 });
     });
   };
   const top = side(p, [...xs], true, e.y, 1), low = side(p, [...xs], true, e.y + e.h, -1), left = side(p, [...ys], false, e.x, 1), right = side(p, [...ys], false, e.x + e.w, -1), one = 420 * k, two = 860 * k, alike = (a: number[], b: number[]) => b.length <= 2 || (a.length === b.length && b.every((x) => a.some((y) => Math.abs(x - y) < 30)));

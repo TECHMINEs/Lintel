@@ -2,6 +2,7 @@ import { type Mark, drawing } from './draw.ts';
 import { type Plan, envelope } from './plan.ts';
 import type { Project } from './project.ts';
 import { type Quantities, quantities } from './quantities.ts';
+import { lengthText } from './units.ts';
 
 /* Files for other programs: a workbook for Excel, and a drawing for CAD. */
 const enc = new TextEncoder();
@@ -32,7 +33,7 @@ export function quantityBook(p: Project, plan: Plan): Uint8Array {
   const q: Quantities = quantities(plan, p.sheet.height, p.pieces), F = 10.7639104, L = 3.28084, b = (v: string | number): Cell => ({ v, bold: true }), h = `${(p.sheet.height / 1000).toFixed(2)} m`;
   return workbook([
     { name: 'Rooms', widths: [24, 12, 12, 13, 13, 13, 13, 13, 9, 9], rows: [['Room', 'Floor, m²', 'Floor, sq ft', 'Skirting, m', 'Skirting, ft', 'Walls, m²', 'Walls, sq ft', 'Openings, m²', 'Doors', 'Windows'].map(b), ...q.rooms.map((r): Cell[] => [r.name, r.floor, r.floor * F, r.skirting, r.skirting * L, r.walls, r.walls * F, r.openings, r.doors, r.windows]), [b('All rooms'), b(q.whole.floor), b(q.whole.floor * F), b(q.whole.skirting), b(q.whole.skirting * L), b(q.whole.walls), b(q.whole.walls * F), '', '', '']] },
-    { name: 'Doors and windows', widths: [8, 24, 12, 12, 12, 9, 60], rows: [['Mark', 'What', 'Width, mm', 'Height, mm', 'Sill, mm', 'Nos', 'Where'].map(b), ...q.openings.map((o): Cell[] => [o.mark, o.kind, Math.round(o.w), Math.round(o.h), Math.round(o.sill), o.count, tally(o.where)])] },
+    { name: 'Doors and windows', widths: [8, 24, 12, 12, 22, 12, 9, 60], rows: [['Mark', 'What', 'Width, mm', 'Height, mm', 'In feet', 'Sill, mm', 'Nos', 'Where'].map(b), ...q.openings.map((o): Cell[] => [o.mark, o.kind, Math.round(o.w), Math.round(o.h), `${lengthText(o.w, 'ft')} × ${lengthText(o.h, 'ft')}`, Math.round(o.sill), o.count, tally(o.where)])] },
     { name: 'Furniture', widths: [28, 12, 12, 9, 60], rows: [['Piece', 'Width, mm', 'Depth, mm', 'Nos', 'Where'].map(b), ...q.pieces.map((o): Cell[] => [o.name, Math.round(o.w), Math.round(o.h), o.count, tally(o.where)])] },
     { name: 'How it was measured', widths: [110], rows: [[b('How it was measured')], [`Project: ${p.title}. Plan: ${(p.plans.find((n) => n.id === p.now) ?? p.plans[0]).name}.`], ['Floors are measured between the faces of the walls as they are drawn, without the floor of doorways.'], [`Walls are the way round the room times the height, less doors, windows and openings. The height is ${h}${p.sheet.known ? '' : ', which is assumed, because nobody has typed it yet'}.`], ['Skirting is the way round the room less everything that reaches down to the floor.'], [`The floor with all its walls is ${q.whole.built.toFixed(1)} m² (${Math.round(q.whole.built * F)} sq ft).`], ['Nothing is added for waste, and there are no prices. Measure on site before anything is ordered.']] },
   ]);

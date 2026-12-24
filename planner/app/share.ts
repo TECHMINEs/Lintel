@@ -16,7 +16,7 @@ export function give(name: string, data: string | Uint8Array, type: string): voi
   const m = mac(); if (m) { const b = typeof data === 'string' ? new TextEncoder().encode(data) : data; let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); m.postMessage({ do: 'save', name, data: btoa(s) }); return; }
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob([data as BlobPart], { type })); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000); office.say(`${name} is saved.`);
 }
-const title = () => clean(office.project.title), day = () => new Date().toLocaleDateString('sv');
+const title = () => clean(office.project.title === 'New plan' ? office.project.sheet.project || 'New plan' : office.project.title), day = () => new Date().toLocaleDateString('sv');
 export function saveFile(): void { give(`${title()}.roomwright`, saveProject(office.project), 'application/json'); office.saved(); }
 
 /** Letters that the PDF doesn’t have in itself come in as a picture. */

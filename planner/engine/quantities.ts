@@ -8,7 +8,7 @@ import type { Project } from './project.ts';
  * walls as they are drawn, and there are no prices.
  */
 export interface RoomRow { name: string; floor: number; round: number; skirting: number; walls: number; openings: number; ceiling: number; doors: number; windows: number }
-export interface OpeningRow { mark: string; kind: string; w: number; h: number; sill: number; count: number; where: string[] }
+export interface OpeningRow { mark: string; kind: string; w: number; h: number; sill: number; count: number; where: string[]; /** Which openings on the plan carry this mark. */ ids: string[] }
 export interface PieceRow { name: string; w: number; h: number; count: number; where: string[] }
 export interface Quantities { rooms: RoomRow[]; openings: OpeningRow[]; pieces: PieceRow[]; whole: { floor: number; built: number; skirting: number; walls: number } }
 
@@ -26,7 +26,7 @@ export function quantities(p: Plan, height: number, own: Project['pieces'] = [])
   const count = { D: 0, W: 0, O: 0 };
   for (const o of [...p.openings].sort((a, b) => a.kind.localeCompare(b.kind) || b.w - a.w)) {
     const key = `${o.kind} ${Math.round(o.w)} ${Math.round(o.h)} ${Math.round(o.sill)}`, had = marks.get(key), where = nameOf(o.wall).join(' – ');
-    if (had) { had.count++; had.where.push(where); } else { const l = o.kind === 'window' ? 'W' as const : o.kind === 'gap' ? 'O' as const : 'D' as const; marks.set(key, { mark: `${l}${++count[l]}`, kind: SAY[o.kind], w: o.w, h: o.h, sill: o.sill, count: 1, where: [where] }); }
+    if (had) { had.count++; had.where.push(where); had.ids.push(o.id); } else { const l = o.kind === 'window' ? 'W' as const : o.kind === 'gap' ? 'O' as const : 'D' as const; marks.set(key, { mark: `${l}${++count[l]}`, kind: SAY[o.kind], w: o.w, h: o.h, sill: o.sill, count: 1, where: [where], ids: [o.id] }); }
   }
   for (const i of p.items) { if (['stairs', 'lift'].includes(i.key)) continue; const name = i.name || pieceOf(i.key, own).name, key = `${name} ${i.w} ${i.h}`, s = all.find((x) => x.room && insideBox(x.line, i)), had = pieces.get(key), where = s?.room?.name ?? 'outside'; if (had) { had.count++; had.where.push(where); } else pieces.set(key, { name, w: i.w, h: i.h, count: 1, where: [where] }); }
   const sum = (k: 'floor' | 'skirting' | 'walls') => rooms.reduce((t, r) => t + r[k], 0);

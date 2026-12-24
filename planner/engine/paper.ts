@@ -1,7 +1,8 @@
 import { type Mark, drawing, measures } from './draw.ts';
 import type { Point } from './geometry.ts';
-import { envelope, spaces } from './plan.ts';
-import { boxOf } from './geometry.ts';
+import { envelope, placeOf, spaces } from './plan.ts';
+import { quantities } from './quantities.ts';
+import { boxOf, inside } from './geometry.ts';
 import type { Project, Sheet } from './project.ts';
 import { areaText, lengthText } from './units.ts';
 
@@ -39,6 +40,9 @@ export function page(p0: Project): Page {
     else if (m.t === 'fill') ink.push({ t: 'fill', points: m.points.map(at), fill: FILL[as] ?? '#ffffff', ...(as === 'piece' ? { color: '#6b6b6b', width: 0.1 } : as === 'duct' ? { color: '#1f1f1f', width: 0.18 } : {}) });
     else ink.push({ t: 'line', points: m.points.map(at), color: as === 'piece' || as === 'lead' || as === 'swing' ? '#6b6b6b' : '#1f1f1f', width: PEN[as] ?? 0.15, ...(as === 'open' ? { dash: [1, 0.8] as [number, number] } : {}) });
   }
+  // Marks of doors and windows: a door’s in its swing, a window’s in its room, so that they keep clear of the lines of measure.
+  const floors = spaces(plan).map((q) => q.line), list = s.marks ? quantities(plan, s.height, p.pieces).openings.filter((o) => o.mark[0] !== 'O') : [];
+  for (const o of list) for (const id of o.ids) { const x = plan.openings.find((y) => y.id === id)!, q = placeOf(plan, x); if (!q) continue; const leaf = x.kind === 'door' || x.kind === 'double', inner = floors.some((l) => inside({ x: q.mid.x + q.into.x * (q.thick / 2 + 60), y: q.mid.y + q.into.y * (q.thick / 2 + 60) }, l)), away = q.thick / 2 + Math.max(3.1 * s.scale, leaf ? x.w * (x.kind === 'double' ? 0.2 : 0.46) : 0), way = leaf || inner ? 1 : -1, c = at({ x: q.mid.x + q.into.x * away * way, y: q.mid.y + q.into.y * away * way }); ink.push({ t: 'round', at: c, r: 2.3, color: '#1f1f1f', width: 0.15, fill: '#ffffff' }, { t: 'text', at: c, s: o.mark, size: 1.75, align: 'center', bold: true, color: '#1f1f1f' }); }
   // The frame and the strip on the right.
   const box = (x: number, y: number, a: number, b: number, width: number) => ink.push({ t: 'line', points: [{ x, y }, { x: x + a, y }, { x: x + a, y: y + b }, { x, y: y + b }, { x, y }], color: '#1f1f1f', width });
   const X = w - EDGE - STRIP, line = (y: number, width = 0.18) => ink.push({ t: 'line', points: [{ x: X, y }, { x: w - EDGE, y }], color: '#1f1f1f', width }), text = (t: string, x: number, y: number, size: number, more: Partial<Ink> = {}) => ink.push({ t: 'text', s: t, at: { x, y }, size, align: 'left', color: '#1f1f1f', ...more });
@@ -55,6 +59,8 @@ export function page(p0: Project): Page {
   // The rooms with their floor. As many as there is place for, and the rest is counted.
   y = EDGE + 38; line(y - 4); text('Rooms, between the walls', X + 3, y, 2.4, { bold: true }); y += 4.4; const rooms = spaces(plan).filter((q) => q.room), end = h - EDGE - 72 - (s.note ? 20 : 6), fit = Math.floor((end - y) / 3.9);
   const shown = rooms.length > fit ? rooms.slice(0, Math.max(0, fit - 1)) : rooms; for (const q of shown) { const xs = q.clear.map((c) => c.x), ys = q.clear.map((c) => c.y), a1 = Math.max(...xs) - Math.min(...xs), b1 = Math.max(...ys) - Math.min(...ys), full = q.area > a1 * b1 * 0.985; text(cutTo(q.room!.name, 24, 2.3), X + 3, y, 2.3); text(full ? `${lengthText(a1, p.unit).replace(' m', '')} × ${lengthText(b1, p.unit).replace(' m', '')}` : '', X + 46, y, 2, { align: 'right', color: '#444444' }); text(areaText(q.area, p.unit).replace('sq ft', 'sf'), X + STRIP - 3, y, 2.3, { align: 'right' }); y += 3.9; } if (shown.length < rooms.length) text(`and ${rooms.length - shown.length} more`, X + 3, y, 2.3, { color: '#666666' });
+  // Doors and windows by their marks.
+  if (list.length && shown.length === rooms.length && end - y > 14) { y += 3.2; line(y - 3.4); text('Doors and windows', X + 3, y, 2.4, { bold: true }); y += 4.4; const n = Math.floor((end - y) / 3.9), some = list.length > n ? list.slice(0, Math.max(0, n - 1)) : list; for (const o of some) { text(o.mark, X + 3, y, 2.3, { bold: true }); text(cutTo(o.kind, 20, 2.2), X + 10, y, 2.2); text(`${lengthText(o.w, p.unit).replace(' m', '')} × ${lengthText(o.h, p.unit).replace(' m', '')}`, X + 52, y, 2, { align: 'right', color: '#444444' }); text(String(o.count), X + STRIP - 3, y, 2.3, { align: 'right' }); y += 3.9; } if (some.length < list.length) text(`and ${list.length - some.length} more, in the Excel file`, X + 3, y, 2.3, { color: '#666666' }); }
   if (s.note) { const ny1 = h - EDGE - 72 - 16; line(ny1 - 3); wrap(s.note, STRIP - 6, 2.3).slice(0, 4).forEach((q, i) => text(q, X + 3, ny1 + 1 + i * 3.4, 2.3)); }
   return { w, h, ink, problem };
 }

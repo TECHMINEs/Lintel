@@ -4,6 +4,7 @@ import { type Box, type Point, add, area as areaOf, boxOf, clamp, dot, far, insi
 import { type Arrangement, type Fault, DOOR, arrange, mayPass, rightAngled } from './layout.ts';
 import { type Opening, type OpeningKind, type Plan, type Space, type Wall, THICK, copy, cornerAt, emptyPlan, ends, lengthOf, newID, settled, spaces } from './plan.ts';
 import { kindOf } from './rooms.ts';
+import { type Unit, floorText, roughly } from './units.ts';
 
 /*
  * From a brief to finished plans: walls, doors and windows round the boxes that layout.ts found, and in words what each plan is good at, what it gives
@@ -18,12 +19,15 @@ const AT = (s: Side) => ({ N: 'on the north side', E: 'on the east side', S: 'on
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 export const listed = (all: string[]): string => (all.length < 2 ? all[0] ?? '' : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 
+/** In which unit the sentences of the answer are written. It is set anew for every answer. */
+let now: Unit = 'm'; const sq = (m2: number): string => floorText(m2, now);
 export function design(asked: Asked): Answer {
+  now = asked.unit ?? 'm';
   const brief = readBrief(asked.text), size = Math.abs(areaOf(asked.outline)) / 1e6, missing: Option['missing'] = [...brief.cannot, ...brief.unknown.map((w) => ({ words: w, why: 'This word isn’t known here. Say it in another way, or add it by hand.' }))];
   if (!asked.text.trim()) return { options: [], brief, problem: 'Say which rooms you want, such as “2 BHK with two bathrooms and a balcony”.' };
   if (!brief.rooms.length) return { options: [], brief, problem: `No room was found in this brief. ${brief.unknown.length ? `These words aren’t known here: ${brief.unknown.join(', ')}.` : 'Name the rooms, such as “living, kitchen, two bedrooms”.'}` };
   if (!rightAngled(asked.outline)) return { options: [], brief, problem: 'The outline has walls that aren’t at right angles. Rooms can be drawn in it by hand, but not found by themselves.' };
-  if (size < 4) return { options: [], brief, problem: 'The outline is smaller than four square metres.' };
+  if (size < 4) return { options: [], brief, problem: `The outline is smaller than ${sq(4)}.` };
   // Rooms that stay: each takes the place of a wish of its kind, so that it isn’t made twice.
   let wishes: Wish[] = brief.rooms.map((w) => ({ ...w })), links = brief.links.map((l) => ({ ...l }));
   const fixed: { wish: number; boxes: Box[]; room: string }[] = [], kept = asked.keep ? spaces(asked.keep).filter((s) => s.room?.lock) : [];
@@ -37,8 +41,8 @@ export function design(asked: Asked): Answer {
   const last = ['gym', 'media', 'store', 'study', 'server', 'pooja', 'servant', 'dress', 'duct', 'utility', 'balcony', 'sitout', 'garage', 'powder', 'trial', 'pantry', 'lab', 'entry', 'dining', 'bath', 'treat', 'cabin', 'bed'];
   while (need() > free) {
     const i = last.map((k) => wishes.findLastIndex((w, n) => w.kind === k && !fixed.some((f) => f.wish === n))).find((x) => x >= 0);
-    if (i === undefined || wishes.length <= 1) return { options: [], brief, problem: `These rooms need about ${Math.ceil(need())} m² at the least, and the outline has ${Math.floor(free)} m². Make it larger, or ask for fewer rooms.` };
-    missing.push({ words: wishes[i].name, why: `There is no floor left for it. The rooms need at least ${Math.ceil(need())} m², and there are ${Math.floor(free)} m².` });
+    if (i === undefined || wishes.length <= 1) return { options: [], brief, problem: `These rooms need about ${sq(need())} at the least, and the outline has ${sq(free)}. Make it larger, or ask for fewer rooms.` };
+    missing.push({ words: wishes[i].name, why: `There is no floor left for it. The rooms need at least ${sq(need())}, and there are ${sq(free)}.` });
     wishes = wishes.filter((_, k) => k !== i); links = links.filter((l) => l.a !== i && l.b !== i).map((l) => ({ ...l, a: l.a - (l.a > i ? 1 : 0), b: l.b - (l.b > i ? 1 : 0) })); for (const f of fixed) if (f.wish > i) f.wish--;
   }
   if (wishes.length > 22) return { options: [], brief, problem: `That is ${wishes.length} rooms. One plan is made for up to 22 at a time. Divide the floor, or draw some of them by hand.` };
@@ -148,7 +152,7 @@ function build(a: Arrangement, wishes: Wish[], links: Brief['links'], brief: Bri
   for (const f of a.faults) {
     const r = wishes[f.room], n = r?.name ?? ''; if (!r || fixed.some((x) => x.wish === f.room)) continue; const say = excuse(f, wishes, links); if (say && !lost.some((x) => x.words === say.words)) lost.push(say); void n;
   }
-  for (const w of wishes) if (w.seats && w.kind === 'open') { const s = all().find((x) => x.room?.name === w.name); if (s && s.area / 1e6 < w.seats * 3.2) lost.push({ words: `${w.seats} workstations`, why: `${Math.round(s.area / 1e6)} m² are tight for them. About ${Math.ceil(w.seats * 4.2)} m² would be better.` }); }
+  for (const w of wishes) if (w.seats && w.kind === 'open') { const s = all().find((x) => x.room?.name === w.name); if (s && s.area / 1e6 < w.seats * 3.2) lost.push({ words: `${w.seats} workstations`, why: `${sq(s.area / 1e6)} are tight for them. About ${sq(w.seats * 4.2)} would be better.` }); }
   const now = all(), inner = now.filter((s) => kindOf(s.room?.kind ?? 'room').zone !== 'outside'), clear = inner.reduce((t, s) => t + s.area, 0) / 1e6, walk = inner.filter((s) => s.room?.kind === 'walk').reduce((t, s) => t + s.area, 0) / 1e6;
   const lit = inner.filter((s) => s.room && kindOf(s.room.kind).light === 2 && s.walls.some((w) => p.openings.some((o) => o.wall === w.id && (o.kind === 'window' || o.kind === 'slide')))).length, people = inner.filter((s) => s.room && kindOf(s.room.kind).light === 2).length;
   return { plan: p, name: '', good: [], gives: [], missing: lost, figures: { inside: clear, passage: walk, share: clear ? walk / clear : 0, rooms: now.length, lit, people } };
@@ -159,7 +163,7 @@ function excuse(f: Fault, wishes: Wish[], links: Brief['links']): { words: strin
   const n = wishes[f.room].name, m = f.other !== undefined ? wishes[f.other]?.name ?? '' : '';
   if (f.kind === 'link') { const l = links[f.link!]; return { words: l.words, why: l.how === 'apart' ? `${n} and ${lower(m)} touch each other in this plan.` : `${n} and ${lower(m)} don’t lie side by side in this plan.` }; }
   if (f.kind === 'light') return kindOf(wishes[f.room].kind).light === 2 ? { words: `Daylight for ${lower(n)}`, why: kindOf(wishes[f.room].kind).zone === 'outside' ? 'It isn’t open to the outside for long enough.' : 'It has no outer wall in this plan.' } : { words: `A window for ${lower(n)}`, why: 'It has no outer wall. It needs a duct or a fan.' };
-  if (f.kind === 'small') return { words: `Room enough for ${lower(n)}`, why: `It is only ${f.words}. At least ${kindOf(wishes[f.room].kind).least} m² and ${kindOf(wishes[f.room].kind).wide / 1000} m of width are usual.` };
+  if (f.kind === 'small') return { words: `Room enough for ${lower(n)}`, why: `It is only ${f.words}. At least ${sq(kindOf(wishes[f.room].kind).least)} and ${roughly(kindOf(wishes[f.room].kind).wide, now)} of width are usual.` };
   if (f.kind === 'slim') return { words: `A good shape for ${lower(n)}`, why: 'It is long and narrow.' };
   if (f.kind === 'side') return { words: `${n} ${AT(f.words as Side)}`, why: 'It lies on another side in this plan.' };
   return null;
@@ -184,7 +188,7 @@ function praise(o: Option, a: Arrangement, wishes: Wish[], all: Figures[], n: nu
   const big = Math.round(size(main)); void big; if (a.strategy === 'zones' && home) good.push('the bedrooms lie apart from the living side');
   if (f.share > 0.09) gives.push(`${Math.round(f.share * 100)}% of the floor is passage`); else if (f.share === long && long - short > 0.015) gives.push('the longest passage of these plans'); if (home && !f.passage && s.some((x) => ['bed', 'master'].includes(x.room?.kind ?? ''))) { const from = s.filter((x) => ['bed', 'master'].includes(x.room?.kind ?? '') && x.walls.some((w) => o.plan.openings.some((q) => q.wall === w.id && q.kind === 'door') && s.some((y) => ['living', 'dining'].includes(y.room?.kind ?? '') && y.walls.some((v) => v.id === w.id)))); if (from.length) gives.push(`${from.length === 1 ? 'one bedroom opens' : `${from.length} bedrooms open`} straight from the ${word}`); }
   const dark = s.filter((x) => x.room && kindOf(x.room.kind).light === 1 && !x.walls.some((w) => o.plan.openings.some((q) => q.wall === w.id && q.kind === 'window'))).map((x) => x.room!.name); if (dark.length) gives.push(`${listed(dark.slice(0, 3).map(lower))} ${dark.length === 1 ? 'has' : 'have'} no window`);
-  if (!gives.length) gives.push(wishes.length < 4 ? 'nothing that these rules know of' : `the ${word} ${/s$/.test(word) ? 'take' : 'takes'} ${size(main).toFixed(0)} m² of the floor`);
+  if (!gives.length) gives.push(wishes.length < 4 ? 'nothing that these rules know of' : `the ${word} ${/s$/.test(word) ? 'take' : 'takes'} ${sq(size(main))} of the floor`);
   const name = a.passages.length ? (a.strategy === 'zones' ? `Two sides, joined by a passage` : `Rooms along a passage`) : a.strategy === 'zones' ? `Two sides without a passage` : `Rooms round the ${word}`; void n;
   return { name, good, gives };
 }

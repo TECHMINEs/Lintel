@@ -77,7 +77,8 @@ export class Stage {
     const u = office.project.underlay; if (!u?.shown) return;
     if (this.picture?.src !== u.image) { const img = new Image(); img.onload = () => this.draw(); img.src = u.image; this.picture = { src: u.image, img }; }
     const { img } = this.picture!; if (!img.complete || !img.naturalWidth) return;
-    const g = this.g; g.save(); g.globalAlpha = 1 - u.fade; g.translate(u.x + (u.w * u.scale) / 2, u.y + (u.h * u.scale) / 2); g.rotate((u.turn * Math.PI) / 180); if (isDark()) g.filter = 'invert(1)'; g.drawImage(img, (-u.w * u.scale) / 2, (-u.h * u.scale) / 2, u.w * u.scale, u.h * u.scale); g.restore();
+    // While it isn’t traced, the picture steps back.
+    const g = this.g; g.save(); g.globalAlpha = (1 - u.fade) * (office.tab === 'below' || !office.plan.walls.length || ['wall', 'line', 'scale', 'square'].includes(office.tool) ? 1 : 0.28); g.translate(u.x + (u.w * u.scale) / 2, u.y + (u.h * u.scale) / 2); g.rotate((u.turn * Math.PI) / 180); if (isDark()) g.filter = 'invert(1)'; g.drawImage(img, (-u.w * u.scale) / 2, (-u.h * u.scale) / 2, u.w * u.scale, u.h * u.scale); g.restore();
   }
   private path(points: Point[], close = true): void { points.forEach((q, i) => (i ? this.g.lineTo(q.x, q.y) : this.g.moveTo(q.x, q.y))); if (close) this.g.closePath(); }
   private mark(m: Mark, c: Palette, dot1: number): void {
@@ -138,12 +139,13 @@ export class Stage {
   }
   /** Where a point would like to be: at a corner, on a wall, in line with what is there, straight on from the last point, or on the net. */
   snapTo(q: Point, from: Point | null, free = false): Snap {
-    const p = office.plan, r = 11 / this.eye.k, lines: [Point, Point][] = [], step = office.project.unit === 'ft' ? 76.2 : 50; if (free) return { at: q, lines, corner: false, words: '' };
+    // Seen from far away, a few dots of the screen are half a metre. Things only pull as far as a hand is inexact.
+    const p = office.plan, r = Math.min(11 / this.eye.k, 260), near1 = Math.min(r, 130), lines: [Point, Point][] = [], step = office.project.unit === 'ft' ? 76.2 : 50; if (free) return { at: q, lines, corner: false, words: '' };
     const c = p.corners.filter((x) => far(x, q) < r).sort((a, b) => far(a, q) - far(b, q))[0]; if (c) return { at: { x: c.x, y: c.y }, lines, corner: true, words: 'corner' };
     if (office.tool === 'measure') { const all = office.spaces.flatMap((s) => s.clear).filter((x) => far(x, q) < r).sort((a, b) => far(a, q) - far(b, q))[0]; if (all) return { at: all, lines, corner: true, words: 'corner' }; for (const s of office.spaces) for (let i = 0; i < s.clear.length; i++) { const l = onLine(q, s.clear[i], s.clear[(i + 1) % s.clear.length]); if (l.away < r) return { at: straight(l.at, from, r), lines, corner: false, words: 'face' }; } }
     let x: number | null = null, y: number | null = null; const at = { ...q };
     if (from) { const d = less(q, from); if (Math.abs(d.y) < Math.max(r, Math.abs(d.x) * 0.07)) { y = from.y; } else if (Math.abs(d.x) < Math.max(r, Math.abs(d.y) * 0.07)) { x = from.x; } }
-    const near = [...p.corners, ...this.line.slice(0, -1)]; if (x === null) { const n = near.filter((k) => Math.abs(k.x - q.x) < r).sort((a, b) => Math.abs(a.x - q.x) - Math.abs(b.x - q.x))[0]; if (n) { x = n.x; lines.push([{ x: n.x, y: n.y }, { x: n.x, y: y ?? q.y }]); } } if (y === null) { const n = near.filter((k) => Math.abs(k.y - q.y) < r).sort((a, b) => Math.abs(a.y - q.y) - Math.abs(b.y - q.y))[0]; if (n) { y = n.y; lines.push([{ x: n.x, y: n.y }, { x: x ?? q.x, y: n.y }]); } }
+    const near = [...p.corners, ...this.line.slice(0, -1)]; if (x === null) { const n = near.filter((k) => Math.abs(k.x - q.x) < near1).sort((a, b) => Math.abs(a.x - q.x) - Math.abs(b.x - q.x))[0]; if (n) { x = n.x; lines.push([{ x: n.x, y: n.y }, { x: n.x, y: y ?? q.y }]); } } if (y === null) { const n = near.filter((k) => Math.abs(k.y - q.y) < near1).sort((a, b) => Math.abs(a.y - q.y) - Math.abs(b.y - q.y))[0]; if (n) { y = n.y; lines.push([{ x: n.x, y: n.y }, { x: x ?? q.x, y: n.y }]); } }
     for (const w of p.walls) { const [a, b] = ends(p, w), l = onLine({ x: x ?? q.x, y: y ?? q.y }, a, b); if (l.away < r) { const flat = Math.abs(a.y - b.y) < 1, stand = Math.abs(a.x - b.x) < 1; if (flat) y = a.y; else if (stand) x = a.x; else { x = l.at.x; y = l.at.y; } break; } }
     const o = from ?? { x: 0, y: 0 }; at.x = x ?? o.x + Math.round((q.x - o.x) / step) * step; at.y = y ?? o.y + Math.round((q.y - o.y) / step) * step; return { at, lines, corner: false, words: '' };
   }
@@ -192,7 +194,7 @@ export class Stage {
   private wall(from: Point, to: Point, close: boolean): void {
     this.typed = ''; if (far(from, to) < 60) { this.endLine(); return; } const first = this.line[0], ok = office.edit('Draw a wall', (p) => drawWall(p, from, to, office.tool === 'line' ? 'none' : p.walls.length && office.spaces.some((s) => inside(between(from, to), s.line)) ? 'inner' : 'outer')); if (!ok) return;
     // Back where it began, or into another wall: the line is finished.
-    const joins = office.plan.walls.filter((w) => { const [a, b] = ends(office.plan, w); return onLine(to, a, b).away < 3; }).length; if (far(first, to) < 5 || close || joins > 1) this.endLine(); else this.line.push(to);
+    const joins = office.plan.walls.filter((w) => { const [a, b] = ends(office.plan, w); return onLine(to, a, b).away < 3; }).length; if (far(first, to) < 5 || close || joins > 1) { this.endLine(); if (office.spaces.length === 1 && !office.project.underlay) this.fit(); } else this.line.push(to);
   }
   endLine(): void { this.line = []; this.typed = ''; this.snap = null; this.draw(); }
   private move(e: PointerEvent): void {

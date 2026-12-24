@@ -200,7 +200,11 @@ export function putOpening(before: Plan, kind: OpeningKind, at: Point, more: Par
   // Beside another opening there is often still room a little further on.
   if (!fits(before, near.wall.id, place, w)) { const tries = Array.from({ length: 60 }, (_, i) => place + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 50).find((t) => fits(before, near.wall.id, t, w)); if (tries === undefined) throw new Cannot('There is no room for it beside what is there.'); place = tries; }
   const o: Opening = { h, sill, flip: false, swing: false, ...more, id: newID(), kind, wall: near.wall.id, at: Math.round(place), w };
-  if (more.swing === undefined && kind === 'door') { const [a, b] = ends(before, near.wall); o.swing = dot(less(at, add(a, times(unit(less(b, a)), place))), turn(unit(less(b, a)))) < 0; }
+  if (more.swing === undefined && (kind === 'door' || kind === 'double')) {
+    // A door opens into a room, and of two rooms into the smaller one. On the plan it can be turned with one click.
+    const [a, b] = ends(before, near.wall), d = unit(less(b, a)), n = turn(d), mid = add(a, times(d, place)), all = spaces(before), side = (k: number) => roomAt(before, add(mid, times(n, k * (near.wall.thick / 2 + 40))), all), one = side(1), two = side(-1), way = (s: Space | null) => (!s ? Infinity : s.area + (['walk', 'living', 'entry', 'open'].includes(s.room?.kind ?? '') ? 1e9 : 0));
+    o.swing = !one && !two ? dot(less(at, mid), n) < 0 : way(two) < way(one);
+  }
   const p = copy(before);
   p.openings.push(o);
   return { plan: p, notes: [], id: o.id };
