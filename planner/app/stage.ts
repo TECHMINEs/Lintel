@@ -40,7 +40,9 @@ export class Stage {
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (e.ctrlKey || e.metaKey || !e.shiftKey && Math.abs(e.deltaY) >= Math.abs(e.deltaX) && e.deltaMode === 0 && Math.abs(e.deltaY) > 40 || e.deltaMode === 1) this.zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.06 : 0.0024)), { x: e.offsetX, y: e.offsetY }); else { this.eye.x += e.deltaX / this.eye.k; this.eye.y += e.deltaY / this.eye.k; this.draw(); } }, { passive: false });
     canvas.addEventListener('dblclick', () => { if (this.line.length) this.endLine(); }); canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (this.line.length) this.endLine(); });
   }
-  private size(): void { const b = this.canvas.parentElement!.getBoundingClientRect(), r = devicePixelRatio || 1; this.canvas.width = Math.max(1, Math.round(b.width * r)); this.canvas.height = Math.max(1, Math.round(b.height * r)); this.canvas.style.width = `${b.width}px`; this.canvas.style.height = `${b.height}px`; if (this.late && b.width > 20) this.fit(); else this.draw(); }
+  /** Makes the paper as large as its place is now. */
+  private spread(): number { const b = this.canvas.parentElement!.getBoundingClientRect(), r = devicePixelRatio || 1; this.canvas.width = Math.max(1, Math.round(b.width * r)); this.canvas.height = Math.max(1, Math.round(b.height * r)); this.canvas.style.width = `${b.width}px`; this.canvas.style.height = `${b.height}px`; return b.width; }
+  private size(): void { if (this.spread() > 20 && this.late) this.fit(); else this.draw(); }
   /** Somebody asked for the whole plan while the paper was hidden. */
   private late = false;
   get wide(): number { return this.canvas.clientWidth; }
@@ -50,7 +52,7 @@ export class Stage {
   zoom(by: number, at: Point = { x: this.wide / 2, y: this.high / 2 }): void { const p = this.toPlan(at), k = clamp(this.eye.k * by, 0.002, 1.2); this.eye = { k, x: p.x - at.x / k, y: p.y - at.y / k }; this.draw(); }
   /** Shows everything there is, with room for the measures round it. */
   fit(): void {
-    this.late = this.wide <= 20; if (this.late) return;
+    this.spread(); this.late = this.wide <= 20; if (this.late) return;
     const p = office.plan, u = office.project.underlay, e = p.walls.length ? envelope(p) : u?.shown ? { x: u.x, y: u.y, w: u.w * u.scale, h: u.h * u.scale } : { x: -500, y: -500, w: 10000, h: 7600 };
     const left = office.look.measures && p.walls.length ? 1250 : 500, more = left > 500 ? 850 : 700, w = e.w + left + more, h = e.h + left + more, low = 74, k = clamp(Math.min(this.wide / w, (this.high - low - 60) / h), 0.002, 0.4);
     this.eye = { k, x: e.x - left - (this.wide / k - w) / 2, y: e.y - left - ((this.high - low - 60) / k - h) / 2 - low / k }; this.draw();

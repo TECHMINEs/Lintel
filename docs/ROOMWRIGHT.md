@@ -16,7 +16,7 @@ State: 24 December 2026. **Nobody has used it on a real job yet.** Everything be
 | Electrical points | Lights, fans, switchboards, sockets, points for air conditioners, water heaters, TV and data. “Usual points” puts a first arrangement into a room or into all of them, by the furniture that stands there. Each light is joined to the switchboard of its room. They have a sheet of their own with the meaning and the number of every sign, a page in the Excel file and a layer in the DXF. |
 | Checks | What is in the way is shown at its place, often with a button that puts it right. |
 | Handover | A sheet at a true 1:20 to 1:500 on A4, A3 or A2 with title block, measures, your own lines of measure, north, marks and a list of doors and windows. Against an earlier plan it shows what is pulled down and what is new. Up to three options on one sheet for the client. Quantities for Excel. DXF, SVG, PNG and GLB. |
-| Showing it | Options side by side, a model to turn round or stand in, saved views, and one file for the client that shows everything and changes nothing. |
+| Showing it | Options side by side, a model to turn round or stand in, saved views, and one file for the client that shows everything and changes nothing. Electrical points are hidden there until the client asks for them. |
 | On site | On a phone or tablet: look, measure, and write notes at their place. |
 
 Everything can be taken back. Work is kept in the browser after every change, and lost only when somebody clears the browser or uses a private window, so save a file as well.
