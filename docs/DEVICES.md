@@ -35,4 +35,4 @@ It needs Android 8 or later. Send `Storey-Android.zip` to the phone or download 
 
 ## What was tried
 
-The page was used with fingers and pencil in the sizes of iPad, iPhone and Android, by a program. The app for iPad and iPhone goes through a whole job by itself, from a brief to a shared PDF, and is still there after a new start. The Android app is tried on Android 16's own framework. **No person has used it on a real device yet.**
+The page was used with fingers and pencil in the sizes of iPad, iPhone and Android, by a program. The app for iPad and iPhone went through a whole job by itself on a simulated iPad and iPhone with iOS 27.3, from a brief to a shared PDF, and everything was still there after a new start. The Android app is tried on Android 16's own framework. **No person has used it on a real device yet.**

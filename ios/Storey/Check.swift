@@ -1,4 +1,5 @@
 #if DEBUG
+import QuickLook
 import UIKit
 import WebKit
 
@@ -56,6 +57,14 @@ enum Check {
         say(await wait { await js("return storey.office.project.title") as? String == "Lake house" }, "the first one opens again")
         await js("storey.office.tab = 'sheet'; storey.office.tell(); await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save as PDF')?.click()")
         say(await wait { given.last.flatMap { try? Data(contentsOf: $0) }?.starts(with: Data("%PDF-".utf8)) == true }, "a drawing sheet becomes a PDF to share: \(given.last?.lastPathComponent ?? "none")")
+        // Without the check in between, a drawing is shown first, with the button to share it.
+        let hand = p.pass
+        p.pass = nil
+        await js("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save as PDF')?.click()")
+        say(await wait { p.presentedViewController is QLPreviewController || p.presentedViewController is UIActivityViewController }, "a drawing is looked at before it is shared")
+        p.dismiss(animated: false)
+        _ = await wait { p.presentedViewController == nil }
+        p.pass = hand
         // The PDF that was just made is a plan like any other. It goes under the drawing, and its walls are found.
         if let pdf = given.last.flatMap({ try? Data(contentsOf: $0) }) {
             _ = try? await p.web.callAsyncJavaScript("const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)); storey.begin(); await storey.take(new File([b], 'Plan.pdf', { type: 'application/pdf' }), 'below')", arguments: ["data": pdf.base64EncodedString()], in: nil, contentWorld: .page)
