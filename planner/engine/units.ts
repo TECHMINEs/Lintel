@@ -9,7 +9,7 @@ export function lengthText(mm: number, unit: Unit): string {
   const q = Math.round((mm / 25.4) * 4), f = Math.floor(q / 48), i = Math.floor((q % 48) / 4);
   return `${f}'-${i}${FRACTION[q % 4]}"`;
 }
-export function areaText(mm2: number, unit: Unit): string { return unit === 'ft' ? `${Math.round(mm2 / 92903.04)} sq ft` : `${(mm2 / 1e6).toFixed(1)} m²`; }
+export function areaText(mm2: number, unit: Unit): string { return unit === 'ft' ? `${Math.round(mm2 / 92903.04).toLocaleString('en-IN')} sq ft` : `${(mm2 / 1e6).toFixed(1)} m²`; }
 
 /** Reads 12', 12' 6", 12'-6½", 12.5 ft, 3.6 m, 360 cm, 3600 mm, or a bare number in the unit that is chosen. Nothing is guessed: what isn’t clear comes back empty. */
 export function readLength(raw: string, unit: Unit): number | null {
