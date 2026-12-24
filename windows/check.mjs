@@ -1,5 +1,5 @@
 // Goes through the whole path from a brief to a saved file in a window that nobody sees, on any computer that runs Electron:   npm run check
-// With a folder at the end, its pictures and files stay there.
+// With a folder at the end, its files stay there, and two pictures. Without one no pictures are taken: Windows never draws a window that isn't shown.
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,12 +7,14 @@ import { app, dialog, Menu } from 'electron';
 
 const look = process.argv[2] && !process.argv[2].endsWith('check.mjs') ? process.argv[2] : process.argv[3], work = mkdtempSync(join(tmpdir(), 'storey check ')), out = look ? resolve(look) : join(work, 'seen'); mkdirSync(out, { recursive: true });
 Object.assign(process.env, { STOREY_PROFILE: join(work, 'profile'), STOREY_HIDDEN: '1' });
-let failed = 0; const asked = []; const ok = (yes, what) => { console.log(yes ? `  ok  ${what}` : `  FAILED  ${what}`); if (!yes) failed++; };
+let failed = 0, last = 'the start'; const asked = []; const ok = (yes, what) => { console.log(yes ? `  ok  ${what}` : `  FAILED  ${what}`); last = what; if (!yes) failed++; };
+// A check that waits for ever says nothing. This one says how far it came.
+setTimeout(() => { console.log(`  FAILED  nothing more happened after: ${last}`); app.exit(1); }, 90_000);
 dialog.showSaveDialog = async (_w, o) => { asked.push(o.defaultPath); return { canceled: false, filePath: join(out, o.defaultPath) }; };
 const until = async (f) => { for (let i = 0; i < 160; i++) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
 const text = (n) => (existsSync(join(out, n)) ? readFileSync(join(out, n), 'utf8') : '');
 async function check() { try {
-  const { open, window } = await import('./main.mjs'), js = (code) => window().webContents.executeJavaScript(`(async () => { ${code} })()`), shot = async (n) => { await new Promise((r) => setTimeout(r, 500)); writeFileSync(join(out, `${n}.png`), (await window().webContents.capturePage()).toPNG()); };
+  const { open, window } = await import('./main.mjs'), js = (code) => window().webContents.executeJavaScript(`(async () => { ${code} })()`), shot = async (n) => { if (!look) return; await new Promise((r) => setTimeout(r, 500)); writeFileSync(join(out, `${n}.png`), (await window().webContents.capturePage()).toPNG()); };
   const press = (menu, item) => Menu.getApplicationMenu().items.find((i) => i.label === menu).submenu.items.find((i) => i.label === item).click();
   await until(() => window() && window().webContents.getURL() && !window().webContents.isLoading()); ok(await until(() => window().getTitle().endsWith('Storey')), `it is called ${window().getTitle()}`);
   await js(`storey.office.project = { ...storey.office.project, title: 'First' }; document.querySelector('.way')?.click()`);

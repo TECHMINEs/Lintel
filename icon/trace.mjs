@@ -1,5 +1,5 @@
 // run.mjs jobs.json folder   Traces the light in a scene on the graphics card, in Chrome without a window, and saves each picture.
-import { spawn } from "node:child_process"; import { readFileSync, writeFileSync, mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { spawn } from "node:child_process"; import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
 const jobs = JSON.parse(readFileSync(process.argv[2], "utf8")), here = process.argv[3];
 const b64 = (f) => f.f ? { w: f.w, h: f.h, b: readFileSync(join(here, f.f)).toString("base64") } : `data:image/jpeg;base64,${readFileSync(join(here, f)).toString("base64")}`;
 const frag = readFileSync(new URL(jobs.frag, import.meta.url), "utf8"), tex = Object.fromEntries(Object.entries(jobs.tex).map(([k, f]) => [k, b64(f)]));
@@ -28,4 +28,4 @@ const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.
 const ev = async (e) => { const r = await send("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) { console.log("ERR", r.exceptionDetails.exception?.description?.slice(0, 1500)); ws.close(); c.kill(); process.exit(1); } return r.result.value; };
 await send("Page.enable"); await send("Page.navigate", { url: "file://" + page }); await sleep(1500); console.log(await ev("init()"));
 for (const j of jobs.jobs) { const r = await ev(`render(${JSON.stringify({ ...jobs.base, ...j, u: { ...jobs.base?.u, ...j.u } })})`), [ms, len] = r.split("|"); let b = ""; for (let i = 0; i < +len; i += 400000) b += await ev(`window.__r.slice(${i},${i + 400000})`); writeFileSync(join(here, j.out), Buffer.from(b, "base64")); console.log(j.out, ms + "ms", len); }
-ws.close(); c.kill(); process.exit(0);
+ws.close(); await new Promise((r) => { c.on("exit", r); c.kill(); }); rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }); process.exit(0);
