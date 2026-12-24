@@ -1,6 +1,6 @@
 # Storey: what works, what doesn't yet, and where its numbers come from
 
-Storey plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one page, and there are three ways to it: Storey.app on a Mac, Storey for Windows, and the file `Storey.html`, which opens in Chrome, Edge, Safari or Firefox on any computer, without an installation. None of them needs a network. Projects end in `.storey`.
+Storey plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one page, and there are several ways to it: Storey.app on a Mac, Storey for Windows, the apps for iPad, iPhone and Android ([DEVICES.md](DEVICES.md)), and the file `Storey.html`, which opens in Chrome, Edge, Safari or Firefox on any computer, without an installation. None of them needs a network. Projects end in `.storey`.
 
 State: 24 December 2026. **Nobody has used it on a real job yet.** Everything below was tried with made-up plans.
 

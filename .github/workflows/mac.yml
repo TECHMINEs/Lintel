@@ -18,6 +18,9 @@ jobs:
         run: swift --version && swift test --package-path mac
       - name: Build and check the app
         run: mac/build.sh
+      # The app for iPad and iPhone goes through a whole job on the Mac, twice.
+      - name: Check the app for iPad and iPhone
+        run: ios/check.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Storey for Mac

@@ -4,12 +4,14 @@
 
 # Storey
 
-**Opens the floor plan a client already has, changes it, shows a few real options, and hands over a drawing with quantities. An app for Mac and Windows, and one file that runs in any browser, without a network.**
+**Opens the floor plan a client already has, changes it, shows a few real options, and hands over a drawing with quantities. For iPad, iPhone, Android, Mac and Windows, and as one file that runs in any browser. Nothing needs a network.**
 
 [![Storey CI](https://github.com/TECHMINEs/Storey/actions/workflows/ci.yml/badge.svg)](https://github.com/TECHMINEs/Storey/actions/workflows/ci.yml)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
 ![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)
+![Android](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)
+![iPadOS](https://img.shields.io/badge/iPadOS-17%2B-000000?logo=apple&logoColor=white)
 ![Network](https://img.shields.io/badge/network-none-1c604b)
 
 </div>
@@ -64,6 +66,20 @@ cd windows && npm install && npm run pack
 
 Both apps show the same page. What they add is a place in the Dock or the Start menu, projects that open with a double-click, and Save that writes into the same file. Neither is signed with a paid certificate, so Windows and macOS warn before the first start.
 
+**On an iPad or iPhone**, this puts it there by cable, and says what is still missing:
+
+```bash
+ios/to-ipad.sh
+```
+
+**For Android**, this makes `Storey.apk` and a zip to download onto the phone. It needs only Java, not Android Studio:
+
+```bash
+android/build.sh
+```
+
+[docs/DEVICES.md](docs/DEVICES.md) explains both, and what is different when you work with fingers or a pencil.
+
 ## Work on it
 
 ```bash
@@ -84,6 +100,8 @@ planner/         what it is made of
 └── tests/       of the engine
 mac/             the Mac app, SwiftUI and WebKit around the page
 windows/         the Windows app, Electron around the page
+ios/             the app for iPad and iPhone; it shares its library of projects with mac/
+android/         the Android app, in plain Java
 icon/            the icon: a small path tracer and what cuts its picture to size
 docs/            what works, what doesn't, and where every size comes from
 ```
