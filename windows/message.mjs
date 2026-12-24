@@ -1,5 +1,5 @@
 // What Storey's page may ask of the app around it. The page is part of the app, and still nothing is taken on trust: whatever isn't exactly one
-// of these is dropped. The Mac app has the same rules in Sources/StoreyCore/PageMessage.swift.
+// of these is dropped. The Mac app has the same rules in mac/Sources/StoreyCore/PageMessage.swift.
 export const KINDS = new Set(['storey', 'pdf', 'xlsx', 'dxf', 'svg', 'png', 'glb', 'html']);
 const MOST = 280_000_000;
 export const kindOf = (name) => /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '';

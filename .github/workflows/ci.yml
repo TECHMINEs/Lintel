@@ -5,7 +5,7 @@ on:
   pull_request:
 permissions:
   contents: read
-# A newer push takes the place of a run that is still waiting for a machine.
+# A newer push takes the place of a run that is still going.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -23,16 +23,12 @@ jobs:
         run: npm run check
       - name: Test
         run: npm test
+      # The file that people download has to be the one that this source makes.
       - name: Build the one file
-        run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Storey
-          path: planner/out/Storey.html
-          if-no-files-found: error
+        run: npm run build && git diff --exit-code -- ../Storey.html
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults: { run: { working-directory: windows } }
     steps:
       - uses: actions/checkout@v5
@@ -41,7 +37,7 @@ jobs:
       - run: npm ci
       - name: Test
         run: npm test
-      # The whole path from a brief to a saved file, on Windows itself, in a window that nobody sees.
+      # The whole path from a brief to a saved file, in a window that nobody sees.
       - name: Check the program
         run: npm run check
       - name: Build the installer
@@ -51,44 +47,17 @@ jobs:
           name: Storey for Windows
           path: windows/out/Storey-Setup-*.exe
           if-no-files-found: error
-  test:
+  mac:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: Versions
-        run: swift --version && sw_vers
-      - name: Build the tests
-        run: swift build --build-tests -c release -Xswiftc -enable-testing
       - name: Test
-        run: swift test --skip-build -c release --skip 'ScanTests|TiltedPhotoTests|PictureTests'
-      # These read pictures with Apple's text recognition, which can wait for itself for ever when many ask at once.
-      - name: Test what reads pictures, one after another
-        run: swift test --skip-build -c release --no-parallel --filter 'ScanTests|TiltedPhotoTests|PictureTests'
-      # Storey.app, which goes through the whole path from a brief to a saved file before it is accepted.
-      - name: Build and check Storey
-        run: Scripts/storey.sh
-      # Builds the app, zips it, unpacks the zip somewhere else and makes sure that copy reads the sample rightly.
+        run: swift --version && swift test --package-path mac
       - name: Build and check the app
-        run: Scripts/bundle.sh
-      # Sheets made up for the purpose, whose every door is known. The seed is fixed, so a failure here can be repeated at home.
-      - name: Examine it on drawings with known doors
-        run: |
-          tool=dist/Lintel.app/Contents/Resources/lintel
-          $tool made exam/lines --limit 300 --seed 2026
-          python3 Scripts/exam.py exam/lines $tool --least 99
-          $tool made exam/pictures --limit 60 --seed 2026 --ppm 160
-          python3 Scripts/exam.py exam/pictures $tool --pictures 160 --least 97
-      # The zip and not the app: files uploaded one by one lose the mark that says they may be run, and then nothing opens.
+        run: mac/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Storey for Mac
           path: dist/Storey-*.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lintel
-          path: |
-            dist/Lintel-*.zip
-            dist/Lintel-*.zip.sha256
           if-no-files-found: error

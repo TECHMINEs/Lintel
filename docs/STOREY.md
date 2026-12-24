@@ -1,6 +1,6 @@
 # Storey: what works, what doesn't yet, and where its numbers come from
 
-Storey plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one page, and there are three ways to it: Storey.app on a Mac, Storey for Windows, and the file `Storey.html`, which opens in Chrome, Edge, Safari or Firefox on any computer, without an installation. None of them needs a network. Projects end in `.storey`. Until 24 December 2026 it was called Roomwright, and its `.roomwright` files still open.
+Storey plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one page, and there are three ways to it: Storey.app on a Mac, Storey for Windows, and the file `Storey.html`, which opens in Chrome, Edge, Safari or Firefox on any computer, without an installation. None of them needs a network. Projects end in `.storey`.
 
 State: 24 December 2026. **Nobody has used it on a real job yet.** Everything below was tried with made-up plans.
 
@@ -67,7 +67,7 @@ They guide the layouts and the checks. **They are not the building code, and not
 
 ## How it is made
 
-`planner/engine` is plain TypeScript without any page code: the wall graph (`plan.ts`, `edit.ts`), reading a brief (`brief.ts`), layouts (`layout.ts`, `design.ts`), furniture (`furnish.ts`), checks, quantities, the sheet and its PDF, and the finder of walls (`find.ts`). `planner/app` is the page. The planner doesn't use Lintel's scoring of doors, which was tuned on drawings for non-commercial use. Doors that are read into the planner come from plain rules of geometry.
+`planner/engine` is plain TypeScript without any page code: the wall graph (`plan.ts`, `edit.ts`), reading a brief (`brief.ts`), layouts (`layout.ts`, `design.ts`), furniture (`furnish.ts`), checks, quantities, the sheet and its PDF, and the finder of walls (`find.ts`). `planner/app` is the page. Doors that are read out of a drawing come from plain rules of geometry, not from a trained model.
 
 ```bash
 cd planner && npm install && npm run build

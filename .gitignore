@@ -1,19 +1,8 @@
-.build/
-dist/
-.swiftpm/
-*.xcodeproj
-!iOS/Lintel.xcodeproj
-xcuserdata/
 .DS_Store
-DerivedData/
-# Benchmark drawings are never committed: see docs/BENCHMARK.md
-bench-data/
+.swiftpm/
+node_modules/
 
-# Tools for the planner, and what it builds
-planner/node_modules/
-planner/out/
-.build-storey/
-
-# The Windows app: its tools and what they build
-windows/node_modules/
+# What the three parts build
+/dist/
+mac/.build/
 windows/out/

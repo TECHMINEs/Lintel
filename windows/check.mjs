@@ -24,11 +24,11 @@ async function check() { try {
   ok(await until(() => text('First.storey').includes('Second')) && asked.length === 1, 'Save again goes into the same file without a question');
   press('Edit', 'Undo'); ok(await until(() => js(`return storey.office.project.title === 'First'`)), 'Undo in the menu takes back the last step'); press('Edit', 'Redo'); await until(() => js(`return storey.office.project.title === 'Second'`));
   press('File', 'Save as…'); ok(await until(() => text('Second.storey')) && asked.length === 2, 'Save as asks again');
-  writeFileSync(join(out, 'Older.roomwright'), was); ok(await open(join(out, 'Older.roomwright')) && (await js('return storey.office.project.title')) === 'First', 'a file with the old ending opens');
-  await js(`storey.office.change('Rename', (p) => ({ ...p, title: 'Changed' })); storey.save()`); ok(await until(() => text('Older.roomwright').includes('Changed')) && asked.length === 2, 'and is saved where it was');
+  writeFileSync(join(out, 'Older.storey'), was); ok(await open(join(out, 'Older.storey')) && (await js('return storey.office.project.title')) === 'First', 'a project opens from its file');
+  await js(`storey.office.change('Rename', (p) => ({ ...p, title: 'Changed' })); storey.save()`); ok(await until(() => text('Older.storey').includes('Changed')) && asked.length === 2, 'and is saved where it was');
   ok(await until(() => js(`return document.body.textContent.includes('Saved')`)), 'and the page says so');
   writeFileSync(join(out, 'Broken.storey'), 'nonsense'); const refused = (await open(join(out, 'Broken.storey'))) === false; await js(`storey.office.change('Rename', (p) => ({ ...p, title: 'Still here' })); storey.save()`);
-  ok(await until(() => text('Older.roomwright').includes('Still here')) && refused && text('Broken.storey') === 'nonsense', 'a damaged file is refused, and never written over');
+  ok(await until(() => text('Older.storey').includes('Still here')) && refused && text('Broken.storey') === 'nonsense', 'a damaged file is refused, and never written over');
   await js(`storey.office.tab = 'sheet'; storey.office.tell(); await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save as PDF')?.click()`);
   ok(await until(() => asked.at(-1).endsWith('.pdf') && text(asked.at(-1)).startsWith('%PDF-')), `a drawing sheet becomes a PDF: ${asked.at(-1)}`); await shot('sheet');
   ok((await js(`try { await fetch('https://example.invalid/'); return 'went' } catch { return 'stopped' }`)) === 'stopped', 'it can’t reach the network');

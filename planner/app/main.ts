@@ -17,7 +17,7 @@ import { changeWallDirection } from './keys.ts';
 
 /* The window: head, rail, panel and desk, and everything that connects them. */
 const root = document.getElementById('app')!, store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* a private window keeps nothing */ } } };
-document.documentElement.dataset.theme = store.get('storey-theme') ?? store.get('roomwright-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+document.documentElement.dataset.theme = store.get('storey-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 const given = document.getElementById('project')?.textContent?.trim() ?? ''; let words = '';
 let woke: 'fresh' | 'back' | 'broken' | 'sealed' = 'fresh';
 if (given) { try { const x = JSON.parse(given) as { sealed: boolean; words?: string; project: unknown }; office.project = openProject(JSON.stringify(x.project)).project; office.sealed = true; office.look = { ...office.look, points: false }; words = x.words ?? ''; woke = 'sealed'; } catch { root.append(h('p', { style: 'padding:40px' }, 'This file is damaged. Ask for it once more.')); } } else woke = office.wake();
@@ -29,7 +29,7 @@ const stage = new Stage(canvas); let solid: View3D | null = null, beside = false
 
 const d: Desk = {
   stage, busy(w) { busyBox.classList.toggle('hidden', !w); busyBox.textContent = w ? `${w} …` : ''; }, beside(on) { beside = on; if (on) solids.on = false; draw(); },
-  ask(kind) { if (kind === 'project' && app()) { app()!.postMessage({ do: 'open' }); return; } files.value = ''; files.accept = kind === 'project' ? '.storey,.roomwright,.json' : kind === 'below' ? '.pdf,.dxf,.dwg,image/*' : '.dxf'; files.onchange = () => { const f = files.files?.[0]; if (f) void take(f, kind); }; files.click(); },
+  ask(kind) { if (kind === 'project' && app()) { app()!.postMessage({ do: 'open' }); return; } files.value = ''; files.accept = kind === 'project' ? '.storey,.json' : kind === 'below' ? '.pdf,.dxf,.dwg,image/*' : '.dxf'; files.onchange = () => { const f = files.files?.[0]; if (f) void take(f, kind); }; files.click(); },
   solid: null as unknown as SolidDesk, figures: (plan) => figures(plan).replace(/ (?:\d+ things? to think about|Nothing in the way)\.$/, ''),
 };
 const CUT = { low: 450, half: 1250, full: 0 } as const;
@@ -52,8 +52,8 @@ function enter(q: Point): void { if (!solid) return; const s = office.spaces.fin
 async function take(f: File, kind: 'project' | 'below' | 'block' | 'any'): Promise<void> {
   const ext = f.name.toLowerCase().split('.').pop() ?? '';
   if (kind === 'block') { await takeBlock(f); return; }
-  if (kind === 'project' || (kind === 'any' && ['storey', 'roomwright', 'json'].includes(ext))) {
-    try { const x = openProject(await f.text()); if (!x.project.title || x.project.title === 'New plan') x.project.title = f.name.replace(/\.(storey|roomwright|json)$/i, '') || x.project.title; office.open(x.project); office.saved(); beside = false; solids.on = false; stage.fit(); office.say(x.from === 1 ? `${f.name} was made with the first version of the planner. Its rooms have real walls now.` : `${f.name} is open.`); } catch (e) { office.say(e instanceof NotAPlan ? e.message : `${f.name} can’t be opened.`, true); } return;
+  if (kind === 'project' || (kind === 'any' && ['storey', 'json'].includes(ext))) {
+    try { const x = openProject(await f.text()); if (!x.project.title || x.project.title === 'New plan') x.project.title = f.name.replace(/\.(storey|json)$/i, '') || x.project.title; office.open(x.project); office.saved(); beside = false; solids.on = false; stage.fit(); office.say(x.from === 1 ? `${f.name} was made with the first version of the planner. Its rooms have real walls now.` : `${f.name} is open.`); } catch (e) { office.say(e instanceof NotAPlan ? e.message : `${f.name} can’t be opened.`, true); } return;
   }
   office.tab = 'below'; shut = false; beside = false; solids.on = false; await takeFile(f, stage, d.busy);
 }
@@ -104,7 +104,7 @@ function draw(): void {
   // What was said.
   const m = office.message; say.className = m ? `say ${m.bad ? 'bad' : ''}` : ''; refill(say, m ? [h('span', null, m.words), m.undo ? h('button', { type: 'button', onclick: () => office.undo() }, 'Take back') : null] : null);
   // The first look.
-  const nothing = !office.sealed && !plan.walls.length && !p.underlay && !beside && office.tool === 'select' && !solids.on && !(one && !shut); empty.classList.toggle('hidden', !nothing); if (nothing && !empty.childElementCount) empty.append(h('div', null, h('h2', null, 'How do you want to begin?'), h('div', { cls: 'ways' }, way('trace', 'With a plan that exists', 'A PDF from the builder, a photograph or a CAD drawing', () => d.ask('below')), way('spark', 'With a brief', 'Say which rooms you want, and choose between layouts', () => { office.tab = 'brief'; shut = false; office.tell(); (panel.querySelector('textarea') as HTMLElement | null)?.focus(); }), way('wall', 'With an empty sheet', 'Draw the walls yourself, with typed lengths', () => { office.use('wall'); canvas.focus(); }), way('open', 'With a saved project', 'Files from Roomwright, as it was called before, open as well', () => d.ask('project')))));
+  const nothing = !office.sealed && !plan.walls.length && !p.underlay && !beside && office.tool === 'select' && !solids.on && !(one && !shut); empty.classList.toggle('hidden', !nothing); if (nothing && !empty.childElementCount) empty.append(h('div', null, h('h2', null, 'How do you want to begin?'), h('div', { cls: 'ways' }, way('trace', 'With a plan that exists', 'A PDF from the builder, a photograph or a CAD drawing', () => d.ask('below')), way('spark', 'With a brief', 'Say which rooms you want, and choose between layouts', () => { office.tab = 'brief'; shut = false; office.tell(); (panel.querySelector('textarea') as HTMLElement | null)?.focus(); }), way('wall', 'With an empty sheet', 'Draw the walls yourself, with typed lengths', () => { office.use('wall'); canvas.focus(); }), way('open', 'With a saved project', 'A file that you saved before, or that somebody sent you', () => d.ask('project')))));
   // Plans side by side.
   besideBox.classList.toggle('hidden', !beside); stageBox.classList.toggle('hidden', beside || solids.on); solidBox.classList.toggle('hidden', !solids.on || beside); if (beside) refill(besideBox, ...p.plans.filter((n) => n.plan.walls.length).map((n) => h('section', { cls: `option ${n.id === p.now ? 'on' : ''}` }, h('div', { cls: 'row' }, h('h3', { cls: 'grow' }, n.name), office.sealed ? null : small('bin', `Take away ${n.name}`, () => takePlan(n.id), { off: p.plans.length < 2 })), planCard(n), h('p', { cls: 'small' }, figures(n.plan)), n.about ? [h('b', { style: 'font-weight:600;font-size:13px' }, n.about.split('\n')[0]), aboutList(n.about.split('\n').slice(1).join('\n'))] : null, button(office.sealed ? 'Look at it' : 'Work on this one', () => { choosePlan(n.id); beside = false; if (office.tab === 'brief') office.tab = 'room'; office.tell(); stage.fit(); }, { cls: n.id === p.now ? 'main' : '' }))));
   if (solids.on) fillSolid(); stage.draw();

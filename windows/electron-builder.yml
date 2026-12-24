@@ -5,7 +5,7 @@ directories: { output: out, buildResources: . }
 electronVersion: 45.8.2
 files: [main.mjs, message.mjs, preload.cjs, icon.ico, package.json, '!node_modules/**']
 extraResources:
-  - { from: ../Sources/StoreyApp/Storey.html, to: Storey.html }
+  - { from: ../Storey.html, to: Storey.html }
   - { from: ../docs/licences/pdfjs.txt, to: pdfjs.txt }
 asar: true
 npmRebuild: false
@@ -21,7 +21,7 @@ electronFuses:
 publish: null
 electronLanguages: [en, en-GB, en-US, hi]
 fileAssociations:
-  - { ext: [storey, roomwright], name: Storey project, description: Storey project, icon: icon.ico, role: Editor }
+  - { ext: storey, name: Storey project, description: Storey project, icon: icon.ico, role: Editor }
 win:
   icon: icon.ico
   target: [{ target: nsis, arch: [x64] }]

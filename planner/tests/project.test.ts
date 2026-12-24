@@ -16,9 +16,9 @@ test('a broken, foreign or dangerous file is refused with a reason, and never ha
   // A piece that nobody knows becomes a plain box instead of an empty place.
   const odd = openProject(bad((x) => { x.plans[0].plan.items = [{ id: 'i', key: 'constructor', name: 'Odd', x: 0, y: 0, w: 100, h: 100, a: 0 }]; })); assert.equal(odd.project.plans[0].plan.items[0].key, 'rect');
 });
-test('files of the first version open, with their rooms, doors, furniture, blocks and saved designs', { skip: !existsSync(new URL('./fixtures/Two-Bedroom.roomwright.json', import.meta.url)) }, () => {
+test('files of the first version open, with their rooms, doors, furniture, blocks and saved designs', { skip: !existsSync(new URL('./fixtures/Two-Bedroom.json', import.meta.url)) }, () => {
   for (const [name, rooms] of [['Two-Bedroom', 7], ['Guest-Suite', 0], ['Studio-Office', 0]] as const) {
-    const raw = readFileSync(new URL(`./fixtures/${name}.roomwright.json`, import.meta.url), 'utf8'), was = JSON.parse(raw), { project, from } = openProject(raw), p = project.plans[0].plan; assert.equal(from, 1); assert.equal(spaces(p).length, was.rooms.length, name); if (rooms) assert.equal(was.rooms.length, rooms); assert.equal(p.items.length, was.items.length); assert.equal(p.openings.length, was.openings.length); assert.equal(project.pieces.length, was.blocks.length); assert.equal(project.plans.length, 1 + (was.options?.length ?? 0));
+    const raw = readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'), was = JSON.parse(raw), { project, from } = openProject(raw), p = project.plans[0].plan; assert.equal(from, 1); assert.equal(spaces(p).length, was.rooms.length, name); if (rooms) assert.equal(was.rooms.length, rooms); assert.equal(p.items.length, was.items.length); assert.equal(p.openings.length, was.openings.length); assert.equal(project.pieces.length, was.blocks.length); assert.equal(project.plans.length, 1 + (was.options?.length ?? 0));
     for (const r of was.rooms) { const s = spaces(p).find((x) => x.room?.name === r.name)!; assert.ok(s, r.name); assert.ok(Math.abs(s.gross - r.w * r.h) < 2000 * 10, `${r.name} has the same floor`); } assert.deepEqual(openProject(saveProject(project)).project.plans, project.plans);
   }
 });

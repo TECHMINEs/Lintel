@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Plans belong to clients, so they are never copied to a cloud backup. They do move to a new phone. -->
-<data-extraction-rules>
-    <cloud-backup>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-    </cloud-backup>
-</data-extraction-rules>

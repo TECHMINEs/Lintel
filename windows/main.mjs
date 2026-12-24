@@ -9,8 +9,8 @@ import { kindOf, read } from './message.mjs';
  * gets nothing from this program except a way to open and save files. It can't reach the network, other files, or any other page.
  */
 const here = import.meta.dirname, icon = join(here, 'icon.ico'), HOME = 'storey-app://planner/';
-const page = app.isPackaged ? join(process.resourcesPath, 'Storey.html') : join(here, '..', 'Sources', 'StoreyApp', 'Storey.html');
-const PROJECTS = [{ name: 'Projects', extensions: ['storey', 'roomwright', 'json'] }];
+const page = app.isPackaged ? join(process.resourcesPath, 'Storey.html') : join(here, '..', 'Storey.html');
+const PROJECTS = [{ name: 'Projects', extensions: ['storey', 'json'] }];
 const NAMES = { storey: 'Storey project', pdf: 'PDF', xlsx: 'Excel', dxf: 'DXF drawing', svg: 'SVG drawing', png: 'Picture', glb: '3D model', html: 'Page for the client' };
 app.setName('Storey');
 if (process.env.STOREY_PROFILE) app.setPath('userData', process.env.STOREY_PROFILE);
@@ -64,7 +64,7 @@ const menu = () => Menu.buildFromTemplate([
 ]);
 
 /** A project among the words that the program was started with, as when somebody double-clicks it. */
-const given = (words) => words.slice(1).find((w) => /\.(storey|roomwright)$/i.test(w) && existsSync(w));
+const given = (words) => words.slice(1).find((w) => /\.storey$/i.test(w) && existsSync(w));
 async function start() {
   protocol.handle('storey-app', async (q) => (q.url === HOME ? new Response(await readFile(page), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response(null, { status: 404 })));
   const s = session.defaultSession;
