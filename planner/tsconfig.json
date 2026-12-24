@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "lib": ["ES2024", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler",
+    "strict": true, "noImplicitOverride": true, "noFallthroughCasesInSwitch": true, "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "noEmit": true, "types": ["node"], "skipLibCheck": true
+  },
+  "include": ["engine", "app", "tests", "build.ts"]
+}

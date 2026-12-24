@@ -8,3 +8,7 @@ xcuserdata/
 DerivedData/
 # Benchmark drawings are never committed: see docs/BENCHMARK.md
 bench-data/
+
+# Tools for the planner, and what it builds
+planner/node_modules/
+planner/out/

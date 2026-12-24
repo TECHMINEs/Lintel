@@ -1,0 +1,20 @@
+{
+  "name": "roomwright",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A planner for rooms and floors that runs in one file, without a network.",
+  "scripts": {
+    "build": "node build.ts",
+    "check": "tsc -p .",
+    "test": "node --test tests/*.test.ts"
+  },
+  "engines": { "node": ">=24" },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "pdfjs-dist": "6.5.438",
+    "typescript": "7.1.2"
+  }
+}
