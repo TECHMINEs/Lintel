@@ -87,7 +87,11 @@ import Testing
 
     /// Ten doors of one type are ten doors with one tag, and each keeps a number of its own.
     @Test func oneTagOnManyDoors() throws {
-        var k = KnownPlan(doors: (0..<8).map { .init(tag: "D1", left: 600 + Double($0) * 1400, right: 1500 + Double($0) * 1400, wall: 2600, hingeOnLeft: $0 % 2 == 0) })
+        let doors = (0..<8).map { (i: Int) -> KnownPlan.Known in
+            let from = 600 + Double(i) * 1400
+            return KnownPlan.Known(tag: "D1", left: from, right: from + 900, wall: 2600, hingeOnLeft: i % 2 == 0)
+        }
+        var k = KnownPlan(doors: doors)
         k.extra = []
         let p = try Self.read(k)
         #expect(k.problems(with: p, toPlan: { $0 }).isEmpty && Set(p.openings.map(\.id)).count == 8 && p.openings.allSatisfy { $0.tag == "D1" })

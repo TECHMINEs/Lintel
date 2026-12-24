@@ -39,8 +39,13 @@ public enum PhotoShape {
 
     /// The corners go round once without crossing, and no side is next to nothing.
     static func isUsable(_ c: [Point], atLeast side: Double) -> Bool {
-        let turns = (0..<4).map { (c[($0 + 1) % 4] - c[$0]).cross(c[($0 + 2) % 4] - c[($0 + 1) % 4]) }
-        return (turns.allSatisfy { $0 > 0 } || turns.allSatisfy { $0 < 0 }) && (0..<4).allSatisfy { c[$0].distance(to: c[($0 + 1) % 4]) > side }
+        let turns = (0..<4).map { (i: Int) -> Double in
+            let here = c[i], next = c[(i + 1) % 4], after = c[(i + 2) % 4]
+            return (next - here).cross(after - next)
+        }
+        let sides = (0..<4).map { (i: Int) -> Double in c[i].distance(to: c[(i + 1) % 4]) }
+        let oneWay = turns.allSatisfy { $0 > 0 } || turns.allSatisfy { $0 < 0 }
+        return oneWay && sides.allSatisfy { $0 > side }
     }
 
     /// The directions of the sheet's top and left edges as the camera saw them, up to the lens.

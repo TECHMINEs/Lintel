@@ -112,7 +112,12 @@ struct Straightener {
         grey.withUnsafeMutableBytes { p in
             CGContext(data: p.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
         }
-        let rim = (0..<n).flatMap { [grey[$0], grey[(n - 1) * n + $0], grey[$0 * n], grey[$0 * n + n - 1]] }.sorted()
+        var rim: [UInt8] = []
+        for i in 0..<n {
+            let last = n - 1
+            rim += [grey[i], grey[last * n + i], grey[i * n], grey[i * n + last]]
+        }
+        rim.sort()
         let v = CGFloat(rim[rim.count / 2]) / 255
         return CIColor(red: v, green: v, blue: v)
     }
