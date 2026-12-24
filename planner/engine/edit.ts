@@ -148,13 +148,15 @@ export function lengthen(before: Plan, id: string, to: number, end: 'a' | 'b' = 
   return x;
 }
 
-/** The width or the depth of a room, measured between the faces of its walls. The wall on the right or below moves, unless the other is asked for. */
-export function resizeRoom(before: Plan, room: string, side: 'w' | 'h', to: number, first = false): Done {
-  const s = spaces(before).find((x) => x.room?.id === room);
+/** The width or the depth of a room, measured between the faces of its walls. The wall on the right or below moves, or the opposite one when that is the only one inside the building. */
+export function resizeRoom(before: Plan, room: string, side: 'w' | 'h', to: number, which?: boolean): Done {
+  const all = spaces(before), s = all.find((x) => x.room?.id === room);
   if (!s) throw new Cannot('That room isn’t there any more.');
   if (!(to >= 300 && to <= 60000)) throw new Cannot('A room is between 30 cm and 60 m wide.');
   const v = (q: Point) => (side === 'w' ? q.x : q.y), low = Math.min(...s.clear.map(v)), high = Math.max(...s.clear.map(v)), by = to - (high - low);
-  const goal = first ? low : high, walls = s.walls.map((x) => wallOf(before, x.id)!).filter((w) => { const [a, b] = ends(before, w); return Math.abs(v(a) - v(b)) < 1 && Math.abs(Math.abs(v(a) - goal) - w.thick / 2) < 2; });
+  const at = (goal: number) => s.walls.map((x) => wallOf(before, x.id)!).filter((w) => { const [a, b] = ends(before, w); return Math.abs(v(a) - v(b)) < 1 && Math.abs(Math.abs(v(a) - goal) - w.thick / 2) < 2; });
+  // The outside of a building stays, as long as there is a wall inside that can move.
+  const inner = (l: Wall[]) => l.length > 0 && l.every((w) => w.kind !== 'outer' && all.filter((x) => x.walls.some((y) => y.id === w.id)).length > 1), first = which ?? (!inner(at(high)) && inner(at(low))), goal = first ? low : high, walls = at(goal);
   if (!walls.length) throw new Cannot('This side of the room isn’t one straight wall. Move its walls one by one.');
   const [a, b] = ends(before, walls[0]), n = turn(unit(less(b, a))), toward = side === 'w' ? n.x : n.y;
   const x = moveWall(before, walls[0].id, (first ? -by : by) * Math.sign(toward)), now = spaces(x.plan).find((y) => y.room?.id === room);
