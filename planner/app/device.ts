@@ -12,7 +12,8 @@ interface Entry { name: string; at: number; size: number }
 export const device = (): string => (globalThis as { storeyDevice?: string }).storeyDevice ?? '';
 /** Whoever works with a finger has no mouse and mostly no keyboard, and is told so in the right words. */
 export const fingers = (): boolean => !!device() || matchMedia('(pointer:coarse)').matches;
-export const says = (s: string): string => !fingers() ? s : s.replace(/ Hold Shift to put in several\.| Shift puts in several\.| Escape puts it back\./g, '').replace(' Type a length and press Enter. Escape ends it.', ' Slide before you let go, and it sits exactly.').replace('Shift and drag to move it. The wheel comes closer.', 'Two fingers move it and come closer.').replace(' The wheel walks.', ' Two fingers walk.').replace(/\bClick\b/g, 'Tap').replace(/\bclick(s?)\b/g, 'tap$1');
+const place = (s: string): string => !device() ? s : s.replace('This computer or browser', 'This device').replace('This browser', 'This device').replace('this computer', `this ${device()}`);
+export const says = (s0: string): string => { const s = place(s0); return !fingers() ? s : s.replace(/ Hold Shift to put in several\.| Shift puts in several\.| Escape puts it back\./g, '').replace(' Type a length and press Enter. Escape ends it.', ' Slide before you let go, and it sits exactly.').replace('Shift and drag to move it. The wheel comes closer.', 'Two fingers move it and come closer.').replace(' The wheel walks.', ' Two fingers walk.').replace(/\bClick\b/g, 'Tap').replace(/\bclick(s?)\b/g, 'tap$1'); };
 interface Hooks { openText(name: string, text: string): Promise<number>; fresh(): void; fit(): void; go(tab: 'sheet' | 'show'): void }
 let hooks: Hooks | null = null;
 const send = (m: object) => app()?.postMessage(m), shut = () => document.querySelector('dialog')?.close(), short = (n: string) => n.replace(/\.storey$/i, '');

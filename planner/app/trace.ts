@@ -24,7 +24,7 @@ export async function takeFile(file: File, stage: Stage, busy: (words: string | 
     else if (ext === 'dxf' || ext === 'dwg') useCad(await file.text(), name, stage);
     else if (/^image\//.test(file.type) || ['png', 'jpg', 'jpeg', 'webp', 'heic'].includes(ext)) await usePicture(file, stage);
     else office.say(`${name} is of a kind that can’t be put under a plan. A PDF, a photograph, or a CAD drawing saved as DXF can.`, true);
-  } catch (e) { const s = String((e as Error)?.message ?? e); office.say(e instanceof NoCad ? s : /password/i.test(s) ? `${name} is locked with a password. Save it once without one.` : ext === 'pdf' ? `${name} can’t be read. It may be broken: open it in a PDF viewer, print it to a new PDF, and take that.` : ext === 'heic' ? 'This browser can’t show HEIC photographs. Export it as JPEG first.' : `${name} can’t be opened. ${s.slice(0, 120)}`, true); }
+  } catch (e) { const s = String((e as Error)?.message ?? e); office.say(e instanceof NoCad ? s : /password/i.test(s) ? `${name} is locked with a password. Save it once without one.` : ext === 'pdf' ? `${name} can’t be read. It may be broken: open it in a PDF viewer, print it to a new PDF, and take that.` : ext === 'heic' ? says('This browser can’t show HEIC photographs. Export it as JPEG first.') : `${name} can’t be opened. ${s.slice(0, 120)}`, true); }
   finally { busy(null); }
 }
 async function choosePage(read: Read, name: string, stage: Stage): Promise<void> {

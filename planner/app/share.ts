@@ -6,6 +6,7 @@ import { choice, page } from '../engine/paper.ts';
 import { type Painted, writePDF } from '../engine/pdf.ts';
 import { type Named, type Project, saveProject } from '../engine/project.ts';
 import { svg } from '../engine/svg.ts';
+import { says } from './device.ts';
 import { office } from './state.ts';
 import { FONT } from './stage.ts';
 
@@ -53,7 +54,7 @@ export const planSVG = (n: Named = office.named): string => svg(n.plan, { unit: 
 /** Puts rows on the clipboard, also where the browser only allows the old way. */
 async function copyText(t: string): Promise<boolean> { try { await navigator.clipboard.writeText(t); return true; } catch { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* not allowed either */ } a.remove(); return ok; } }
 export const out = {
-  doors: async () => { const t = doorRows(office.project, office.plan); if (!t) { office.say('There are no doors on this plan yet.'); return; } office.say(await copyText(t) ? `${t.split('\n').length - 1} sizes of door are copied. Paste them into a spreadsheet, or into an estimate that takes a schedule.` : 'This browser doesn’t let anything be copied. Take the quantities for Excel instead.'); },
+  doors: async () => { const t = doorRows(office.project, office.plan); if (!t) { office.say('There are no doors on this plan yet.'); return; } office.say(await copyText(t) ? `${t.split('\n').length - 1} sizes of door are copied. Paste them into a spreadsheet, or into an estimate that takes a schedule.` : says('This browser doesn’t let anything be copied. Take the quantities for Excel instead.')); },
   pdf: (all = false) => give(`${title()}, ${clean(office.project.sheet.number)}${office.project.sheet.revision && office.project.sheet.revision !== '0' ? ` rev ${clean(office.project.sheet.revision)}` : ''}.pdf`, sheetPDF(office.project, all ? office.project.plans.filter((n) => n.plan.walls.length).map((n) => n.id) : [office.project.now]), 'application/pdf'),
   choice: (ids: string[], said: Parameters<typeof choice>[2]) => { const c = choice(office.project, ids, said); if (c.problem) { office.say(c.problem, true); return; } give(`${title()}, options.pdf`, writePDF([c], { title: `${title()}, options`, by: office.project.sheet.by }, paint), 'application/pdf'); },
   excel: () => give(`${title()}, quantities ${day()}.xlsx`, quantityBook(office.project, office.plan), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
