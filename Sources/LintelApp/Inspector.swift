@@ -223,7 +223,7 @@ struct DoorCard: View {
             HStack {
                 Text("Type").foregroundStyle(Ink.dim)
                 Spacer()
-                Picker("", selection: Binding(get: { o.door.kind }, set: setKind)) { ForEach(Door.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                Picker("", selection: Binding(get: { o.door.kind }, set: { v in setKind(v) })) { ForEach(Door.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
             }
             Field(name: "Tag", value: o.tag ?? "", prompt: "none") { v in sheet.edit(o.id, "Change tag") { $0.tag = v.isEmpty ? nil : TagReader.name(v) ?? v } }
             Field(name: "Width", value: o.decision.width.map(whole) ?? "", prompt: "\(whole(s.width)), \(s.widthFrom == .schedule ? "schedule" : "drawn")", fault: { v in fault(v, 300...8000) }) { v in sheet.edit(o.id, "Change width") { $0.decision.width = number(v, 300...8000) } }
