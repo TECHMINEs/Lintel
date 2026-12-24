@@ -7,7 +7,7 @@ import { DARKINK, type Desk, type SolidDesk, aboutList, below, brief, chosen, co
 import { give, saveFile, clean, bytesOf } from './share.ts';
 import { Stage } from './stage.ts';
 import { type Tab, type Tool, office } from './state.ts';
-import { found, setScale, showFound } from './trace.ts';
+import { askSquare, found, linesBelow, setScale, showFound, square } from './trace.ts';
 import { button, dialog, field, h, icon, refill, small } from './ui.ts';
 import { type Eye3, View3D } from './view3d.ts';
 import { moveWall, changeOpening } from '../engine/edit.ts';
@@ -62,11 +62,16 @@ stage.onScale = (a, b) => {
   const go = () => { const v = readLength(i.value, office.project.unit); if (!v || v < 50 || v > 500000) { bad.textContent = `“${i.value}” isn’t a length. Write it like ${i.placeholder}, or with its unit, like 3.6 m.`; i.focus(); return; } const mm = v / dots; box.close(); setScale(mm, stage); office.use('select'); office.say(`The picture is ${((u.w * mm) / 1000).toFixed(1)} m wide now. Check another length with the measuring tool.`); }; i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   const box = dialog('How long is it really?', [h('p', null, 'The measure that is written on the plan for the line that you marked. On a plan that shows clear sizes, that is from face to face.'), field('Length', i), bad, h('div', { cls: 'row' }, button('Set the scale', go, { cls: 'main' }), button('Mark it again', () => box.close()))]); i.focus();
 };
+stage.onSquare = (c) => {
+  const e = office.project.unit === 'ft' ? `30'` : office.project.unit === 'm' ? '9.20' : '9200', w = h('input', { type: 'text', placeholder: e, autocomplete: 'off' }), t = h('input', { type: 'text', placeholder: e, autocomplete: 'off' }), bad = h('p', { cls: 'small', style: 'color:var(--bad)' });
+  const go = async () => { const a = readLength(w.value, office.project.unit), b = readLength(t.value, office.project.unit); if (!a || !b || a < 500 || b < 500) { bad.textContent = `Type both, like ${e}, or with the unit, like 9.2 m.`; (a ? t : w).focus(); return; } box.close(); d.busy('Straightening the picture'); await new Promise((r) => setTimeout(r, 40)); const ok = await square(c, a, b); d.busy(null); office.use('select'); if (!ok) { office.say('These four places don’t make a rectangle. Try once more, going round the house.', true); return; } stage.fit(); office.say('The picture is straight and has its scale. Check a length to be sure.'); }; for (const i of [w, t]) i.addEventListener('keydown', (x) => { if (x.key === 'Enter') void go(); });
+  const box = dialog('How large is the house?', [h('p', null, 'Over the outer walls, from corner to corner as you marked them.'), h('div', { cls: 'two' }, field('Width, from left to right', w), field('Depth, from top to bottom', t)), bad, h('div', { cls: 'row' }, button('Straighten it', () => void go(), { cls: 'main' }), button('Mark them again', () => { box.close(); askSquare(stage); }))]); w.focus();
+};
 stage.onGhost = (i) => { if (found.off.has(i)) found.off.delete(i); else found.off.add(i); showFound(stage); office.tell(); };
 
 const TABS: readonly (readonly [Tab, string, string])[] = [['brief', 'Brief', 'brief'], ['below', 'Trace', 'trace'], ['room', 'Plan', 'edit'], ['furniture', 'Furniture', 'sofa'], ['checks', 'Checks', 'check'], ['sheet', 'Sheet', 'sheet'], ['show', 'Show', 'cube']];
 const TOOLS: readonly (readonly [Tool, string, string, string])[] = [['select', 'Choose', 'select', 'V'], ['wall', 'Wall', 'wall', 'W'], ['line', 'Line', 'line', 'L'], ['door', 'Door', 'door', 'D'], ['window', 'Window', 'window', 'N'], ['gap', 'Opening', 'gap', 'O'], ['column', 'Column', 'column', 'C'], ['measure', 'Measure', 'measure', 'M']];
-const HINT: Partial<Record<Tool, string>> = { wall: 'Click along the wall. Type a length and press Enter. Escape ends it.', line: 'Divides a floor in name only, without a wall.', door: 'Click on a wall. Shift puts in several.', double: 'Click on a wall.', slide: 'Click on a wall.', window: 'Click on a wall. Shift puts in several.', gap: 'Click on a wall.', measure: 'Click on two places.', scale: 'Click on both ends of a length that you know.', place: 'Click where it goes. Escape puts it back.', column: 'Click where it stands.', duct: 'Click where it is.' };
+const HINT: Partial<Record<Tool, string>> = { wall: 'Click along the wall. Type a length and press Enter. Escape ends it.', line: 'Divides a floor in name only, without a wall.', door: 'Click on a wall. Shift puts in several.', double: 'Click on a wall.', slide: 'Click on a wall.', window: 'Click on a wall. Shift puts in several.', gap: 'Click on a wall.', measure: 'Click on two places.', scale: 'Click on both ends of a length that you know.', square: 'Click on the four outer corners of the house, going round it from the upper left.', place: 'Click where it goes. Escape puts it back.', column: 'Click where it stands.', duct: 'Click where it is.' };
 
 function draw(): void {
   const p = office.project, plan = office.plan, bad = office.sealed ? [] : office.issues, one = matchMedia('(max-width:760px),(max-height:460px)').matches;
@@ -140,5 +145,5 @@ let timer: ReturnType<typeof setTimeout> | undefined, lastSaid = 0; office.on(()
 addEventListener('beforeunload', () => office.keepNow()); addEventListener('pagehide', () => office.keepNow()); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') office.keepNow(); }); addEventListener('resize', () => draw());
 paper(); draw(); requestAnimationFrame(() => stage.fit()); if (woke === 'broken') office.say('What was kept here was damaged and couldn’t be opened. It has been put aside, and nothing was thrown away.', true); if (woke === 'back' && office.plan.walls.length) office.tab = 'room';
 if (office.sealed) solids.show(false);
-Object.assign(globalThis, { roomwright: { office, stage, open: (s: string) => { const x = openProject(s); office.open(x.project as Project); stage.fit(); }, take, makeLayouts: (more?: boolean) => makeLayouts(d, more), desk: d } });
+Object.assign(globalThis, { roomwright: { office, stage, linesBelow, open: (s: string) => { const x = openProject(s); office.open(x.project as Project); stage.fit(); }, take, makeLayouts: (more?: boolean) => makeLayouts(d, more), desk: d } });
 void DARKINK;

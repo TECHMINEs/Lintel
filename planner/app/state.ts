@@ -10,7 +10,7 @@ import { type Named, type Project, NotAPlan, newProject, openProject, saveProjec
  */
 export type Kind = 'room' | 'wall' | 'opening' | 'item' | 'column' | 'corner';
 export interface Chosen { kind: Kind; id: string }
-export type Tool = 'select' | 'pan' | 'wall' | 'line' | 'door' | 'double' | 'slide' | 'window' | 'gap' | 'measure' | 'scale' | 'column' | 'duct' | 'place';
+export type Tool = 'select' | 'pan' | 'wall' | 'line' | 'door' | 'double' | 'slide' | 'window' | 'gap' | 'measure' | 'scale' | 'square' | 'column' | 'duct' | 'place';
 export type Tab = 'brief' | 'below' | 'room' | 'furniture' | 'checks' | 'sheet' | 'show';
 
 export interface Look { names: boolean; sizes: boolean; measures: boolean; furniture: boolean; colours: boolean; grid: boolean }
