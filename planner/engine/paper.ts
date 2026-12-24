@@ -1,0 +1,67 @@
+import { type Mark, drawing, measures } from './draw.ts';
+import type { Point } from './geometry.ts';
+import { envelope, spaces } from './plan.ts';
+import { boxOf } from './geometry.ts';
+import type { Project, Sheet } from './project.ts';
+import { areaText, lengthText } from './units.ts';
+
+/*
+ * The drawing sheet, in millimetres of paper. At 1:100 a wall of four metres is forty millimetres long on it, whatever printer it comes out of, as long as
+ * nobody lets the printer fit the page.
+ */
+export interface Ink { t: 'fill' | 'line' | 'text' | 'round'; points?: Point[]; holes?: Point[][]; at?: Point; r?: number; s?: string; size?: number; bold?: boolean; align?: 'left' | 'center' | 'right'; turn?: number; color?: string; fill?: string; width?: number; dash?: [number, number] }
+export interface Page { w: number; h: number; ink: Ink[]; /** Why the drawing can’t stand on this paper at this scale. */ problem: string | null }
+export const PAPER: Record<Sheet['paper'], [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
+export const SCALES = [20, 25, 50, 75, 100, 150, 200, 250, 500];
+const STRIP = 64, EDGE = 10, BIND = 18;
+
+/** What stands on the sheet, with its measures. Letters keep their size on the paper, so in the building they grow with the scale. */
+const extent = (p: Project, scale = p.sheet.scale): { x: number; y: number; w: number; h: number } => { const plan = now(p), e = envelope(plan), k = scale / 100, b = boxOf([...measures(plan, p.unit, k).flatMap((m) => (m.t === 'text' ? [{ x: m.at.x - 90 * k, y: m.at.y - 90 * k }] : m.points)), { x: e.x, y: e.y }, { x: e.x + e.w, y: e.y + e.h }]); return b; };
+const now = (p: Project) => (p.plans.find((n) => n.id === p.now) ?? p.plans[0]).plan;
+const room = (s: Sheet): [number, number] => { const [w, h] = PAPER[s.paper]; return [w - BIND - EDGE - STRIP - 8, h - 2 * EDGE - 8]; };
+/** The largest scale at which the plan stands on this paper. */
+export function bestScale(p: Project, paper: Sheet['paper'] = p.sheet.paper): number | null { const [w, h] = room({ ...p.sheet, paper }); return SCALES.find((k) => { const e = extent(p, k); return e.w / k <= w && e.h / k <= h; }) ?? null; }
+
+/** The scale of the sheet: the one that somebody chose, or the largest of the usual ones at which the plan fits. */
+export const scaleOfSheet = (p: Project): number => (p.sheet.own ? p.sheet.scale : [50, 100, 200, 500].find((k) => { const e = extent(p, k), [w, h] = room(p.sheet); return e.w / k <= w && e.h / k <= h; }) ?? 100);
+export function page(p0: Project): Page {
+  const p = { ...p0, sheet: { ...p0.sheet, scale: scaleOfSheet(p0) } }, s = p.sheet, [w, h] = PAPER[s.paper], ink: Ink[] = [], e = extent(p), [rw, rh] = room(s), k = 1 / s.scale, plan = now(p), named = p.plans.find((n) => n.id === p.now) ?? p.plans[0];
+  let problem: string | null = null;
+  if (!plan.walls.length) problem = 'There is nothing on the plan yet.';
+  else if (e.w * k > rw || e.h * k > rh) { const b = bestScale(p), up = (['A3', 'A2'] as const).find((x) => PAPER[x][0] > w && (bestScale(p, x) ?? 1e9) <= s.scale); problem = `At 1:${s.scale} the plan doesn’t fit on ${s.paper}. ${[b ? `Take 1:${b}` : '', up ? `take ${up}` : ''].filter(Boolean).join(', or ') || 'Divide it over several sheets'}.`; }
+  // The plan in its middle.
+  const ox = BIND + 4 + (rw - e.w * k) / 2, oy = EDGE + 4 + (rh - e.h * k) / 2, at = (q: Point): Point => ({ x: ox + (q.x - e.x) * k, y: oy + (q.y - e.y) * k });
+  const all: Mark[] = [...drawing(plan, { unit: p.unit, names: true, areas: true, sizes: false, furniture: true, floors: false, own: p.pieces }), ...measures(plan, p.unit, s.scale / 100)];
+  const FILL: Record<string, string> = { wall: '#1f1f1f', rail: '#8a8a8a', duct: '#d8d8d8', hole: '#ffffff', leaf: '#1f1f1f', piece: '#ffffff' }, PEN: Record<string, number> = { piece: 0.1, open: 0.12, jamb: 0.25, frame: 0.18, glass: 0.18, swing: 0.13, measure: 0.13, tick: 0.3, lead: 0.1 };
+  for (const m of all) {
+    const as = m.as.split(' ')[0];
+    if (m.t === 'text') { const size = Math.max(m.as === 'measure' ? 1.7 : 1.9, Math.min(m.as === 'name' ? 3.6 : 2.7, m.size * k)); ink.push({ t: 'text', at: at(m.at), s: m.s, size, bold: m.as === 'name', align: 'center', turn: m.turn, color: m.as === 'name' ? '#111111' : '#333333' }); }
+    else if (m.t === 'fill') ink.push({ t: 'fill', points: m.points.map(at), fill: FILL[as] ?? '#ffffff', ...(as === 'piece' ? { color: '#6b6b6b', width: 0.1 } : as === 'duct' ? { color: '#1f1f1f', width: 0.18 } : {}) });
+    else ink.push({ t: 'line', points: m.points.map(at), color: as === 'piece' || as === 'lead' || as === 'swing' ? '#6b6b6b' : '#1f1f1f', width: PEN[as] ?? 0.15, ...(as === 'open' ? { dash: [1, 0.8] as [number, number] } : {}) });
+  }
+  // The frame and the strip on the right.
+  const box = (x: number, y: number, a: number, b: number, width: number) => ink.push({ t: 'line', points: [{ x, y }, { x: x + a, y }, { x: x + a, y: y + b }, { x, y: y + b }, { x, y }], color: '#1f1f1f', width });
+  const X = w - EDGE - STRIP, line = (y: number, width = 0.18) => ink.push({ t: 'line', points: [{ x: X, y }, { x: w - EDGE, y }], color: '#1f1f1f', width }), text = (t: string, x: number, y: number, size: number, more: Partial<Ink> = {}) => ink.push({ t: 'text', s: t, at: { x, y }, size, align: 'left', color: '#1f1f1f', ...more });
+  box(BIND, EDGE, w - BIND - EDGE, h - 2 * EDGE, 0.5); ink.push({ t: 'line', points: [{ x: X, y: EDGE }, { x: X, y: h - EDGE }], color: '#1f1f1f', width: 0.35 });
+  const field = (name: string, value: string, y: number, x = X + 3, bold = false) => { text(name, x, y, 1.9, { color: '#666666' }); wrap(value || '–', STRIP - 6 - (x - X - 3), bold ? 3.6 : 2.9).slice(0, 2).forEach((t, i) => text(t, x, y + 3.7 + i * 3.6, bold ? 3.6 : 2.9, { bold })); };
+  let y = h - EDGE - 72;
+  line(y, 0.35); field('Project', s.project || p.title, y + 3.5, X + 3, true); line(y + 14); field('Client', s.client, y + 17); line(y + 26); field('Drawing', named.name, y + 29); line(y + 38);
+  field('Drawn by', s.by, y + 41); field('Date', s.date, y + 41, X + 36); line(y + 50); field('Scale', `1:${s.scale} on ${s.paper}`, y + 53); field('Number', s.number, y + 53, X + 36, true); line(y + 62); text('Revision', X + 3, y + 65.5, 1.9, { color: '#666666' }); text(s.revision || '0', X + 18, y + 66.2, 3.2, { bold: true }); text('Check every measure on site.', X + 26, y + 66, 2, { color: '#666666' });
+  text('Lines of measure: outer over the faces, inner from middle to middle of the walls. Sizes of rooms: between the faces.', BIND + 3, h - EDGE - 2.6, 1.9, { color: '#666666' });
+  // North, and a bar that stays true when the sheet is copied smaller.
+  const nx = X + STRIP - 13, ny = EDGE + 14, r = 8, a = (s.north * Math.PI) / 180, pt = (d: number, t: number): Point => ({ x: nx + Math.sin(a + t) * d, y: ny - Math.cos(a + t) * d });
+  ink.push({ t: 'round', at: { x: nx, y: ny }, r, color: '#1f1f1f', width: 0.25 }, { t: 'fill', points: [pt(r, 0), pt(r * 0.62, 2.62), pt(r * 0.3, Math.PI), pt(r * 0.62, -2.62)], fill: '#1f1f1f' }); const t = pt(r + 2.6, 0); text('N', t.x, t.y, 3, { bold: true, align: 'center' });
+  const bar = s.scale <= 50 ? 2 : s.scale <= 100 ? 5 : 10, feet = p.unit === 'ft', part = feet ? (s.scale <= 50 ? 5 : 10) * 304.8 : bar * 1000, bx = X + 3, by = EDGE + 26; const lb = Math.min(part * k, STRIP - 10); if (part * k <= STRIP - 10) { ink.push({ t: 'fill', points: [{ x: bx, y: by }, { x: bx + lb / 2, y: by }, { x: bx + lb / 2, y: by + 1.4 }, { x: bx, y: by + 1.4 }], fill: '#1f1f1f' }); ink.push({ t: 'line', points: [{ x: bx, y: by }, { x: bx + lb, y: by }, { x: bx + lb, y: by + 1.4 }, { x: bx, y: by + 1.4 }, { x: bx, y: by }], color: '#1f1f1f', width: 0.2 }); text('0', bx, by + 4, 2); text(feet ? `${Math.round(part / 304.8)} ft` : `${part / 1000} m`, bx + lb, by + 4, 2, { align: 'right' }); }
+  // The rooms with their floor. As many as there is place for, and the rest is counted.
+  y = EDGE + 38; line(y - 4); text('Rooms, between the walls', X + 3, y, 2.4, { bold: true }); y += 4.4; const rooms = spaces(plan).filter((q) => q.room), end = h - EDGE - 72 - (s.note ? 20 : 6), fit = Math.floor((end - y) / 3.9);
+  const shown = rooms.length > fit ? rooms.slice(0, Math.max(0, fit - 1)) : rooms; for (const q of shown) { const xs = q.clear.map((c) => c.x), ys = q.clear.map((c) => c.y), a1 = Math.max(...xs) - Math.min(...xs), b1 = Math.max(...ys) - Math.min(...ys), full = q.area > a1 * b1 * 0.985; text(cutTo(q.room!.name, 24, 2.3), X + 3, y, 2.3); text(full ? `${lengthText(a1, p.unit).replace(' m', '')} × ${lengthText(b1, p.unit).replace(' m', '')}` : '', X + 46, y, 2, { align: 'right', color: '#444444' }); text(areaText(q.area, p.unit).replace('sq ft', 'sf'), X + STRIP - 3, y, 2.3, { align: 'right' }); y += 3.9; } if (shown.length < rooms.length) text(`and ${rooms.length - shown.length} more`, X + 3, y, 2.3, { color: '#666666' });
+  if (s.note) { const ny1 = h - EDGE - 72 - 16; line(ny1 - 3); wrap(s.note, STRIP - 6, 2.3).slice(0, 4).forEach((q, i) => text(q, X + 3, ny1 + 1 + i * 3.4, 2.3)); }
+  return { w, h, ink, problem };
+}
+const cutTo = (s: string, w: number, size: number): string => { let t = s; while (t.length > 1 && widthOf(t, size, false) > w) t = t.slice(0, -1); return t === s ? s : `${t.trimEnd()}…`; };
+function wrap(s: string, w: number, size: number): string[] { const out: string[] = []; for (const para of s.split('\n')) { let t = ''; for (const word of para.split(/\s+/)) { const u = t ? `${t} ${word}` : word; if (widthOf(u, size, false) <= w || !t) t = u; else { out.push(t); t = word; } } out.push(t); } return out; }
+
+// Widths of the letters of Helvetica, in thousandths of its size.
+const W1 = '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584'.split(' ').map(Number);
+const W2 = '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584'.split(' ').map(Number);
+export function widthOf(s: string, size: number, bold: boolean): number { let n = 0; for (const c of s) { const i = c.charCodeAt(0) - 32; n += i >= 0 && i < 95 ? (bold ? W2 : W1)[i] : c === '’' || c === '‘' ? (bold ? 278 : 222) : c === '½' || c === '¼' || c === '¾' ? 834 : c === '…' || c === '—' ? 1000 : c === '×' ? 584 : 556; } return (n * size) / 1000; }

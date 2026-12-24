@@ -31,7 +31,7 @@ export const ROOMS: Record<string, RoomKind> = {
   utility: { title: 'Utility', words: 'utilit(?:y|ies)(?: ?rooms?| areas?)?|laundr(?:y|ies)(?: ?rooms?)?|wash(?:ing)? areas?|wash yards?|dry balcon(?:y|ies)', area: 4, least: 2, wide: 1100, zone: 'service', light: 1, wet: true, slim: 3 },
   store: { title: 'Store', words: 'stor(?:e|age)s?(?: ?rooms?| areas?)?|box rooms?|godowns?|stock ?rooms?|back rooms?', area: 4, least: 1.5, wide: 1000, zone: 'service', light: 0, slim: 3 },
   pantry: { title: 'Pantry', words: 'pantr(?:y|ies)|tea points?|break ?(?:rooms?|areas?)|cafeterias?|canteens?', area: 7, least: 3, wide: 1500, zone: 'service', light: 1, wet: true, slim: 2.4 },
-  dress: { title: 'Dressing', words: 'dress(?:ing|er)?(?: ?rooms?| areas?)|walk[ -]?in (?:closets?|wardrobes?)', area: 4.5, least: 2.5, wide: 1500, zone: 'private', light: 0, through: true, slim: 2.4 },
+  dress: { title: 'Dressing', words: 'dressing(?! tables?)|dress(?:ing|er)?(?: ?rooms?| areas?)|walk[ -]?in (?:closets?|wardrobes?)', area: 4.5, least: 2.5, wide: 1500, zone: 'private', light: 0, through: true, slim: 2.4 },
   entry: { title: 'Foyer', words: 'foyers?|entry(?:way)?s?(?: halls?| lobb(?:y|ies))?|entrance (?:halls?|lobb(?:y|ies))|vestibules?|lobb(?:y|ies)', area: 5, least: 2, wide: 1200, zone: 'way', light: 0, through: true, slim: 2.6 },
   stair: { title: 'Staircase', words: 'stair(?:s|cases?|wells?| cases?)?|steps to (?:the )?(?:first|upper) floor', area: 10, least: 7, wide: 2000, zone: 'way', light: 1, slim: 2.6 },
   lift: { title: 'Lift', words: 'lifts?|elevators?', area: 3.4, least: 2.2, wide: 1500, zone: 'way', light: 0, slim: 1.5 },

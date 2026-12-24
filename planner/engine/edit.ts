@@ -146,7 +146,7 @@ export function resizeRoom(before: Plan, room: string, side: 'w' | 'h', to: numb
   if (!walls.length) throw new Cannot('This side of the room isn’t one straight wall. Move its walls one by one.');
   const [a, b] = ends(before, walls[0]), n = turn(unit(less(b, a))), toward = side === 'w' ? n.x : n.y;
   const x = moveWall(before, walls[0].id, (first ? -by : by) * Math.sign(toward)), now = spaces(x.plan).find((y) => y.room?.id === room);
-  if (now) { const got = Math.max(...now.clear.map(v)) - Math.min(...now.clear.map(v)); if (Math.abs(got - to) > 1.5) x.notes.push(`It came to ${Math.round(got)} mm, because another wall is in the way.`); }
+  if (now) { const got = Math.max(...now.clear.map(v)) - Math.min(...now.clear.map(v)); if (Math.abs(got - to) > 1.5) x.notes.push('It couldn’t go that far, because another wall is in the way.'); }
   return x;
 }
 

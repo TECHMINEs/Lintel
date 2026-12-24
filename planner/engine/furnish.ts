@@ -100,14 +100,14 @@ const FILL: Record<string, (r: Room, wish: { seats?: number; keys: string[] }) =
   master(r, w) { bedroom(r, w.keys.find((k) => ['king', 'queen', 'single'].includes(k)) ?? 'king'); },
   servant(r) { r.wall('single', (t) => corner(t) - r.door(t) / 9000); r.wall('cabinet', (t) => corner(t), { name: 'Cupboard', quiet: true }); },
   living(r) {
-    const sofa = r.wall(r.area < 11 ? 'sofa2' : 'sofa', (t) => { const f = frontOf(t, 2600), open = within(f, r.s, 200) ? 0 : 3; return open + Math.abs(t.from - t.to) / 2600 - Math.min(r.door(t), 3000) / 3000; }); if (!sofa) return;
+    const sofa = r.wall(r.area < 11 ? 'sofa2' : 'sofa', (t) => { const f = frontOf(t, 2600), open = within(f, r.s, 200) ? 0 : 3; return open + Math.abs(t.from - t.to) / 2600 - Math.min(r.door(t), 3000) / 3000; }, { quiet: true }) ?? r.free('sofa2', (t) => { const f = frontOf(t, 2300); return (within(f, r.s, 200) ? 0 : 4) - Math.min(r.door(t), 2500) / 2500; }, { turns: [0, 90, 180, 270], quiet: true }); if (!sofa) { r.out.push('Sofa'); return; }
     const ra = (sofa.a * Math.PI) / 180, down = { x: -Math.sin(ra), y: Math.cos(ra) };
     const tv = r.wall('tv', (t) => { const d = less(t, sofa), ahead = dot(d, down), aside = Math.abs(d.x * down.y - d.y * down.x), facing = Math.abs(((t.a - sofa.a + 540) % 360) - 0) < 5 || Math.abs(Math.abs(t.a - sofa.a) - 180) < 5; return (facing ? 0 : 60) + aside / 500 + (ahead < 1900 ? 40 : 0) + Math.max(0, ahead - 4200) / 1500; }, { quiet: true, loose: true }); void tv;
     const c = add(sofa, times(down, sofa.h / 2 + 400 + 280)), t = { x: c.x, y: c.y, w: 1080, h: 560, a: sofa.a }; if (r.can(t, PIECES.coffee, true) !== null) r.put('coffee', t);
     if (r.area > 15) for (const s of [-1, 1]) { const along = { x: Math.cos(ra), y: Math.sin(ra) }, m = add(add(sofa, times(down, 1150)), times(along, s * (sofa.w / 2 + 350))), q = { x: m.x, y: m.y, w: 810, h: 800, a: sofa.a + (s < 0 ? -90 : 90) }; if (r.can(q, { ...PIECES.chair, front: 0 }, true) !== null) { r.put('chair', q); break; } }
     if (r.area > 12) r.wall('plant', (q) => corner(q) * 3 + r.light(q) / 6000, { quiet: true });
   },
-  dining(r, w) { const n = w.seats ?? (r.area > 13 ? 8 : r.area > 9 ? 6 : 4), m = heart(r.s.clear).at; for (const k of n > 6 ? ['dining8', 'dining6', 'dining'] : n > 4 ? ['dining6', 'dining'] : ['dining']) if (r.free(k, (t) => far(t, m) / 1000, { quiet: k !== 'dining' })) break; r.wall('crockery', (t) => corner(t), { quiet: true }); },
+  dining(r, w) { const n = w.seats ?? (r.area > 13 ? 8 : r.area > 9 ? 6 : 4), m = heart(r.s.clear).at; for (const k of n > 6 ? ['dining8', 'dining6', 'dining'] : n > 4 ? ['dining6', 'dining'] : ['dining']) if (r.free(k, (t) => far(t, m) / 1000, { quiet: true })) break; if (!r.mine.length) r.wall('diningwall', (t) => far(t, m) / 1000); r.wall('crockery', (t) => corner(t), { quiet: true }); },
   kitchen(r) { kitchen(r); },
   pantry(r) { kitchen(r, true); if (r.area > 7) r.free('round', (t) => -toEdge(t, r.s.clear) / 2000, { quiet: true }); },
   bath(r) { bathroom(r); }, powder(r) { r.wall('wc', (t) => 2 - Math.min(r.door(t), 2500) / 1500 + corner(t) / 3); r.wall('sink', (t) => corner(t) / 2 + r.door(t) / 5000); },
@@ -172,6 +172,7 @@ function workplaces(r: Room, seats: number): void {
   const got = (best?.at.length ?? 0) * 2; if (got < seats) { for (let i = got; i < seats; i++) if (!r.wall('desk', (t) => r.light(t) / 5000 + corner(t) / 6, { quiet: true })) { r.out.push(`${seats - i} of ${seats} workstations`); break; } }
 }
 
+const SMALLER: Record<string, string> = { dining8: 'dining6', dining6: 'dining', dining: 'diningwall', meet8: 'meet', king: 'queen', sofa: 'sofa2' };
 /** Nobody gets through any more: something smaller takes the place of the last piece, or that piece goes, and is named. */
 function clearWay(r: Room): void {
   const stuck = () => blocked(r.p, r.s, [...r.kept, ...r.mine].map((i) => corners(i)));
@@ -180,10 +181,9 @@ function clearWay(r: Room): void {
     const less_ = [...r.mine].reverse().find((i) => { drop(i); const free = !stuck(); back(i); return free; }) ?? r.mine.at(-1);
     if (!less_) return;
     drop(less_);
-    const smaller = ({ dining8: 'dining6', dining6: 'dining', dining: 'round', meet8: 'meet', king: 'queen', sofa: 'sofa2' } as Record<string, string>)[less_.key];
-    const again = smaller ? (PIECES[smaller].stands === 'free' ? r.free(smaller, (t) => far(t, less_) / 1000, { quiet: true }) : r.wall(smaller, (t) => far(t, less_) / 1000, { quiet: true })) : null;
-    if (again && stuck()) drop(again);
-    if (!again || !r.mine.includes(again)) r.out.push(less_.name);
+    let key: string | undefined = less_.key, again: Item | null = null;
+    while ((key = SMALLER[key!])) { again = PIECES[key].stands === 'free' ? r.free(key, (t) => far(t, less_) / 1000, { quiet: true }) : r.wall(key, (t) => far(t, less_) / 1000, { quiet: true }); if (again && !stuck()) break; if (again) drop(again); again = null; }
+    if (!again) r.out.push(less_.name);
   }
 }
 

@@ -1,5 +1,5 @@
 import { type Piece, type Tone, pieceOf, shapeAt } from './catalogue.ts';
-import { type Point, add, dot, far, heart, less, times, turn, unit } from './geometry.ts';
+import { type Point, add, boxOf, corners, dot, far, heart, inside, less, times, turn, unit } from './geometry.ts';
 import { type Plan, type Space, type Wall, ends, envelope, placeOf, spaces, wallOf } from './plan.ts';
 import { type Unit, areaText, lengthText } from './units.ts';
 
@@ -70,34 +70,52 @@ export function labels(p: Plan, look: Look, all: Space[] = spaces(p)): Mark[] {
     if (look.sizes) lines.push([square ? `${lengthText(w, look.unit)} × ${lengthText(h, look.unit)}` : areaText(s.area, look.unit), 'size', 0.78]); else if (look.areas) lines.push([areaText(s.area, look.unit), 'size', 0.78]);
     if (!lines.length) continue;
     const free = heart(s.clear.length > 2 ? s.clear : s.line, s.holes), bw = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }, full = s.area > w * h * 0.97 && !s.holes.length, room = full ? { at: bw, room: Math.min(w, h) / 2 } : free, longest = Math.max(...lines.map(([t, , k]) => t.length * k)), size = Math.max(95, Math.min(260, (Math.min(w, full ? w : room.room * 2.4) * 0.86) / (longest * 0.56), (h * 0.7) / (lines.length * 1.3)));
-    let y = room.at.y - ((lines.length - 1) * size * 1.25) / 2;
-    for (const [t, as, k] of lines) { out.push({ t: 'text', at: { x: room.at.x, y }, s: t, as, size: size * k, id: s.room.id }); y += size * 1.25; }
+    const place = look.furniture ? freePlace(p, s, room.at, longest * 0.56 * size, lines.length * size * 1.25, look.own) : room.at;
+    let y = place.y - ((lines.length - 1) * size * 1.25) / 2;
+    for (const [t, as, k] of lines) { out.push({ t: 'text', at: { x: place.x, y }, s: t, as, size: size * k, id: s.room.id }); y += size * 1.25; }
   }
   return out;
 }
 
-/** Lines of measure outside the walls: every room along each side, and the whole. */
-export function measures(p: Plan, unitName: Unit): Mark[] {
+/** The place nearest to the middle where a name covers no furniture and no door that swings. Where there is none, the one that covers the least. */
+function freePlace(p: Plan, s: Space, at: Point, w: number, h: number, own: Piece[] = []): Point {
+  void own; const b = boxOf(s.clear), solid = [...p.items.filter((i) => inside(i, s.line)).map((i) => boxOf(corners(i))), ...p.columns.filter((c) => inside(c, s.line)).map((c) => ({ x: c.x - c.w / 2, y: c.y - c.h / 2, w: c.w, h: c.h }))];
+  for (const o of p.openings) { if (o.kind !== 'door' && o.kind !== 'double') continue; const q = placeOf(p, o); if (!q || !s.walls.some((v) => v.id === o.wall)) continue; const deep = o.kind === 'double' ? o.w / 2 : o.w, z = boxOf([q.from, q.to, add(q.from, times(q.into, deep)), add(q.to, times(q.into, deep))]); solid.push({ x: z.x, y: z.y, w: z.w, h: z.h }); }
+  if (!solid.length) return at;
+  const cost = (c: Point): number => { const x = c.x - w / 2, y = c.y - h / 2, m = 30; if (![[x, y], [x + w, y], [x + w, y + h], [x, y + h]].every(([u, v]) => inside({ x: u, y: v }, s.clear))) return Infinity; let t = 0; for (const o of solid) { const a = Math.min(x + w + m, o.x + o.w) - Math.max(x - m, o.x), d = Math.min(y + h + m, o.y + o.h) - Math.max(y - m, o.y); if (a > 0 && d > 0) t += (a * d) / (w * h); } return t * 12 + far(c, at) / Math.max(b.w, b.h); };
+  let best = at, least = cost(at); if (least < 0.001) return at;
+  const nx = Math.min(24, Math.ceil(b.w / 130)), ny = Math.min(24, Math.ceil(b.h / 130)); for (let i = 1; i < nx; i++) for (let j = 1; j < ny; j++) { const c = { x: b.x + (b.w * i) / nx, y: b.y + (b.h * j) / ny }, k = cost(c); if (k < least - 1e-9) { least = k; best = c; } } return best;
+}
+
+/**
+ * Lines of measure outside the walls. The inner line goes from the middle of one wall to the middle of the next, the outer line over the outer faces. Sides
+ * that are divided alike are measured once. `k` makes the letters and distances smaller for sheets at a larger scale.
+ */
+export function measures(p: Plan, unitName: Unit, k = 1): Mark[] {
   const out: Mark[] = []; if (!p.walls.length) return out;
   const e = envelope(p), xs = new Set<number>(), ys = new Set<number>();
   const near = (set: Set<number>, v: number) => { if (![...set].some((x) => Math.abs(x - v) < 30)) set.add(v); };
   for (const w of p.walls) { if (w.kind === 'none') continue; const [a, b] = ends(p, w); if (Math.abs(a.x - b.x) < 1) near(xs, a.x); if (Math.abs(a.y - b.y) < 1) near(ys, a.y); }
-  const row = (values: number[], at: number, flat: boolean, further: number) => {
+  const row = (values: number[], at: number, flat: boolean, out_: 1 | -1) => {
     const v = [...values].sort((a, b) => a - b), pt = (x: number, y: number): Point => (flat ? { x, y } : { x: y, y: x });
     if (v.length < 2) return;
     out.push({ t: 'line', points: [pt(v[0], at), pt(v.at(-1)!, at)], as: 'measure' });
-    v.forEach((x, i) => { out.push({ t: 'line', points: [pt(x - 45, at + (flat ? 45 : 45)), pt(x + 45, at - 45)], as: 'tick' }, { t: 'line', points: [pt(x, at - further * 90), pt(x, at + further * 220)], as: 'lead' }); if (i) { const l = x - v[i - 1], t = lengthText(l, unitName), size = Math.min(150, (l * 0.92) / (t.length * 0.55)); if (size > 62) out.push({ t: 'text', at: pt((x + v[i - 1]) / 2, at - (flat ? 95 : 95)), s: t, as: 'measure', size, turn: flat ? 0 : -90 }); } });
+    v.forEach((x, i) => {
+      out.push({ t: 'line', points: [pt(x - 45 * k, at + 45 * k), pt(x + 45 * k, at - 45 * k)], as: 'tick' }, { t: 'line', points: [pt(x, at + out_ * 90 * k), pt(x, at - out_ * 220 * k)], as: 'lead' });
+      if (!i) return;
+      const l = x - v[i - 1], t = lengthText(l, unitName), size = Math.min(150 * k, (l * 0.92) / (t.length * 0.55));
+      if (size > 62 * k) out.push({ t: 'text', at: pt((x + v[i - 1]) / 2, at - 95 * k), s: t, as: 'measure', size, turn: flat ? 0 : -90 });
+    });
   };
-  const top = side(p, [...xs], true, e.y), left = side(p, [...ys], false, e.x);
-  if (top.length > 2) row(top, e.y - 420, true, 1); row([Math.min(...xs), Math.max(...xs)], e.y - (top.length > 2 ? 860 : 420), true, 1);
-  if (left.length > 2) row(left, e.x - 420, false, 1); row([Math.min(...ys), Math.max(...ys)], e.x - (left.length > 2 ? 860 : 420), false, 1);
+  const top = side(p, [...xs], true, e.y, 1), low = side(p, [...xs], true, e.y + e.h, -1), left = side(p, [...ys], false, e.x, 1), right = side(p, [...ys], false, e.x + e.w, -1), one = 420 * k, two = 860 * k, alike = (a: number[], b: number[]) => b.length <= 2 || (a.length === b.length && b.every((x) => a.some((y) => Math.abs(x - y) < 30)));
+  if (top.length > 2) row(top, e.y - one, true, -1); row([e.x, e.x + e.w], e.y - (top.length > 2 ? two : one), true, -1); if (!alike(top, low)) row(low, e.y + e.h + one, true, 1);
+  if (left.length > 2) row(left, e.x - one, false, -1); row([e.y, e.y + e.h], e.x - (left.length > 2 ? two : one), false, -1); if (!alike(left, right)) row(right, e.x + e.w + one + 60 * k, false, 1);
   return out;
 }
 /** Only those lines count that reach the side on which the measure stands. */
-function side(p: Plan, all: number[], flat: boolean, at: number): number[] {
-  const half = Math.max(...p.walls.map((w) => w.thick)) + 60, v = p.corners.filter((c) => (flat ? c.y : c.x) - at < half + 5).map((c) => (flat ? c.x : c.y));
-  const kept = all.filter((x) => v.some((y) => Math.abs(x - y) < 30));
-  const ends_ = [Math.min(...all), Math.max(...all)];
+function side(p: Plan, all: number[], flat: boolean, at: number, way: 1 | -1): number[] {
+  const half = Math.max(...p.walls.map((w) => w.thick)) + 60, v = p.corners.filter((c) => ((flat ? c.y : c.x) - at) * way < half + 5).map((c) => (flat ? c.x : c.y));
+  const kept = all.filter((x) => v.some((y) => Math.abs(x - y) < 30)), ends_ = [Math.min(...all), Math.max(...all)];
   return [...new Set([...kept, ...ends_])];
 }
 

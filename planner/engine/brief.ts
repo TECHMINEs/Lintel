@@ -51,7 +51,9 @@ export function readBrief(raw: string): Brief {
   let bhk = 0;
   take(word('(\\d+)(\\.5)? ?-?(?:bhk|bed ?rooms? hall kitchen)'), (m) => { bhk = Number(m[1]); for (const k of ['living', 'kitchen']) out.rooms.push({ kind: k, name: '' }); if (m[2]) out.rooms.push({ kind: 'study', name: '' }); });
 
-  interface Seen { at: number; end: number; kind: string; n: number | null; first: number; wish: Partial<Wish>; words: string; each: boolean; lone: boolean }
+  // “Master bathroom” is the bathroom of the master bedroom.
+  text = text.replace(/\b(?:master|main)(?:'s)? (?=(?:bath|toilet|wash ?room|en-?suite)\w*)/g, 'master bedroom with attached ');
+  interface Seen { common: boolean; at: number; end: number; kind: string; n: number | null; first: number; wish: Partial<Wish>; words: string; each: boolean; lone: boolean }
   const seen: Seen[] = [];
   // Work places: “10 workstations”, “seats for twelve”, “office for 12 people”.
   take(word(`(?:seat(?:s|ing)? (?:for )?|offices? for |space for |room for )?(${NUM})\\+? ?(?:work ?stations?|work ?places?|(?:office )?desks|seats?(?: office)?|staff|employees|people|persons|pax)|(?:work ?stations?|seating|seats?) for (${NUM})(?: (?:people|persons|staff))?|offices? for (${NUM})(?: (?:people|persons|staff|employees))?`), (m) => {
@@ -70,20 +72,22 @@ export function readBrief(raw: string): Brief {
   const re = new RegExp(`(?<![\\w-])(?:(?<no>no|without(?: an?)?|skip|except)\\s+(?:the |any |a |an )?)?(?:(?<n>${NUM})(?: ?(?:nos?\\.?|x))?[ -]+)?(?<adj>(?:(?:attached|adjoining|ensuite|en-suite|en suite|private|common|shared|open|separate|big|large|small|spacious|extra|own|enclosed|closed|semi-open|modular|wide|cosy|cozy|good|nice|proper)[ -]+)*)(?:${list.join('|')})(?![\\w])\\)?(?: ?(?:${SIZE})\\)?)?`, 'g');
   for (const m of text.matchAll(re)) {
     const g = m.groups!, kind = Object.keys(ROOMS).find((k) => g[k] !== undefined)!;
-    if (g.no) { seen.push({ at: m.index, end: m.index + m[0].length, kind, n: 0, first: -1, wish: {}, words: m[0].trim(), each: false, lone: false }); continue; }
+    if (g.no) { seen.push({ at: m.index, end: m.index + m[0].length, kind, n: 0, first: -1, wish: {}, words: m[0].trim(), each: false, lone: false, common: false }); continue; }
     const rest = m.slice(-6), wish: Partial<Wish> = {};
     const s = m[0].match(new RegExp(SIZE)); void rest;
     if (s?.[1] && s[3]) { const u = s[4] ?? s[2]; wish.size = [lengthIn(s[1], u), lengthIn(s[3], u)]; wish.area = (wish.size[0] * wish.size[1]) / 1e6; }
     else if (s?.[5]) wish.area = /m/.test(s[6]) && !/f/.test(s[6]) ? Number(s[5]) : Number(s[5]) * 0.09290304;
     const seats = ['waiting', 'meeting', 'dining', 'reception'].includes(kind) ? text.slice(m.index + m[0].length).match(new RegExp(`^ (?:for|of|with|seating) (${NUM})(?: (?:people|persons|patients|seats?|chairs?))?`)) : null;
     if (seats) { wish.seats = count(seats[1])!; wish.area ??= Math.max(kindOf(kind).least, wish.seats * (kind === 'waiting' ? 1.5 : 1.9) + 2); }
-    seen.push({ at: m.index, end: m.index + m[0].length, kind, n: count(g.n), first: -1, wish, words: m[0].trim(), each: false, lone: /attached|adjoining|en-? ?suite|private|own/.test(g.adj ?? '') });
+    seen.push({ at: m.index, end: m.index + m[0].length, kind, n: count(g.n), first: -1, wish, words: m[0].trim(), each: false, lone: /attached|adjoining|en-? ?suite|private|own/.test(g.adj ?? ''), common: kind === 'bath' && /common|shared/.test(g.adj ?? '') });
   }
   const plural = (s: Seen) => /s\b/.test(s.words.replace(/\bchildren's|kids'?|parents'?|ots\b/g, '')) && !/^stairs$|suites? /.test(s.words);
 
   // How many of each there are. “2 BHK with two bathrooms and a master bedroom” has two bedrooms, and one of them is the master.
   const start = new Map<string, number>();
-  const push = (s: Seen, n: number) => { s.first = out.rooms.length; for (let i = 0; i < n; i++) out.rooms.push({ kind: s.kind, name: '', ...s.wish }); };
+  /** Bathrooms that are for everybody. They are never given to a bedroom. */
+  const common = new Set<Wish>();
+  const push = (s: Seen, n: number) => { s.first = out.rooms.length; for (let i = 0; i < n; i++) { const r: Wish = { kind: s.kind, name: s.common && n === 1 && !out.rooms.some((x) => x.name === 'Common bathroom') ? 'Common bathroom' : '', ...s.wish }; out.rooms.push(r); if (s.common) common.add(r); } };
   const beds = seen.filter((s) => s.kind === 'bed' && s.n !== 0), masters = seen.filter((s) => s.kind === 'master' && s.n !== 0), said = new Set(seen.filter((s) => s.n === 0).map((s) => s.kind));
   if (bhk) { out.rooms = out.rooms.filter((r) => !said.has(r.kind)); if (!seen.some((s) => ['bath', 'powder'].includes(s.kind) && s.n !== 0 && !s.lone)) start.set('bath', Math.max(1, bhk - (bhk > 2 ? 1 : 0))); }
   const typed = beds.reduce((t, s) => Math.max(t, s.n ?? 0), 0), whole = Math.max(bhk, typed);
@@ -102,7 +106,7 @@ export function readBrief(raw: string): Brief {
       continue;
     }
     // The same room again, only to say where it lies: “kitchen next to the dining room” after both were listed.
-    if (had >= 0 && s.n === null && !s.lone && !s.wish.area && !plural(s)) { s.first = had; continue; }
+    if (had >= 0 && s.n === null && !s.lone && !s.wish.area && !plural(s) && !(s.common && !out.rooms.some((r) => common.has(r)))) { s.first = s.common ? out.rooms.findIndex((r) => common.has(r)) : had; continue; }
     if (['living', 'kitchen', 'open'].includes(s.kind) && had >= 0 && (s.n ?? 1) <= 1) { s.first = had; Object.assign(out.rooms[had], s.wish); continue; }
     if (s.lone && ['bath', 'dress', 'balcony', 'utility', 'powder'].includes(s.kind)) { s.first = -2; s.each = plural(s) || /each|every|all|both/.test(text.slice(Math.max(0, s.at - 40), s.at) + between); continue; }
     push(s, Math.min(s.n ?? (plural(s) && s.kind !== 'stair' && s.kind !== 'trial' ? 2 : 1), 12));
@@ -118,7 +122,7 @@ export function readBrief(raw: string): Brief {
   // “Attached bathroom”: one more for the bedroom that it belongs to, or for each of them.
   const bedsNow = () => out.rooms.map((r, i) => ({ r, i })).filter((x) => ['bed', 'master', 'cabin', 'consult'].includes(x.r.kind));
   const link = (a: number, b: number, how: Link['how'], words: string) => { if (a >= 0 && b >= 0 && a !== b && !out.links.some((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a))) out.links.push({ a, b, how, words }); };
-  const spare = () => out.rooms.map((r, i) => ({ r, i })).filter((x) => x.r.kind === 'bath' && !out.links.some((l) => l.how === 'attached' && (l.a === x.i || l.b === x.i)));
+  const spare = () => out.rooms.map((r, i) => ({ r, i })).filter((x) => x.r.kind === 'bath' && !common.has(x.r) && !out.links.some((l) => l.how === 'attached' && (l.a === x.i || l.b === x.i)));
   for (const s of seen.filter((x) => x.first === -2)) {
     const before = seen.filter((x) => x.at < s.at && ['bed', 'master', 'cabin', 'consult'].includes(x.kind)).at(-1), hosts = bedsNow();
     if (!hosts.length) { push(s, s.n ?? 1); continue; }
@@ -131,6 +135,12 @@ export function readBrief(raw: string): Brief {
       if (i < 0) { i = out.rooms.length; out.rooms.push({ kind: s.kind, name: '', ...s.wish }); }
       link(h.i, i, 'attached', `${s.words} for ${h.r.kind === 'master' ? 'the master bedroom' : 'a bedroom'}`);
     }
+  }
+
+  // “With attached bathroom and balcony”: what follows the and belongs to the same room.
+  for (let i = 0; i + 2 < seen.length; i++) {
+    const a = seen[i]; if (!['bed', 'master'].includes(a.kind) || a.first < 0 || (a.n ?? 1) !== 1 || !/^\s*(?:with|having|has)\s/.test(text.slice(a.end, seen[i + 1].at))) continue;
+    for (let k = i + 2; k < seen.length && /^\s*(?:and|&|\+)\s+(?:an? |its |own )*$/.test(text.slice(seen[k - 1].end, seen[k].at)) && ['bath', 'dress', 'balcony'].includes(seen[k].kind); k++) if (seen[k].first >= 0 && !seen[k].common) link(a.first, seen[k].first, 'attached', `${a.words} with ${seen[k].words}`);
   }
 
   // “Next to”, “attached to”, “off the”, “open to”, “away from”.
@@ -157,8 +167,8 @@ export function readBrief(raw: string): Brief {
   for (const w of text.split(/[^a-z'-]+/)) { const x = w.replace(/^['-]+|['-]+$/g, ''); if (x.length > 1 && !SMALL.has(x) && !(x in NUMBERS) && !out.unknown.includes(x)) out.unknown.push(x); }
 
   // With two bathrooms or more in a home, one usually belongs to the main bedroom, and one stays open to everybody.
-  const loose = out.rooms.map((r, i) => ({ r, i })).filter((x) => x.r.kind === 'bath' && !out.links.some((l) => l.how === 'attached' && (l.a === x.i || l.b === x.i))), sleep = out.rooms.map((r, i) => ({ r, i })).filter((x) => ['master', 'bed'].includes(x.r.kind) && !out.links.some((l) => l.how === 'attached' && (l.a === x.i || l.b === x.i) && [l.a, l.b].some((k) => out.rooms[k].kind === 'bath'))).sort((x, y) => Number(y.r.kind === 'master') - Number(x.r.kind === 'master'));
-  for (let i = 0; i < Math.min(loose.length - 1, sleep.length); i++) out.links.push({ a: sleep[i].i, b: loose[i].i, how: 'attached', words: '', guess: true });
+  const loose = out.rooms.map((r, i) => ({ r, i })).filter((x) => x.r.kind === 'bath' && !common.has(x.r) && !out.links.some((l) => l.how === 'attached' && (l.a === x.i || l.b === x.i))), sleep = out.rooms.map((r, i) => ({ r, i })).filter((x) => ['master', 'bed'].includes(x.r.kind) && !out.links.some((l) => l.how === 'attached' && (l.a === x.i || l.b === x.i) && [l.a, l.b].some((k) => out.rooms[k].kind === 'bath'))).sort((x, y) => Number(y.r.kind === 'master') - Number(x.r.kind === 'master'));
+  for (let i = 0; i < Math.min(loose.length - (common.size ? 0 : 1), sleep.length); i++) out.links.push({ a: sleep[i].i, b: loose[i].i, how: 'attached', words: '', guess: true });
 
   // Names: numbers only where there are several of a kind.
   const totals = new Map<string, number>(), at = new Map<string, number>();
