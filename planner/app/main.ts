@@ -28,15 +28,17 @@ const stageBox = h('div', { cls: 'stage' }), canvas = h('canvas', { tabindex: 0,
 stageBox.append(canvas); solidBox.append(solidCanvas); const desk = h('main', { cls: 'desk' }, stageBox, solidBox, besideBox, empty, up, low, say, busyBox), shell = h('div', { cls: 'shell' }, top, rail, panel, desk); root.append(shell, files);
 const stage = new Stage(canvas); let solid: View3D | null = null, beside = false, shut = matchMedia('(max-width:760px)').matches, picking = false;
 
+/** On a phone the panel lies over the drawing. It steps aside when something is there to be looked at. */
+const phone = matchMedia('(max-width:760px),(max-height:460px)'), clear = (): void => { if (phone.matches) shut = true; };
 const d: Desk = {
-  stage, busy(w) { busyBox.classList.toggle('hidden', !w); busyBox.textContent = w ? `${w} …` : ''; }, beside(on) { beside = on; if (on) solids.on = false; draw(); },
+  stage, busy(w) { busyBox.classList.toggle('hidden', !w); busyBox.textContent = w ? `${w} …` : ''; }, beside(on) { beside = on; if (on) { solids.on = false; clear(); } draw(); },
   ask(kind) { if (kind === 'project' && device()) { shelf(); return; } if (kind === 'project' && app()) { app()!.postMessage({ do: 'open' }); return; } files.value = ''; files.accept = kind === 'project' ? '.storey,.json' : kind === 'below' ? '.pdf,.dxf,.dwg,image/*' : '.dxf'; files.onchange = () => { const f = files.files?.[0]; if (f) void take(f, kind); }; files.click(); },
   solid: null as unknown as SolidDesk, figures: (plan) => figures(plan).replace(/ (?:\d+ things? to think about|Nothing in the way)\.$/, ''),
 };
 const CUT = { low: 450, half: 1250, full: 0 } as const;
 const solids: SolidDesk = d.solid = {
   on: false, cut: 'half', standing: false,
-  show(on) { solids.on = on; beside = false; if (on) { if (!solid) { try { solid = new View3D(solidCanvas); } catch { solid = null; } paper(); if (solid) solid.onPick = (x, y) => { if (picking) { picking = false; enter({ x, y }); } }; } if (!solid?.works) { solids.on = false; office.say('This computer or browser can’t show 3D. The plan and the drawing sheet work without it.', true); } } draw(); if (solids.on) fillSolid(true); },
+  show(on) { solids.on = on; beside = false; if (on) { clear(); if (!solid) { try { solid = new View3D(solidCanvas); } catch { solid = null; } paper(); if (solid) solid.onPick = (x, y) => { if (picking) { picking = false; enter({ x, y }); } }; } if (!solid?.works) { solids.on = false; office.say('This computer or browser can’t show 3D. The plan and the drawing sheet work without it.', true); } } draw(); if (solids.on) fillSolid(true); },
   setCut(c) { solids.cut = c; if (c !== 'full' && solids.standing) solids.round(); fillSolid(); draw(); },
   keepView() { if (!solid) return; const e = solid.eye; office.change('Keep a view', (p) => ({ ...p, views: [...p.views, { id: newID(), name: `View ${p.views.length + 1}`, yaw: e.yaw, tilt: e.tilt, zoom: e.far, walls: solids.cut === 'low' ? 0 : solids.cut === 'half' ? 1 : 2, x: e.x, y: e.y, stand: e.stand }] })); },
   useView(id) { const v = office.project.views.find((x) => x.id === id); if (!v || !solid) return; solids.cut = v.walls === 0 ? 'low' : v.walls === 1 ? 'half' : 'full'; solids.standing = v.stand; fillSolid(); solid.eye = { yaw: v.yaw, tilt: v.tilt, far: v.zoom, x: v.x, y: v.y, stand: v.stand }; solid.draw(); draw(); },
