@@ -4,7 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import { NoCad, pieceFrom, readCad } from '../engine/cadread.ts';
 import { checks } from '../engine/checks.ts';
 import { box, drawWall, outline, putOpening } from '../engine/edit.ts';
-import { dxf, quantityBook } from '../engine/files.ts';
+import { doorRows, dxf, quantityBook } from '../engine/files.ts';
 import { area, boxOf } from '../engine/geometry.ts';
 import { glb, normal, scene, triangles } from '../engine/model.ts';
 import { rim, shapeOf } from '../engine/outline.ts';
@@ -64,3 +64,4 @@ test('sentences speak in the unit of the plan', () => {
   assert.deepEqual([roughly(600, 'ft'), roughly(610, 'ft'), roughly(300, 'ft'), roughly(711, 'ft'), roughly(600, 'm'), roughly(1200, 'm'), roughly(600, 'mm')], [`2'-0"`, `2'-0"`, `1'-0"`, `2'-4"`, '60 cm', '1.2 m', '600 mm']); assert.deepEqual([floorText(24, 'ft'), floorText(9.5, 'm'), floorText(24, 'm')], ['258 sq ft', '9.5 m²', '24 m²']);
   const p = sample().plans[0].plan; p.items = p.items.filter((i) => i.key !== 'sofa'); p.items.push({ id: 'w', key: 'wardrobe', name: 'Wardrobe', x: 3000, y: 3500, w: 1800, h: 600, a: 180, flip: false }, { id: 'v', key: 'tv', name: 'TV unit', x: 3000, y: 2900, w: 1600, h: 385, a: 0, flip: false }); assert.ok(checks(p, 'ft').some((i) => /2'-4"/.test(i.words)) && !checks(p, 'ft').some((i) => /\d (?:cm|m)\b/.test(i.words))); assert.ok(checks(p, 'm').some((i) => /70 cm/.test(i.words)));
 });
+test('doors as rows for an estimate', () => { const p = sample(), t = doorRows({ ...p, unit: 'ft' }, p.plans[0].plan).split('\n').map((r) => r.split('\t')); assert.deepEqual(t[0], ['Reference', 'Room', 'Number', 'Frame width', 'Frame height', 'Note']); assert.deepEqual(t.slice(1).map((r) => [r[0], r[2], r[3], r[4]]), [['D1', '1', `3'-3¼"`, `6'-10¾"`], ['D2', '1', `2'-11½"`, `6'-10¾"`]]); assert.equal(doorRows(newProject(), newProject().plans[0].plan), ''); });

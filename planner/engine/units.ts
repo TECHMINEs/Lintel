@@ -28,3 +28,6 @@ export function readLength(raw: string, unit: Unit): number | null {
 export function roughly(mm: number, unit: Unit): string { if (unit === 'mm') return `${Math.round(mm)} mm`; if (unit === 'm') return mm < 1000 ? `${Math.round(mm / 10)} cm` : `${(Math.round(mm / 50) / 20).toFixed(2).replace(/0$/, '')} m`; const i = Math.round(mm / 25.4); return i < 24 && i % 12 ? `${i} in` : `${Math.floor(i / 12)}'-${i % 12}"`; }
 /** A floor in a sentence, from square metres. */
 export const floorText = (m2: number, unit: Unit): string => (unit === 'ft' ? `${Math.round(m2 * 10.7639).toLocaleString('en-IN')} sq ft` : `${m2 < 10 ? m2.toFixed(1).replace(/\.0$/, '') : Math.round(m2)} m²`);
+
+/** The size that is usual in this unit: steps of three inches for doors and windows in feet, and as it is in metres. 900 mm become 3'-0", 2100 mm become 7'-0". */
+export const nominal = (mm: number, unit: Unit): number => (unit === 'ft' ? Math.round(mm / 76.2 - 0.05) * 76.2 : mm);

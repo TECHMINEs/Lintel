@@ -40,6 +40,12 @@ export function quantityBook(p: Project, plan: Plan): Uint8Array {
 }
 const tally = (all: string[]): string => [...new Map(all.map((x) => [x, all.filter((y) => y === x).length]))].map(([x, n]) => (n > 1 ? `${x} (${n})` : x)).join(', ');
 
+/** The doors as rows for a spreadsheet or for the estimate of whoever makes them: one row for each size, with headings. The size is that of the opening in the wall. */
+export function doorRows(p: Project, plan: Plan): string {
+  const rows = quantities(plan, p.sheet.height, p.pieces).openings.filter((o) => o.mark.startsWith('D')).map((o) => [o.mark, tally(o.where), String(o.count), lengthText(o.w, p.unit), lengthText(o.h, p.unit), o.kind === 'Door' ? '' : o.kind]); if (!rows.length) return '';
+  return [['Reference', 'Room', 'Number', 'Frame width', 'Frame height', 'Note'], ...rows].map((r) => r.map((c) => c.replace(/[\t\r\n]/g, ' ')).join('\t')).join('\n');
+}
+
 /** A drawing in the oldest form that every CAD program reads, in millimetres, with a layer for each kind of thing. */
 export function dxf(p: Project, plan: Plan): string {
   const e = envelope(plan), out: string[] = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '9', '$EXTMIN', '10', String(Math.round(e.x)), '20', String(Math.round(-e.y - e.h)), '9', '$EXTMAX', '10', String(Math.round(e.x + e.w)), '20', String(Math.round(-e.y)), '0', 'ENDSEC'], LAYERS: [string, number][] = [['WALLS', 7], ['OPENINGS', 3], ['GLASS', 4], ['FURNITURE', 8], ['TEXT', 2], ['COLUMNS', 1]];

@@ -1,3 +1,4 @@
+import { type Unit, nominal } from './units.ts';
 import { type Point, add, area, clamp, cross, dot, far, inside, less, long, onLine, times, turn, unit } from './geometry.ts';
 import { type Opening, type OpeningKind, type Plan, type Room, type Space, type Wall, type WallKind, THICK, copy, cornerAt, ends, lengthOf, newID, settled, spaces, wallOf } from './plan.ts';
 
@@ -191,6 +192,8 @@ export function fits(p: Plan, wall: string, at: number, w: number, but = ''): bo
   const x = wallOf(p, wall);
   return !!x && x.kind !== 'none' && at - w / 2 >= 50 && at + w / 2 <= lengthOf(p, x) - 50 && !p.openings.some((o) => o.id !== but && o.wall === wall && Math.abs(o.at - at) < (o.w + w) / 2 + 40);
 }
+/** What a new opening measures when nobody has said anything else. */
+export const usual = (kind: OpeningKind, unit: Unit): Pick<Opening, 'w' | 'h' | 'sill'> => { const [w, h, sill] = WIDTH[kind]; return { w: nominal(w, unit), h: nominal(h, unit), sill: nominal(sill, unit) }; };
 export function putOpening(before: Plan, kind: OpeningKind, at: Point, more: Partial<Opening> = {}): Done & { id: string } {
   const near = wallNear(before, at);
   if (!near) throw new Cannot('Click on a wall.');

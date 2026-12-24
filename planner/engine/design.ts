@@ -4,7 +4,7 @@ import { type Box, type Point, add, area as areaOf, boxOf, clamp, dot, far, insi
 import { type Arrangement, type Fault, DOOR, arrange, mayPass, rightAngled } from './layout.ts';
 import { type Opening, type OpeningKind, type Plan, type Space, type Wall, THICK, copy, cornerAt, emptyPlan, ends, lengthOf, newID, settled, spaces } from './plan.ts';
 import { kindOf } from './rooms.ts';
-import { type Unit, floorText, roughly } from './units.ts';
+import { type Unit, floorText, nominal, roughly } from './units.ts';
 
 /*
  * From a brief to finished plans: walls, doors and windows round the boxes that layout.ts found, and in words what each plan is good at, what it gives
@@ -20,9 +20,9 @@ const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.sli
 export const listed = (all: string[]): string => (all.length < 2 ? all[0] ?? '' : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 
 /** In which unit the sentences of the answer are written. It is set anew for every answer. */
-let now: Unit = 'm'; const sq = (m2: number): string => floorText(m2, now);
+let speaks: Unit = 'm'; const sq = (m2: number): string => floorText(m2, speaks);
 export function design(asked: Asked): Answer {
-  now = asked.unit ?? 'm';
+  speaks = asked.unit ?? 'm';
   const brief = readBrief(asked.text), size = Math.abs(areaOf(asked.outline)) / 1e6, missing: Option['missing'] = [...brief.cannot, ...brief.unknown.map((w) => ({ words: w, why: 'This word isn’t known here. Say it in another way, or add it by hand.' }))];
   if (!asked.text.trim()) return { options: [], brief, problem: 'Say which rooms you want, such as “2 BHK with two bathrooms and a balcony”.' };
   if (!brief.rooms.length) return { options: [], brief, problem: `No room was found in this brief. ${brief.unknown.length ? `These words aren’t known here: ${brief.unknown.join(', ')}.` : 'Name the rooms, such as “living, kitchen, two bedrooms”.'}` };
@@ -89,14 +89,14 @@ function build(a: Arrangement, wishes: Wish[], links: Brief['links'], brief: Bri
   const put = (walls: Wall[], kind: OpeningKind, w: number, into: string, more: Partial<Opening> & { centre?: boolean } = {}): Opening | null => {
     const { centre, ...rest } = more; let best: { o: Opening; s: number } | null = null;
     for (const x of walls) {
-      const whole = lengthOf(p, x), wide = Math.min(w, whole - 160); if (wide < Math.min(w, kind === 'window' ? 450 : 650)) continue;
+      const whole = lengthOf(p, x), step = speaks === 'ft' ? 76.2 : 50, wide = Math.floor(Math.min(nominal(w, speaks), whole - 160) / step + 0.01) * step; if (wide < Math.min(w, kind === 'window' ? 450 : 650)) continue;
       const [c, d] = ends(p, x), along = unit(less(d, c)), n = turn(along), edge = THICK.inner / 2 + 90 + wide / 2, tries = centre ? [whole / 2, whole * 0.4, whole * 0.6, whole * 0.3, whole * 0.7, edge, whole - edge] : [edge, whole - edge, whole * 0.25, whole * 0.75, whole / 2];
       for (const t of tries) {
         const at = clamp(t, wide / 2 + 60, whole - wide / 2 - 60); if (!fits(p, x.id, at, wide)) continue;
         const here = add(c, times(along, at)), side = dot(less(middle(into), here), n) > 0;
         let s = centre ? Math.abs(at - whole / 2) / 400 - whole / 4000 : Math.min(at, whole - at) / 900;
         for (const o of p.openings) { const q = p.walls.find((y) => y.id === o.wall); if (!q) continue; const [e] = ends(p, q), there = add(e, times(unit(less(ends(p, q)[1], e)), o.at)), gap = far(here, there); if (o.kind !== 'window' && kind !== 'window' && gap < 1150) s += (1150 - gap) / 500; }
-        const o: Opening = { id: newID(), kind, wall: x.id, at: Math.round(at), w: Math.round(wide), h: 2100, sill: 0, swing: !side, flip: at > whole / 2, ...rest };
+        const o: Opening = { id: newID(), kind, wall: x.id, at: Math.round(at), w: wide, h: nominal(2100, speaks), sill: 0, swing: !side, flip: at > whole / 2, ...rest };
         if (!best || s < best.s) best = { o, s };
       }
     }
@@ -144,7 +144,7 @@ function build(a: Arrangement, wishes: Wish[], links: Brief['links'], brief: Bri
   for (const r of p.rooms) {
     if (!kindOf(r.kind).light || kindOf(r.kind).zone === 'outside' || isFixed(r.id)) continue;
     const [w, h, sill] = BIG[r.kind] ?? [1500, 1200, 900], walls = rim(r.id).filter((x) => (sides.get(x.id) ?? []).length === 1).sort((x, y) => lengthOf(p, y) - lengthOf(p, x)); let n = 0; const most = ['living', 'open', 'shop', 'dining'].includes(r.kind) ? 3 : kindOf(r.kind).wet ? 1 : 2, used: number[] = [];
-    for (const x of walls) { if (n >= most) break; const [c, d] = ends(p, x), dir = Math.abs(c.y - d.y) < 1 ? (middle(r.id).y > c.y ? 0 : 1) : middle(r.id).x > c.x ? 2 : 3; if (used.includes(dir)) continue; if (put([x], 'window', Math.min(w, Math.max(600, lengthOf(p, x) * 0.45)), r.id, { h, sill, centre: true })) { n++; used.push(dir); } }
+    for (const x of walls) { if (n >= most) break; const [c, d] = ends(p, x), dir = Math.abs(c.y - d.y) < 1 ? (middle(r.id).y > c.y ? 0 : 1) : middle(r.id).x > c.x ? 2 : 3; if (used.includes(dir)) continue; if (put([x], 'window', Math.min(w, Math.max(600, lengthOf(p, x) * 0.45)), r.id, { h: nominal(h, speaks), sill: nominal(sill, speaks), centre: true })) { n++; used.push(dir); } }
   }
   for (const r of p.rooms) if (['stair', 'lift'].includes(r.kind) && !isFixed(r.id)) { const s = all().find((x) => x.room?.id === r.id)!, b = boxOf(s.clear), lie = b.w > b.h; p.items.push({ id: newID(), key: r.kind === 'stair' ? 'stairs' : 'lift', name: r.kind === 'stair' ? 'Stairs' : 'Lift', x: Math.round(b.x + b.w / 2), y: Math.round(b.y + b.h / 2), w: Math.round(Math.min(lie ? b.h : b.w, 2600)), h: Math.round(Math.min(lie ? b.w : b.h, 5200)), a: lie ? 90 : 0, flip: false }); }
 
@@ -163,7 +163,7 @@ function excuse(f: Fault, wishes: Wish[], links: Brief['links']): { words: strin
   const n = wishes[f.room].name, m = f.other !== undefined ? wishes[f.other]?.name ?? '' : '';
   if (f.kind === 'link') { const l = links[f.link!]; return { words: l.words, why: l.how === 'apart' ? `${n} and ${lower(m)} touch each other in this plan.` : `${n} and ${lower(m)} don’t lie side by side in this plan.` }; }
   if (f.kind === 'light') return kindOf(wishes[f.room].kind).light === 2 ? { words: `Daylight for ${lower(n)}`, why: kindOf(wishes[f.room].kind).zone === 'outside' ? 'It isn’t open to the outside for long enough.' : 'It has no outer wall in this plan.' } : { words: `A window for ${lower(n)}`, why: 'It has no outer wall. It needs a duct or a fan.' };
-  if (f.kind === 'small') return { words: `Room enough for ${lower(n)}`, why: `It is only ${f.words}. At least ${sq(kindOf(wishes[f.room].kind).least)} and ${roughly(kindOf(wishes[f.room].kind).wide, now)} of width are usual.` };
+  if (f.kind === 'small') return { words: `Room enough for ${lower(n)}`, why: `It is only ${f.words}. At least ${sq(kindOf(wishes[f.room].kind).least)} and ${roughly(kindOf(wishes[f.room].kind).wide, speaks)} of width are usual.` };
   if (f.kind === 'slim') return { words: `A good shape for ${lower(n)}`, why: 'It is long and narrow.' };
   if (f.kind === 'side') return { words: `${n} ${AT(f.words as Side)}`, why: 'It lies on another side in this plan.' };
   return null;

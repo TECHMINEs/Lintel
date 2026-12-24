@@ -1,6 +1,8 @@
 import { type Point, add, boxOf, dot, far, less, onLine, times, turn, unit } from './geometry.ts';
 import { type Opening, type OpeningKind, type Plan, cornerAt, emptyPlan, ends, newID, settled, spaces } from './plan.ts';
 import { ROOMS } from './rooms.ts';
+import { usual } from './edit.ts';
+import type { Unit } from './units.ts';
 import { inside } from './geometry.ts';
 
 /*
@@ -180,7 +182,7 @@ function connected(walls: FoundWall[], openings: FoundOpening[]): Found {
 }
 
 /** Makes real walls of what was found. The outer ones are told by the fact that there is a room on one side only. */
-export function takeOver(before: Plan | null, found: Found): Plan {
+export function takeOver(before: Plan | null, found: Found, speaks: Unit = 'm'): Plan {
   const p: Plan = before ? structuredClone(before) : emptyPlan(), put: { o: FoundOpening; w: FoundWall; along: Point }[] = [];
   for (const w of found.walls) { const a = cornerAt(p, w.a, 40), b = cornerAt(p, w.b, 40); if (a.id === b.id) continue; const snap = Math.round(w.thick); p.walls.push({ id: newID(), a: a.id, b: b.id, thick: snap, kind: snap >= 170 ? 'outer' : 'inner' }); }
   for (const o of found.openings) { const w = found.walls[o.wall], d = unit(less(w.b, w.a)); put.push({ o, w, along: add(w.a, times(d, o.at)) }); }
@@ -188,7 +190,7 @@ export function takeOver(before: Plan | null, found: Found): Plan {
   for (const { o, along } of put) {
     const near = q.walls.map((w) => { const [a, b] = ends(q, w), d = unit(less(b, a)), t = dot(less(along, a), d); return { w, a, b, d, t, away: Math.abs(dot(less(along, a), turn(d))) + Math.max(0, -t, t - far(a, b)) }; }).sort((x, y) => x.away - y.away)[0]; if (!near || near.away > 120) continue;
     const l = far(near.a, near.b), w = Math.min(o.w, l - 60); if (w < 300) continue; const at = Math.max(w / 2 + 20, Math.min(l - w / 2 - 20, near.t)), n = turn(near.d), side = o.side ? dot(less(o.side, along), n) : 1, hinge = o.hinge ? dot(less(o.hinge, along), near.d) : -1;
-    const x: Opening = { id: newID(), wall: near.w.id, kind: o.kind, at, w: Math.round(w), h: o.kind === 'window' ? 1200 : 2100, sill: o.kind === 'window' ? 900 : 0, flip: hinge > 0, swing: side < 0 }; if (!q.openings.some((y) => y.wall === x.wall && Math.abs(y.at - x.at) < (y.w + x.w) / 2)) q.openings.push(x);
+    const x: Opening = { id: newID(), wall: near.w.id, kind: o.kind, at, w: Math.round(w), h: usual(o.kind, speaks).h, sill: usual(o.kind, speaks).sill, flip: hinge > 0, swing: side < 0 }; if (!q.openings.some((y) => y.wall === x.wall && Math.abs(y.at - x.at) < (y.w + x.w) / 2)) q.openings.push(x);
   }
   return settled(q).plan;
 }

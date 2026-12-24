@@ -21,7 +21,7 @@ export const emptyAsk = (): Ask => ({ shape: 'rect', w: 9144, h: 12192, cw: 3657
 export interface Project { version: 2; ask: Ask; title: string; unit: Unit; plans: Named[]; now: string; underlay: Underlay | null; sheet: Sheet; pieces: Piece[]; views: View[]; brief: string; saved: string }
 
 export const emptySheet = (): Sheet => ({ client: '', project: '', by: '', number: 'A-01', revision: '0', date: '', note: '', scale: 100, own: false, paper: 'A3', north: 0, height: 3000, known: false, marks: true });
-export function newProject(title = 'New plan', unit: Unit = 'ft'): Project { const id = newID(); return { version: 2, ask: emptyAsk(), title, unit, plans: [{ id, name: 'Plan 1', plan: emptyPlan(), brief: '', about: '' }], now: id, underlay: null, sheet: emptySheet(), pieces: [], views: [], brief: '', saved: '' }; }
+export function newProject(title = 'New plan', unit: Unit = 'ft'): Project { const id = newID(); return { version: 2, ask: emptyAsk(), title, unit, plans: [{ id, name: 'Plan 1', plan: emptyPlan(), brief: '', about: '' }], now: id, underlay: null, sheet: { ...emptySheet(), height: unit === 'ft' ? 3048 : 3000 }, pieces: [], views: [], brief: '', saved: '' }; }
 export class NotAPlan extends Error {}
 
 const LIMIT = { corners: 4000, walls: 6000, openings: 3000, rooms: 1000, items: 4000, columns: 500 };
