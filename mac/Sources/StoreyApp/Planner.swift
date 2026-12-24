@@ -83,6 +83,8 @@ final class Planner: NSObject {
         switch m {
         case .open: choose()
         case .save(let f): Task { await save(f) }
+        // The library belongs to tablets and phones. On a Mac, projects are ordinary files.
+        default: break
         }
     }
     /// A project goes back into its own file. Everything else, and a project without a file, asks where to.

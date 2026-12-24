@@ -1,0 +1,9 @@
+Storey for Android phones and tablets (Android 8 or later)
+
+1. Open this zip on the phone, for example in Files, and take out Storey.apk.
+2. Tap Storey.apk. Android asks once whether this app may install others. Allow it, and tap Install.
+   Play Protect may say that it doesn't know the maker. Tap "More details", then "Install anyway".
+3. Open Storey. It needs no account, no internet and no permission.
+
+Your projects lie on this device and are saved by themselves. Taking the app off the device takes them away, too,
+so share the ones that matter first. A newer Storey.apk goes over the old one and keeps everything.

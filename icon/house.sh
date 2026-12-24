@@ -6,3 +6,5 @@ one() { echo "{\"frag\":\"house.frag\",\"tex\":{},\"base\":{\"n\":$n,\"e\":1},\"
 one icon $w '"uFov":0.250'
 [[ $w == 2048 ]] && w=768
 one small $w '"uFov":0.226,"uThick":0.150,"uPlain":1,"uCam":[0.16,0.14,3.3],"uAt":[0.006,0.012,0],"uLamp":52'
+# Android cuts its own shape out of the middle, so there the house stands further away.
+one wide 648 '"uFov":0.372'

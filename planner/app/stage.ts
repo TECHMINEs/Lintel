@@ -23,7 +23,7 @@ export interface Snap { at: Point; lines: [Point, Point][]; corner: boolean; wor
 
 export class Stage {
   readonly canvas: HTMLCanvasElement; private readonly g: CanvasRenderingContext2D;
-  eye: Eye = { x: 0, y: 0, k: 0.05 }; private hover: Chosen | null = null; private pointer: Point | null = null; private grab: Grab | null = null; private line: Point[] = []; private typed = ''; private snap: Snap | null = null; private fingers = new Map<number, Point>(); private pinch: { d: number; k: number; mid: Point } | null = null; private picture: { src: string; img: HTMLImageElement } | null = null; private queued = false; private space = false;
+  private pen = -Infinity; eye: Eye = { x: 0, y: 0, k: 0.05 }; private hover: Chosen | null = null; private pointer: Point | null = null; private grab: Grab | null = null; private line: Point[] = []; private typed = ''; private snap: Snap | null = null; private fingers = new Map<number, Point>(); private pinch: { d: number; k: number; mid: Point } | null = null; private picture: { src: string; img: HTMLImageElement } | null = null; private queued = false; private space = false;
   /** Two places and a length: the picture below gets its scale. */
   onScale: ((a: Point, b: Point) => void) | null = null;
   /** The four corners of the house on a photograph. */
@@ -183,7 +183,9 @@ export class Stage {
     this.canvas.setPointerCapture(e.pointerId); const s = this.spot(e), q = this.toPlan(s); this.fingers.set(e.pointerId, s); this.pointer = q; (document.activeElement as HTMLElement | null)?.blur?.();
     if (this.fingers.size === 2) { if (this.grab?.moved && this.grab.kind !== 'pan') office.project = this.grab.before; this.grab = null; const [a, b] = [...this.fingers.values()]; this.pinch = { d: far(a, b), k: this.eye.k, mid: this.toPlan(between(a, b)) }; return; }
     const t = office.tool, begin = (kind: Grab['kind'], id: string, more?: Grab['more']) => { this.grab = { kind, id, from: q, screen: s, before: office.project, plan: office.plan, moved: false, alt: e.altKey, more }; };
-    if (e.button === 1 || t === 'pan' || this.space || office.sealed) { begin('pan', ''); this.grab!.more = {}; this.cursor(); return; }
+    // Whoever draws with a pencil rests a hand on the glass. For the next minutes a finger only moves the sheet and never draws.
+    if (e.pointerType === 'pen') this.pen = Date.now(); const hand = e.pointerType === 'touch' && Date.now() - this.pen < 600_000 && !['select', 'note', 'place'].includes(t);
+    if (e.button === 1 || t === 'pan' || this.space || office.sealed || hand) { begin('pan', ''); this.grab!.more = {}; this.cursor(); return; }
     if (e.button === 2) return;
     if (t === 'note' || t === 'select') { const id = this.pinAt(q); if (id || t === 'note') { this.fingers.delete(e.pointerId); this.onNote?.(q, id); return; } }
     if (t === 'select') {

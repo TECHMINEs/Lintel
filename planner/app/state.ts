@@ -14,7 +14,7 @@ export type Tool = 'select' | 'pan' | 'wall' | 'line' | 'door' | 'double' | 'sli
 export type Tab = 'brief' | 'below' | 'room' | 'furniture' | 'checks' | 'sheet' | 'show';
 
 export interface Look { names: boolean; sizes: boolean; measures: boolean; furniture: boolean; points: boolean; colours: boolean; grid: boolean }
-interface Step { project: Project; words: string }
+interface Step { project: Project; words: string; /** The number of the project that this step came from, when it was another one. */ no?: number }
 
 type Listener = () => void;
 class Office {
@@ -82,8 +82,8 @@ class Office {
   /** Writes one step for everything since `before`. */
   settle(words: string, before: Project): void { if (before === this.project) return; this.project = { ...this.project, plans: this.project.plans.map((n) => (n.id === this.project.now && n.fresh ? { ...n, fresh: undefined } : n)) }; this.past.push({ project: before, words }); this.next = []; this.prune(); this.keep(); this.tell(); }
 
-  undo(): void { const s = this.past.pop(); if (!s) return; this.next.push({ project: this.project, words: s.words }); this.project = s.project; this.prune(); this.message = null; this.keep(); this.tell(); }
-  redo(): void { const s = this.next.pop(); if (!s) return; this.past.push({ project: this.project, words: s.words }); this.project = s.project; this.prune(); this.message = null; this.keep(); this.tell(); }
+  undo(): void { const s = this.past.pop(); if (!s) return; this.next.push({ project: this.project, words: s.words, no: s.no && this.opened }); this.project = s.project; if (s.no) this.opened = s.no; this.prune(); this.message = null; this.keep(); this.tell(); }
+  redo(): void { const s = this.next.pop(); if (!s) return; this.past.push({ project: this.project, words: s.words, no: s.no && this.opened }); this.project = s.project; if (s.no) this.opened = s.no; this.prune(); this.message = null; this.keep(); this.tell(); }
 
   saved(): void { this.filed = this.project; this.tell(); }
   say(words: string, bad = false, undo = false): void { this.message = { words, bad, at: Date.now(), undo }; this.tell(); }
@@ -109,9 +109,9 @@ class Office {
     try { this.project = openProject(raw).project; return 'back'; }
     catch (e) { if (!(e instanceof NotAPlan)) throw e; try { localStorage.setItem(`${KEY}-broken`, raw); } catch { /* there is no room for a second copy */ } return 'broken'; }
   }
-  /** Counts the projects that were opened or begun, so that one isn’t saved over the file of another. */
-  opened = 0;
-  open(p: Project): void { this.opened++; this.past.push({ project: this.project, words: 'Open another project' }); this.next = []; this.project = p; this.chosen = []; this.compare = null; this.message = null; this.keep(); this.tell(); }
+  /** The number of the project that is open, so that one is never saved over the file of another, also after taking back. The first one has 1. */
+  opened = 1; private count = 1;
+  open(p: Project): void { this.past.push({ project: this.project, words: 'Open another project', no: this.opened }); this.opened = ++this.count; this.next = []; this.project = p; this.chosen = []; this.compare = null; this.message = null; this.keep(); this.tell(); }
 }
 const KEY = 'storey-2';
 export const office = new Office();

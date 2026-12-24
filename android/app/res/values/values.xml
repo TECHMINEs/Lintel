@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><color name="ground">#ffffff</color><color name="green">#164c42</color>
+  <style name="Page" parent="android:Theme.DeviceDefault.Light.NoActionBar"><item name="android:windowBackground">@color/ground</item><item name="android:colorAccent">@color/green</item></style></resources>

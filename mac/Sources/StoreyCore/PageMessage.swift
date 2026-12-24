@@ -6,6 +6,13 @@ public enum PageMessage: Equatable, Sendable {
     case open
     /// A file for the person.
     case save(SavedFile)
+    /// On an iPad or iPhone the projects lie in a library: write one, list them, read one, delete it, bring it back, pass its file on.
+    case put(no: Int, at: String, name: String, text: String)
+    case list
+    case take(name: String, start: Bool)
+    case drop(String), back(String), pass(String)
+    /// Whether the page is dark, for the line with the time above it.
+    case look(dark: Bool)
 
     public init?(_ body: Any) {
         guard let m = body as? [String: Any] else { return nil }
@@ -14,6 +21,19 @@ public enum PageMessage: Equatable, Sendable {
         case "save":
             guard let f = SavedFile(m) else { return nil }
             self = .save(f)
+        case "put":
+            guard let no = m["no"] as? Int, let name = m["name"] as? String, let text = m["text"] as? String, !text.isEmpty, text.utf8.count <= SavedFile.most, Library.clean(name) != nil else { return nil }
+            self = .put(no: no, at: m["at"] as? String ?? "", name: name, text: text)
+        case "list": self = .list
+        case "take", "drop", "back", "pass":
+            guard let name = (m["name"] as? String).flatMap(Library.clean) else { return nil }
+            switch m["do"] as? String {
+            case "take": self = .take(name: name, start: m["start"] as? Bool ?? false)
+            case "drop": self = .drop(name)
+            case "back": self = .back(name)
+            default: self = .pass(name)
+            }
+        case "look": self = .look(dark: m["dark"] as? Bool ?? false)
         default: return nil
         }
     }
