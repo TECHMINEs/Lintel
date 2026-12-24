@@ -35,7 +35,7 @@ enum Check {
             return
         }
         for n in names() { p.library.drop(n) }
-        await js("document.querySelector('.way')?.click()")
+        await js("[...document.querySelectorAll('.way')].find((b) => b.textContent.startsWith('With a brief'))?.click()")
         await js("const t = document.querySelector('textarea'); t.value = '2 BHK, kitchen, common bathroom, balcony'; for (const e of ['input', 'change']) t.dispatchEvent(new Event(e, { bubbles: true })); await storey.makeLayouts(); [...document.querySelectorAll('button')].find((b) => b.textContent === 'Work on this one')?.click()")
         say(await wait { (await js("return storey.office.plan.walls.length") as? Int ?? 0) > 8 }, "a brief becomes a plan")
         await js("storey.office.change('Rename', (p) => ({ ...p, title: 'Villa' }))")
@@ -43,7 +43,7 @@ enum Check {
         await js("storey.office.change('Rename', (p) => ({ ...p, title: 'Lake house' }))")
         say(await wait { names() == ["Lake house.storey"] }, "a new name is a new name for the same file")
         await shot("plan")
-        await js("storey.begin(); document.querySelector('.way')")
+        await js("storey.begin()")
         await js("storey.office.change('Rename', (p) => ({ ...p, title: 'Villa', brief: 'Two rooms' }))")
         say(await wait { names() == ["Lake house.storey", "Villa.storey"] }, "a second project lies beside it")
         await js("storey.device.shelf()")
@@ -61,7 +61,7 @@ enum Check {
         let hand = p.pass
         p.pass = nil
         await js("[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save as PDF')?.click()")
-        say(await wait { p.presentedViewController is QLPreviewController || p.presentedViewController is UIActivityViewController }, "a drawing is looked at before it is shared")
+        say(await wait { p.presentedViewController is QLPreviewController }, "a drawing is looked at before it is shared")
         p.dismiss(animated: false)
         _ = await wait { p.presentedViewController == nil }
         p.pass = hand

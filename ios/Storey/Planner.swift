@@ -128,20 +128,11 @@ final class PlannerController: UIViewController {
         // A drawing or a picture is looked at first. The preview has the button to share, print or keep it.
         if ["pdf", "png"].contains(file.pathExtension.lowercased()) {
             seen = file as NSURL
-            let look = Look()
+            let look = QLPreviewController()
             look.dataSource = self
-            present(look, animated: true)
-            // Once in a while, right after the app was put on a device, the system's preview doesn't come. Then the file can be shared all the same.
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(1.5))
-                guard let self, !look.came else { return }
-                if presentedViewController === look { dismiss(animated: false) { self.pass(on: file) } } else { pass(on: file) }
-            }
+            (presentedViewController ?? self).present(look, animated: true)
             return
         }
-        pass(on: file)
-    }
-    private func pass(on file: URL) {
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
@@ -177,12 +168,6 @@ extension PlannerController: UIDocumentPickerDelegate, UIPencilInteractionDelega
     func webView(_ v: WKWebView, didFinish n: WKNavigation!) { tellCorner() }
     /// When the device is short of memory, it takes the page away. It comes back with everything in it.
     func webViewWebContentProcessDidTerminate(_ v: WKWebView) { v.load(URLRequest(url: URL(string: "\(Self.scheme)://planner/")!)) }
-}
-
-/// The system's preview, which remembers whether it was ever seen.
-private final class Look: QLPreviewController {
-    private(set) var came = false
-    override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); came = true }
 }
 
 /// Hands messages on without keeping the planner alive, and only from the page itself.
