@@ -69,7 +69,7 @@ class Office {
   edit(words: string, how: (p: Plan) => Done | Plan): boolean {
     try {
       const done = how(this.plan), x = 'notes' in done ? done : { plan: done, notes: [] as string[] };
-      if (x.plan !== this.plan) this.change(words, (p) => ({ ...p, plans: p.plans.map((n) => (n.id === p.now ? { ...n, plan: x.plan } : n)) }), true);
+      if (x.plan !== this.plan) this.change(words, (p) => ({ ...p, plans: p.plans.map((n) => (n.id === p.now ? { ...n, plan: x.plan, fresh: undefined } : n)) }), true);
       if (x.notes.length) this.say(x.notes.join(' '), false, true); else this.message = null;
       this.tell();
       return true;
@@ -78,7 +78,7 @@ class Office {
   /** While something is dragged, the plan changes without a step. The step is written when it is put down. */
   show(plan: Plan): void { this.project = { ...this.project, plans: this.project.plans.map((n) => (n.id === this.project.now ? { ...n, plan } : n)) }; this.tell(); }
   /** Writes one step for everything since `before`. */
-  settle(words: string, before: Project): void { if (before === this.project) return; this.past.push({ project: before, words }); this.next = []; this.prune(); this.keep(); this.tell(); }
+  settle(words: string, before: Project): void { if (before === this.project) return; this.project = { ...this.project, plans: this.project.plans.map((n) => (n.id === this.project.now && n.fresh ? { ...n, fresh: undefined } : n)) }; this.past.push({ project: before, words }); this.next = []; this.prune(); this.keep(); this.tell(); }
 
   undo(): void { const s = this.past.pop(); if (!s) return; this.next.push({ project: this.project, words: s.words }); this.project = s.project; this.prune(); this.message = null; this.keep(); this.tell(); }
   redo(): void { const s = this.next.pop(); if (!s) return; this.past.push({ project: this.project, words: s.words }); this.project = s.project; this.prune(); this.message = null; this.keep(); this.tell(); }

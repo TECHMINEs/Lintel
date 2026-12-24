@@ -1,6 +1,7 @@
 import { pieceOf } from './catalogue.ts';
-import { far } from './geometry.ts';
-import { type Opening, type Plan, spaces, wallOf } from './plan.ts';
+import { area, far, onLine } from './geometry.ts';
+import { rim } from './outline.ts';
+import { type Opening, type Plan, ends, spaces, wallOf } from './plan.ts';
 import type { Project } from './project.ts';
 
 /*
@@ -34,4 +35,9 @@ export function quantities(p: Plan, height: number, own: Project['pieces'] = [])
 }
 function insideBox(line: { x: number; y: number }[], q: { x: number; y: number }): boolean { let yes = false; for (let i = 0, j = line.length - 1; i < line.length; j = i++) { const a = line[i], b = line[j]; if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) yes = !yes; } return yes; }
 /** The floor with all its walls, out to the outside of the outer ones. */
-function built(p: Plan): number { const all = spaces(p); let sum = all.reduce((t, s) => t + s.gross, 0); const seen = new Map<string, number>(); for (const s of all) for (const w of s.walls) seen.set(w.id, (seen.get(w.id) ?? 0) + 1); for (const s of all) for (const w of s.walls) if (seen.get(w.id) === 1) { const x = wallOf(p, w.id); if (x) sum += (far(w.from, w.to) * x.thick) / 2; } return sum / 1e6; }
+function built(p: Plan): number { const all = spaces(p); let sum = all.reduce((t, s) => t + s.gross, 0); const seen = new Map<string, number>(); for (const s of all) for (const w of s.walls) seen.set(w.id, (seen.get(w.id) ?? 0) + 1); for (const s of all) for (const w of s.walls) if (seen.get(w.id) === 1) { const x = wallOf(p, w.id); if (x) sum += (far(w.from, w.to) * x.thick) / 2; }
+  // The squares at the corners: one more where the house turns outwards, one less where it turns in.
+  const line = rim(p) ?? [], way = Math.sign(area(line)), half = (a: { x: number; y: number }, b: { x: number; y: number }) => (p.walls.filter((w) => { const [c, d] = ends(p, w), m = { x: a.x + ((b.x - a.x) * 60) / (far(a, b) || 1), y: a.y + ((b.y - a.y) * 60) / (far(a, b) || 1) }; return onLine(m, c, d).away < 2; })[0]?.thick ?? 0) / 2;
+  line.forEach((q, i) => { const a = line[(i + line.length - 1) % line.length], b = line[(i + 1) % line.length], turn = (q.x - a.x) * (b.y - q.y) - (q.y - a.y) * (b.x - q.x), sine = turn / (far(a, q) * far(q, b) || 1); sum += Math.sign(sine) * way * half(q, a) * half(q, b) * Math.abs(sine); });
+  return sum / 1e6;
+}

@@ -12,12 +12,13 @@ export interface PageRead { image: string; w: number; h: number; /** Dots of the
 export interface Read { pages: number; page(n: number): Promise<PageRead>; close(): void }
 
 export async function openPDF(data: Uint8Array): Promise<Read> {
+  // Drawn as for a printer, it doesn’t wait for the screen, which stands still in a tab that nobody looks at.
   const doc = await getDocument({ data, isEvalSupported: false, disableFontFace: false, useSystemFonts: true, stopAtErrors: false, verbosity: 0 } as Parameters<typeof getDocument>[0]).promise;
   return {
     pages: doc.numPages, close: () => void doc.loadingTask.destroy(),
     async page(n) {
       const page = await doc.getPage(n), one = page.getViewport({ scale: 1 }), k = Math.min(4, 2600 / Math.max(one.width, one.height)), view = page.getViewport({ scale: k }), canvas = document.createElement('canvas'); canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
-      const g = canvas.getContext('2d', { alpha: false })!; g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); await page.render({ canvasContext: g, viewport: view, canvas } as Parameters<typeof page.render>[0]).promise;
+      const g = canvas.getContext('2d', { alpha: false })!; g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); await page.render({ canvasContext: g, viewport: view, canvas, intent: 'print' } as Parameters<typeof page.render>[0]).promise;
       const list = await page.getOperatorList(), strokes: Stroke[] = [], base = view.transform as number[]; let m = base, stroke = 0, fill = 0, width = 1; const stack: [number[], number, number, number][] = [];
       const mul = (a: number[], b: number[]) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]], at = (x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
       const dark = (c: unknown): number => { const s = String(c); if (!/^#[0-9a-f]{6}$/i.test(s)) return 0.5; const [r, g1, b] = [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255); return 1 - (0.3 * r + 0.59 * g1 + 0.11 * b); };

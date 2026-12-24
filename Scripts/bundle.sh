@@ -27,6 +27,8 @@ done
 # The two kinds are built apart, so that nothing of one can end up in the other.
 flags+=(--scratch-path "${LINTEL_BUILD:-.build}$kind")
 
+# The planner is one page. With Node and its tools at hand it is made anew, and otherwise the one that lies in the folder goes in.
+if [[ -d planner/node_modules ]] && command -v node >/dev/null; then (cd planner && node build.ts) && cp planner/out/Roomwright.html Sources/Resources/Roomwright.html; fi
 version=$(cat VERSION)
 # Counts up by itself, so that two builds of one version can be told apart.
 build=$(git rev-list --count HEAD 2>/dev/null || echo 1)
@@ -77,12 +79,23 @@ cat > "$app/Contents/Info.plist" <<PLIST
       <key>LSHandlerRank</key><string>Owner</string>
       <key>LSItemContentTypes</key><array><string>io.github.techmines.lintel.project</string></array>
     </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Roomwright project</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>io.github.techmines.roomwright.project</string></array>
+    </dict>
   </array>
   <key>UTExportedTypeDeclarations</key><array><dict>
     <key>UTTypeIdentifier</key><string>io.github.techmines.lintel.project</string>
     <key>UTTypeDescription</key><string>Lintel project</string>
     <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
     <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>lintel</string></array></dict>
+  </dict><dict>
+    <key>UTTypeIdentifier</key><string>io.github.techmines.roomwright.project</string>
+    <key>UTTypeDescription</key><string>Roomwright project</string>
+    <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
+    <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>roomwright</string></array></dict>
   </dict></array>
 </dict></plist>
 PLIST

@@ -29,7 +29,6 @@ const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? o
 
 // ---------- Brief ----------
 let working = false, seed = 1;
-const made = new Map<string, Plan>();
 export const madeText = (o: Option): string => [...o.good.map((s) => `+ ${s}`), ...o.gives.map((s) => `- ${s}`), ...o.missing.map((m) => `! ${m.words}: ${m.why}`)].join('\n');
 export const aboutList = (about: string): HTMLElement | null => (about ? h('ul', { cls: 'about' }, about.split('\n').filter(Boolean).map((l) => h('li', { cls: l[0] === '-' ? 'gives' : l[0] === '!' ? 'miss' : null }, h('span', null, cap(l.slice(2)))))) : null);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -42,9 +41,9 @@ export async function makeLayouts(d: Desk, more = false): Promise<void> {
   try {
     const a = design({ text: p.brief, outline: outline!, unit: p.unit, seed, many: 3, ...(locked ? { keep: office.plan } : {}) });
     if (a.problem) { office.say(a.problem, true); return; }
-    const b = readBrief(p.brief), plans: Named[] = a.options.map((o, i) => ({ id: newID(), name: `Option ${String.fromCharCode(65 + i)}`, ...(() => { const f = filled ? furnish(o.plan, b) : null, no = f ? f.out.map((x) => `\n- No room for ${x.name.charAt(0).toLowerCase()}${x.name.slice(1)} in ${x.room.toLowerCase()}`).join('') : ''; return { plan: f?.plan ?? o.plan, brief: p.brief, about: `${o.name}\n${madeText(o)}${no}` }; })() }));
-    office.change('Make layouts', (q) => { const free = (n: Named) => (made.has(n.id) && made.get(n.id) === n.plan) || (!n.plan.walls.length && !n.brief); const stay = q.plans.filter((n) => !free(n) || (locked && n.id === q.now)), taken = new Set(stay.map((n) => n.name)); let k = 0; const names = plans.map(() => { let s = ''; do s = `Option ${k < 26 ? String.fromCharCode(65 + k) : k + 1}`; while (k++ < 99 && taken.has(s)); return s; }); plans.forEach((n, i) => { n.name = names[i]; }); return { ...q, plans: [...stay, ...plans], now: plans[0].id }; });
-    made.clear(); for (const n of plans) made.set(n.id, n.plan); d.stage.fit(); d.beside(plans.length > 1);
+    const b = readBrief(p.brief), plans: Named[] = a.options.map((o, i) => ({ id: newID(), name: `Option ${String.fromCharCode(65 + i)}`, ...(() => { const f = filled ? furnish(o.plan, b) : null, no = f ? f.out.map((x) => `\n- No room for ${x.name.charAt(0).toLowerCase()}${x.name.slice(1)} in ${x.room.toLowerCase()}`).join('') : ''; return { fresh: true, plan: f?.plan ?? o.plan, brief: p.brief, about: `${o.name}\n${madeText(o)}${no}` }; })() }));
+    office.change('Make layouts', (q) => { const free = (n: Named) => (n.fresh && !n.pins?.length) || (!n.plan.walls.length && !n.brief); const stay = q.plans.filter((n) => !free(n) || (locked && n.id === q.now)), taken = new Set(stay.map((n) => n.name)); let k = 0; const names = plans.map(() => { let s = ''; do s = `Option ${k < 26 ? String.fromCharCode(65 + k) : k + 1}`; while (k++ < 99 && taken.has(s)); return s; }); plans.forEach((n, i) => { n.name = names[i]; }); return { ...q, plans: [...stay, ...plans], now: plans[0].id }; });
+    d.stage.fit(); d.beside(plans.length > 1);
   } finally { working = false; d.busy(null); }
 }
 let useDrawn = false, filled = true;
@@ -67,8 +66,8 @@ export function brief(d: Desk): Node_[] {
       h('small', null, 'Measured along the middle of the outer walls. North is at the top.')],
     field('Units', pick('unit', p.unit, [['ft', 'Feet and inches'], ['m', 'Metres'], ['mm', 'Millimetres']], (unit) => office.change('Change the units', (q) => ({ ...q, unit })))),
     tick('Put furniture in', filled, (v) => { filled = v; }),
-    button(office.project.plans.some((n) => made.has(n.id)) ? 'Make them again' : 'Make layouts', () => void makeLayouts(d), { cls: 'main', icon: 'spark', off: working }),
-    office.project.plans.some((n) => made.has(n.id)) ? button('Show me others', () => void makeLayouts(d, true), { title: 'The same brief, looked for in other places' }) : null,
+    button(office.project.plans.some((n) => n.fresh) ? 'Make them again' : 'Make layouts', () => void makeLayouts(d), { cls: 'main', icon: 'spark', off: working }),
+    office.project.plans.some((n) => n.fresh) ? button('Show me others', () => void makeLayouts(d, true), { title: 'The same brief, looked for in other places' }) : null,
     office.named.about ? h('div', { cls: 'stack tight' }, h('hr'), h('h3', null, office.named.name), h('p', { cls: 'small' }, office.named.about.split('\n')[0]), aboutList(office.named.about.split('\n').slice(1).join('\n'))) : null)];
 }
 const areaOf = (p: Point[]) => p.reduce((t, a, i) => { const b = p[(i + 1) % p.length]; return t + a.x * b.y - b.x * a.y; }, 0) / 2;
