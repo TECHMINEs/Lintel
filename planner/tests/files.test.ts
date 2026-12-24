@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import { NoCad, pieceFrom, readCad } from '../engine/cadread.ts';
 import { checks } from '../engine/checks.ts';
-import { box, drawWall, outline, putOpening } from '../engine/edit.ts';
+import { changes } from '../engine/changes.ts';
+import { box, drawWall, moveWall, outline, putOpening } from '../engine/edit.ts';
 import { doorRows, dxf, quantityBook } from '../engine/files.ts';
 import { area, boxOf } from '../engine/geometry.ts';
 import { glb, normal, scene, triangles } from '../engine/model.ts';
@@ -65,3 +66,11 @@ test('sentences speak in the unit of the plan', () => {
   const p = sample().plans[0].plan; p.items = p.items.filter((i) => i.key !== 'sofa'); p.items.push({ id: 'w', key: 'wardrobe', name: 'Wardrobe', x: 3000, y: 3500, w: 1800, h: 600, a: 180, flip: false }, { id: 'v', key: 'tv', name: 'TV unit', x: 3000, y: 2900, w: 1600, h: 385, a: 0, flip: false }); assert.ok(checks(p, 'ft').some((i) => /2'-4"/.test(i.words)) && !checks(p, 'ft').some((i) => /\d (?:cm|m)\b/.test(i.words))); assert.ok(checks(p, 'm').some((i) => /70 cm/.test(i.words)));
 });
 test('doors as rows for an estimate', () => { const p = sample(), t = doorRows({ ...p, unit: 'ft' }, p.plans[0].plan).split('\n').map((r) => r.split('\t')); assert.deepEqual(t[0], ['Reference', 'Room', 'Number', 'Frame width', 'Frame height', 'Note']); assert.deepEqual(t.slice(1).map((r) => [r[0], r[2], r[3], r[4]]), [['D1', '1', `3'-3¼"`, `6'-10¾"`], ['D2', '1', `2'-11½"`, `6'-10¾"`]]); assert.equal(doorRows(newProject(), newProject().plans[0].plan), ''); });
+test('what is pulled down and what is new, stretch by stretch', () => {
+  const a = sample().plans[0].plan, wall = a.walls.find((w) => { const [c, d] = [w.a, w.b].map((k) => a.corners.find((x) => x.id === k)!); return c.x === 4000 && d.x === 4000; })!, moved = moveWall(a, wall.id, 500 * (a.corners.find((c) => c.id === wall.b)!.y > a.corners.find((c) => c.id === wall.a)!.y ? -1 : 1)).plan, x = changes(a, moved);
+  assert.deepEqual([x.gone.length, x.fresh.length], [1, 1]); assert.ok(Math.abs(x.pulled - 4) < 0.3 && Math.abs(x.built - 4) < 0.3, `${x.pulled} ${x.built}`); assert.deepEqual([x.doorsGone, x.doorsNew], [1, 1]); const same = changes(a, structuredClone(a)); assert.deepEqual([same.gone, same.fresh, same.doorsGone], [[], [], 0]);
+  // Half a wall goes: only that half is counted.
+  const half = splitWall(a); const y = changes(a, half); assert.ok(Math.abs(y.pulled - 2) < 0.25 && y.built === 0, `${y.pulled} ${y.built}`);
+  const p = sample(); p.plans.push({ id: 'two', name: 'New', plan: moved, brief: '', about: '' }); const g = page({ ...p, now: 'two', sheet: { ...p.sheet, against: p.plans[0].id } }), words = g.ink.filter((k) => k.t === 'text').map((k) => k.s!); assert.ok(words.some((w) => /^pulled down, 3\.\d\d m|^pulled down, 4\.\d\d m/.test(w)), words.join('|')); assert.ok(words.includes('compared with Plan 1')); assert.ok(g.ink.some((k) => k.color === '#b3261e')); assert.ok(!page({ ...p, sheet: { ...p.sheet, against: p.plans[0].id } }).ink.some((k) => k.color === '#b3261e'), 'a plan is never compared with itself');
+});
+function splitWall(p: Plan): Plan { const q = structuredClone(p), w = q.walls.find((x) => { const [c, d] = [x.a, x.b].map((k) => q.corners.find((y) => y.id === k)!); return c.x === 4000 && d.x === 4000; })!, low = [w.a, w.b].sort((a, b) => q.corners.find((c) => c.id === b)!.y - q.corners.find((c) => c.id === a)!.y)[0]; q.openings = q.openings.filter((o) => o.wall !== w.id); q.corners.push({ id: 'mid', x: 4000, y: 2000 }); if (w.a === low) w.a = 'mid'; else w.b = 'mid'; return q; }

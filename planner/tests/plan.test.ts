@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { area, boxOf } from '../engine/geometry.ts';
-import { box, changeOpening, changeWall, drawWall, joinRooms, lengthen, moveWall, outline, putOpening, removeWall, resizeRoom, splitRoom } from '../engine/edit.ts';
-import { type Plan, ends, lengthOf, spaces, wallOf } from '../engine/plan.ts';
+import { box, changeOpening, changeWall, drawWall, joinRooms, lengthen, moveCorner, moveWall, outline, putOpening, removeWall, resizeRoom, splitRoom } from '../engine/edit.ts';
+import { type Plan, ends, lengthOf, placeOf, spaces, wallOf } from '../engine/plan.ts';
 
 /* The plan of walls: rooms are what the walls enclose, whatever is done to them. */
 const named = (p: Plan) => Object.fromEntries(spaces(p).map((s) => [s.room!.name, s])), size = (p: Plan, name: string) => { const b = boxOf(named(p)[name].clear); return [Math.round(b.w), Math.round(b.h)]; };
@@ -43,4 +43,9 @@ test('a line that is no wall parts two spaces, and has no thickness', () => {
 });
 test('walls that stand free in a room, and a room inside a room', () => {
   let p = box(0, 0, 10000, 8000, 'Office'); p = drawWall(p, { x: 0, y: 4000 }, { x: 3000, y: 4000 }).plan; assert.equal(spaces(p).length, 1, 'half a wall closes nothing'); for (const [a, b] of [[[5000, 3000], [7000, 3000]], [[7000, 3000], [7000, 5000]], [[7000, 5000], [5000, 5000]], [[5000, 5000], [5000, 3000]]]) p = drawWall(p, { x: a[0], y: a[1] }, { x: b[0], y: b[1] }).plan; const s = spaces(p); assert.equal(s.length, 2); assert.equal(s[0].holes.length, 1); assert.equal(Math.round(s[0].gross), 80e6 - 4e6); assert.equal(whole(p), 80e6); assert.ok(!(s[0].heart.x > 5000 && s[0].heart.x < 7000 && s[0].heart.y > 3000 && s[0].heart.y < 5000));
+});
+test('a door stays where it stands when the wall beside it moves, whichever way its own wall was drawn', () => {
+  let p = box(0, 0, 6000, 4000, 'Hall', 'living'); p = drawWall(p, { x: 4000, y: 0 }, { x: 4000, y: 4000 }).plan; for (const q of [{ x: 1500, y: 4000 }, { x: 2000, y: 0 }, { x: 5300, y: 0 }, { x: 5200, y: 4000 }]) p = putOpening(p, 'window', q).plan;
+  const spots = (q: Plan) => q.openings.map((o) => placeOf(q, o)!.mid).map((m) => [Math.round(m.x), Math.round(m.y)]), was = spots(p), wall = p.walls.find((w) => ends(p, w).every((c) => c.x === 4000))!; for (const by of [300, -300]) { const m = moveWall(p, wall.id, by).plan; assert.deepEqual(spots(m), was); assert.deepEqual(spots(moveWall(m, m.walls.find((w) => ends(m, w).every((c) => c.x !== 0 && c.x !== 6000))!.id, -by).plan), was, 'and back again'); }
+  const room = p.rooms.find((r) => r.name === 'Hall')!; assert.deepEqual(spots(resizeRoom(p, room.id, 'w', 3500).plan), was); for (const c of ends(p, p.walls.find((w) => ends(p, w).some((k) => k.x === 6000 && k.y === 0) && ends(p, w).some((k) => k.x === 4000))!)) if (c.x === 6000) { const m = moveCorner(p, c.id, { x: 6400, y: 0 }).plan; assert.deepEqual(spots(m).filter((q) => q[1] === 0), was.filter((q) => q[1] === 0)); }
 });

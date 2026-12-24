@@ -1,4 +1,5 @@
-import { type Mark, drawing, measures } from './draw.ts';
+import { body, changes } from './changes.ts';
+import { type Mark, drawing, measures, shell } from './draw.ts';
 import type { Point } from './geometry.ts';
 import { envelope, placeOf, spaces } from './plan.ts';
 import { quantities } from './quantities.ts';
@@ -34,11 +35,21 @@ export function page(p0: Project): Page {
   const ox = BIND + 4 + (rw - e.w * k) / 2, oy = EDGE + 4 + (rh - e.h * k) / 2, at = (q: Point): Point => ({ x: ox + (q.x - e.x) * k, y: oy + (q.y - e.y) * k });
   const all: Mark[] = [...drawing(plan, { unit: p.unit, names: true, areas: true, sizes: false, furniture: true, floors: false, own: p.pieces }), ...measures(plan, p.unit, s.scale / 100)];
   const FILL: Record<string, string> = { wall: '#1f1f1f', rail: '#8a8a8a', duct: '#d8d8d8', hole: '#ffffff', leaf: '#1f1f1f', piece: '#ffffff' }, PEN: Record<string, number> = { piece: 0.1, open: 0.12, jamb: 0.25, frame: 0.18, glass: 0.18, swing: 0.13, measure: 0.13, tick: 0.3, lead: 0.1 };
+  // Against an earlier plan: what stays is grey, what is new is black, and what goes is a broken outline.
+  const base = p.plans.find((n) => n.id === s.against && n.id !== named.id), diff = base ? changes(base.plan, plan) : null;
+  if (diff) for (const x of diff.gone) { const q = body(x).map(at); ink.push({ t: 'fill', points: q, fill: '#ffffff' }, { t: 'line', points: [...q, q[0]], color: '#b3261e', width: 0.22, dash: [1.1, 0.8] }, { t: 'line', points: [q[0], q[2]], color: '#b3261e', width: 0.12 }, { t: 'line', points: [q[1], q[3]], color: '#b3261e', width: 0.12 }); }
   for (const m of all) {
     const as = m.as.split(' ')[0];
     if (m.t === 'text') { const size = Math.max(m.as === 'measure' ? 1.7 : 1.9, Math.min(m.as === 'name' ? 3.6 : 2.7, m.size * k)); ink.push({ t: 'text', at: at(m.at), s: m.s, size, bold: m.as === 'name', align: 'center', turn: m.turn, color: m.as === 'name' ? '#111111' : '#333333' }); }
-    else if (m.t === 'fill') ink.push({ t: 'fill', points: m.points.map(at), fill: FILL[as] ?? '#ffffff', ...(as === 'piece' ? { color: '#6b6b6b', width: 0.1 } : as === 'duct' ? { color: '#1f1f1f', width: 0.18 } : {}) });
+    else if (m.t === 'fill') ink.push({ t: 'fill', points: m.points.map(at), fill: diff && as === 'wall' ? '#c9c9c9' : FILL[as] ?? '#ffffff', ...(diff && as === 'wall' ? { color: '#7a7a7a', width: 0.12 } : {}), ...(as === 'piece' ? { color: '#6b6b6b', width: 0.1 } : as === 'duct' ? { color: '#1f1f1f', width: 0.18 } : {}) });
     else ink.push({ t: 'line', points: m.points.map(at), color: as === 'piece' || as === 'lead' || as === 'swing' ? '#6b6b6b' : '#1f1f1f', width: PEN[as] ?? 0.15, ...(as === 'open' ? { dash: [1, 0.8] as [number, number] } : {}) });
+  }
+  if (diff) {
+    // New walls go over the grey ones, and the openings in them are cut out again.
+    for (const x of diff.fresh) ink.push({ t: 'fill', points: body(x).map(at), fill: '#1f1f1f' });
+    for (const m of shell(plan)) if (m.t === 'fill' && ['hole', 'leaf'].includes(m.as)) ink.push({ t: 'fill', points: m.points.map(at), fill: FILL[m.as] }); else if (m.t === 'line' && ['jamb', 'frame', 'glass', 'swing'].includes(m.as)) ink.push({ t: 'line', points: m.points.map(at), color: m.as === 'swing' ? '#6b6b6b' : '#1f1f1f', width: PEN[m.as] });
+    const y0 = h - EDGE - 8, x0 = BIND + 3; let u = x0; for (const [words, kind] of [['stays', 0], [`new, ${lengthText(diff.built * 1000, p.unit)}`, 1], [`pulled down, ${lengthText(diff.pulled * 1000, p.unit)}`, 2]] as const) { const q = [{ x: u, y: y0 - 1.3 }, { x: u + 7, y: y0 - 1.3 }, { x: u + 7, y: y0 + 1.3 }, { x: u, y: y0 + 1.3 }]; ink.push(kind === 2 ? { t: 'line', points: [...q, q[0]], color: '#b3261e', width: 0.22, dash: [1.1, 0.8] } : { t: 'fill', points: q, fill: kind ? '#1f1f1f' : '#c9c9c9', color: '#7a7a7a', width: 0.12 }, { t: 'text', at: { x: u + 8.5, y: y0 }, s: words, size: 2.4, align: 'left', color: '#1f1f1f' }); u += 14 + widthOf(words, 2.4, false); }
+    ink.push({ t: 'text', at: { x: u + 2, y: y0 }, s: `compared with ${base!.name}`, size: 2.1, align: 'left', color: '#666666' });
   }
   // Marks of doors and windows: a door’s in its swing, a window’s in its room, so that they keep clear of the lines of measure.
   const floors = spaces(plan).map((q) => q.line), list = s.marks ? quantities(plan, s.height, p.pieces).openings.filter((o) => o.mark[0] !== 'O') : [];

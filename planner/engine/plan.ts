@@ -1,4 +1,4 @@
-import { type Box, type Point, NEAR, add, area, between, boxOf, clamp, cross, crossing, dot, far, heart, inside, less, long, meet, onLine, same, times, turn, unit } from './geometry.ts';
+import { type Box, type Point, NEAR, add, area, between, boxOf, clamp, cross, crossing, dot, far, heart, inside, less, long, meet, onLine, toEdge, same, times, turn, unit } from './geometry.ts';
 
 /*
  * A plan is made of walls. A wall runs from one corner to another along its middle line, and has a thickness. Rooms aren't stored as shapes: they are
@@ -140,6 +140,17 @@ function settle(p: Plan, place: Map<string, Point>): Opening[] {
     o.at = clamp(o.at, o.w / 2 + edge, whole - o.w / 2 - edge);
     return true;
   });
+  for (const w of p.walls) lost.push(...apart(p, w));
+  return lost;
+}
+
+/** Openings of one wall that a shorter wall has pushed onto each other move apart. Where there is no room for all of them, the smallest goes. */
+function apart(p: Plan, w: Wall): Opening[] {
+  const lost: Opening[] = [], edge = 60, gap = 40, whole = lengthOf(p, w); let on = p.openings.filter((o) => o.wall === w.id).sort((a, b) => a.at - b.at);
+  if (on.length < 2 || on.every((o, i) => !i || o.at - o.w / 2 >= on[i - 1].at + on[i - 1].w / 2)) return lost;
+  while (on.length > 1 && on.reduce((t, o) => t + o.w + gap, -gap) > whole - 2 * edge) { const least = [...on].sort((a, b) => (a.kind === 'window' ? 0 : 1) - (b.kind === 'window' ? 0 : 1) || a.w - b.w)[0]; lost.push(least); on = on.filter((o) => o !== least); p.openings.splice(p.openings.indexOf(least), 1); }
+  let from = edge; for (const o of on) { o.at = Math.max(o.at, from + o.w / 2); from = o.at + o.w / 2 + gap; }
+  let to = whole - edge; for (const o of [...on].reverse()) { o.at = Math.min(o.at, to - o.w / 2); to = o.at - o.w / 2 - gap; }
   return lost;
 }
 
@@ -170,11 +181,15 @@ export function spaces(p: Plan): Space[] {
     const holes = outside.filter((o) => o.path[0].from !== r.path[0].from && o.line.every((q) => inside(q, r.line)) && !r.path.some((x) => o.path.some((y) => y.from.id === x.from.id))).map((o) => o.line);
     const clear = shrink(r.path), hole = holes.reduce((t, h) => t + Math.abs(area(h)), 0);
     const mine = p.rooms.filter((x) => inside(x.at, r.line) && !holes.some((h) => inside(x.at, h)));
-    found.push({ room: mine[0] ?? null, line: r.line, clear, holes, walls: r.path.map((x) => ({ id: x.wall.id, from: x.from, to: x.to, forward: x.wall.a === x.from.id })), area: Math.max(0, area(clear) - hole), gross: r.size - hole, heart: clear.length === 4 && !holes.length ? middleOf(clear) : heart(clear.length > 2 ? clear : r.line, holes).at });
+    found.push({ room: mine[0] ?? null, line: r.line, clear, holes, walls: r.path.map((x) => ({ id: x.wall.id, from: x.from, to: x.to, forward: x.wall.a === x.from.id })), area: floorOf(clear, r.line, r.path, r.size, hole), gross: r.size - hole, heart: clear.length === 4 && !holes.length ? middleOf(clear) : heart(clear.length > 2 ? clear : r.line, holes).at });
   }
   return found.sort((a, b) => b.gross - a.gross);
 }
 
+/** The floor between the walls. In a space that is narrower than its walls are thick, the lines of the faces cross, and the walls are taken off by their length. */
+function floorOf(clear: Point[], line: Point[], path: Half[], size: number, hole: number): number {
+  const fair = clear.every((q) => inside(q, line) || toEdge(q, line) < 1), free = fair ? area(clear) : size - path.reduce((t, h) => t + (far(h.from, h.to) * h.wall.thick) / 2, 0); return Math.max(0, Math.min(free, size) - hole);
+}
 const middleOf = (shape: Point[]): Point => { const b = boxOf(shape); return { x: b.x + b.w / 2, y: b.y + b.h / 2 }; };
 /** The same round, half a wall further in on every side. */
 function shrink(path: Half[]): Point[] {
@@ -192,6 +207,12 @@ function shrink(path: Half[]): Point[] {
   return out;
 }
 
+/** A place that is surely inside of a space, however narrow it is: in its middle, or else just beside its longest wall. */
+function spot(s: Space): Point {
+  const good = (q: Point) => inside(q, s.line) && !s.holes.some((h) => inside(q, h)), round = { x: Math.round(s.heart.x), y: Math.round(s.heart.y) }; if (good(round)) return round;
+  const h = heart(s.line, s.holes).at; if (good(h)) return h;
+  for (const w of [...s.walls].sort((a, b) => far(b.from, b.to) - far(a.from, a.to))) { const m = between(w.from, w.to), n = turn(unit(less(w.to, w.from))); for (const k of [20, 3, 0.8, 0.2, 0.04]) { const q = add(m, times(n, k)); if (good(q)) return q; } } return s.heart;
+}
 /** Gives every space a room, and takes away rooms whose space is gone. A room that was swallowed by another is told. */
 /** Room, Room 2, Room 3: no two rooms carry the same name by themselves. */
 const free = (p: Plan, title: string): string => { const has = new Set(p.rooms.map((r) => r.name)); let t = title, n = 2; while (has.has(t)) t = `${title} ${n++}`; return t; };
@@ -199,7 +220,7 @@ export function nameSpaces(p: Plan): { added: Room[]; gone: Room[] } {
   const all = spaces(p), kept = new Set<Room>(), added: Room[] = [];
   for (const s of all) {
     if (s.room) { kept.add(s.room); continue; }
-    const r: Room = { id: newID(), kind: 'room', name: free(p, 'Room'), at: { ...s.heart } };
+    const r: Room = { id: newID(), kind: 'room', name: free(p, 'Room'), at: spot(s) };
     p.rooms.push(r); kept.add(r); added.push(r);
   }
   const gone = p.rooms.filter((r) => !kept.has(r));
@@ -210,7 +231,7 @@ export function nameSpaces(p: Plan): { added: Room[]; gone: Room[] } {
 /** After an edit: order in the walls, a room for every space, and the points of the rooms back in their middle. */
 export function settled(p: Plan): { plan: Plan; lost: Opening[]; added: Room[]; gone: Room[] } {
   const { lost } = tidy(p), { added, gone } = nameSpaces(p);
-  for (const s of spaces(p)) if (s.room) s.room.at = { x: Math.round(s.heart.x), y: Math.round(s.heart.y) };
+  for (const s of spaces(p)) if (s.room) s.room.at = spot(s);
   return { plan: p, lost, added, gone };
 }
 

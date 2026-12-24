@@ -16,9 +16,20 @@ const say = (before: Plan, x: { plan: Plan; lost: Opening[]; gone: Room[] }): st
 ];
 function done(before: Plan, change: (p: Plan) => void): Done {
   const p = copy(before);
-  change(p);
+  change(p); hold(before, p);
   const x = settled(p);
   return { plan: x.plan, notes: say(before, x) };
+}
+
+/**
+ * The place of an opening is counted from the first end of its wall. When only that end moves, because the wall beside it has moved, the opening stays where
+ * it stands in the building.
+ */
+function hold(before: Plan, p: Plan): void {
+  for (const o of p.openings) {
+    const had = before.openings.find((x) => x.id === o.id), was = wallOf(before, o.wall), now = wallOf(p, o.wall); if (!had || !was || !now || had.at !== o.at) continue;
+    const [a0, b0] = ends(before, was), [a1, b1] = ends(p, now); if (far(a0, a1) > 0.01 && far(b0, b1) < 0.01) o.at += far(a1, b1) - far(a0, b0);
+  }
 }
 
 /** After walls have moved, every room is where its walls are now, even if they went past the place where its name stood. */
