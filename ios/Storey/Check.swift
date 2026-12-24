@@ -30,7 +30,7 @@ enum Check {
             say(await wait { await js("return storey.office.project.title") as? String == "Lake house" }, "the project is still there after a new start")
             say(await wait { (await js("return storey.office.plan.walls.length") as? Int ?? 0) > 8 }, "with its walls")
             await js("storey.office.change('Rename', (p) => ({ ...p, title: 'Lake house again' }))")
-            say(await wait { names() == ["Lake house again.storey", "Villa.storey"] }, "and goes on in the same file")
+            say(await wait { names().contains("Lake house again.storey") && !names().contains("Lake house.storey") }, "and goes on in the same file")
             return
         }
         for n in names() { p.library.drop(n) }
@@ -56,6 +56,17 @@ enum Check {
         say(await wait { await js("return storey.office.project.title") as? String == "Lake house" }, "the first one opens again")
         await js("storey.office.tab = 'sheet'; storey.office.tell(); await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save as PDF')?.click()")
         say(await wait { given.last.flatMap { try? Data(contentsOf: $0) }?.starts(with: Data("%PDF-".utf8)) == true }, "a drawing sheet becomes a PDF to share: \(given.last?.lastPathComponent ?? "none")")
+        // The PDF that was just made is a plan like any other. It goes under the drawing, and its walls are found.
+        if let pdf = given.last.flatMap({ try? Data(contentsOf: $0) }) {
+            _ = try? await p.web.callAsyncJavaScript("const b = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)); storey.begin(); await storey.take(new File([b], 'Plan.pdf', { type: 'application/pdf' }), 'below')", arguments: ["data": pdf.base64EncodedString()], in: nil, contentWorld: .page)
+            say(await wait { await js("return !!storey.office.project.underlay") as? Bool == true }, "a PDF goes under a new drawing")
+            await js("await new Promise((r) => setTimeout(r, 300)); [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Find the walls')?.click()")
+            say(await wait { await js("return /were found/.test(document.body.textContent)") as? Bool == true }, "and its walls are found")
+            await shot("trace")
+            await js("storey.device.flush(); await new Promise((r) => setTimeout(r, 1200)); storey.device.shelf()")
+            _ = await wait { await js("const b = document.querySelector('[aria-label=\"Open Lake house\"]'); b?.click(); return !!b") as? Bool == true }
+            say(await wait { await js("return storey.office.project.title") as? String == "Lake house" }, "and back to the first project")
+        }
         await js("storey.share(); [...document.querySelectorAll('dialog button')].find((b) => b.textContent.startsWith('The project'))?.click()")
         say(await wait { given.last?.lastPathComponent == "Lake house.storey" }, "and the project can be passed on")
         say(await js("try { await fetch('https://example.invalid/'); return 'went' } catch { return 'stopped' }") as? String == "stopped", "nothing goes to the network")

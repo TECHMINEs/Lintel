@@ -1,3 +1,4 @@
+import QuickLook
 import UIKit
 import UniformTypeIdentifiers
 import WebKit
@@ -11,6 +12,7 @@ final class PlannerController: UIViewController {
     /// What happens with a file that leaves the app. The app's own check answers for itself.
     var pass: ((URL) -> Void)?
     private var corner: CGFloat = -1
+    private var seen: NSURL?
 
     init(library: Library? = nil) {
         let files = FileManager.default
@@ -123,6 +125,14 @@ final class PlannerController: UIViewController {
     /// Files, AirDrop, Print, WhatsApp, Mail: whatever this device has.
     private func give(_ file: URL) {
         if let pass { pass(file); return }
+        // A drawing or a picture is looked at first. The preview has the button to share, print or keep it.
+        if ["pdf", "png"].contains(file.pathExtension.lowercased()) {
+            seen = file as NSURL
+            let look = QLPreviewController()
+            look.dataSource = self
+            present(look, animated: true)
+            return
+        }
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
@@ -148,7 +158,9 @@ final class PlannerController: UIViewController {
     }
 }
 
-extension PlannerController: UIDocumentPickerDelegate, UIPencilInteractionDelegate, WKNavigationDelegate {
+extension PlannerController: UIDocumentPickerDelegate, UIPencilInteractionDelegate, WKNavigationDelegate, QLPreviewControllerDataSource {
+    func numberOfPreviewItems(in c: QLPreviewController) -> Int { seen == nil ? 0 : 1 }
+    func previewController(_ c: QLPreviewController, previewItemAt i: Int) -> any QLPreviewItem { seen ?? NSURL() }
     func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { urls.first.map(receive) }
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction) { run("storey.device.pencil()") }
     /// The page never leads anywhere else.
