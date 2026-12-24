@@ -35,6 +35,17 @@ export function frontOf(i: Pick<Item, 'x' | 'y' | 'w' | 'h' | 'a'>, deep: number
   return rect(add(i, times(down, i.h / 2)), along, i.w, 0, deep).map((q) => q);
 }
 
+/** Walks through a room on a net of ten centimetres, as somebody 60 cm wide. True when a door can’t be reached from another. */
+export function blocked(p: Plan, s: Space, bodies: Point[][]): boolean {
+  const doors = doorways(p, s); if (doors.length < 2 || s.area > 4e8) return false;
+  const b = boxOf(s.clear), step = 100, W = Math.ceil(b.w / step) + 1, H = Math.ceil(b.h / step) + 1, free = new Uint8Array(W * H), near = 290;
+  const lines = [...s.clear.map((q, i): [Point, Point] => [q, s.clear[(i + 1) % s.clear.length]]), ...bodies.flatMap((x) => x.map((q, i): [Point, Point] => [q, x[(i + 1) % x.length]]))];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = { x: b.x + x * step, y: b.y + y * step }; if (!inside(q, s.clear) || bodies.some((z) => inside(q, z))) continue; const doorway = doors.some((d) => inside(q, d.zone)); if (doorway || lines.every(([u, v]) => { const d = less(v, u), n = dot(d, d) || 1, t = Math.max(0, Math.min(1, dot(less(q, u), d) / n)); return Math.hypot(u.x + d.x * t - q.x, u.y + d.y * t - q.y) >= near; })) free[y * W + x] = 1; }
+  const at = (q: Point) => { const x = Math.round((q.x - b.x) / step), y = Math.round((q.y - b.y) / step); return x >= 0 && y >= 0 && x < W && y < H ? y * W + x : -1; }, start = at(doors[0].at); if (start < 0 || !free[start]) return false;
+  const seen = new Uint8Array(W * H), line = [start]; seen[start] = 1; for (let i = 0; i < line.length; i++) for (const d of [1, -1, W, -W]) { const n = line[i] + d; if (n >= 0 && n < W * H && free[n] && !seen[n] && (Math.abs(d) === W || Math.floor(n / W) === Math.floor(line[i] / W))) { seen[n] = 1; line.push(n); } }
+  return doors.slice(1).some((d) => { const i = at(d.at); return i >= 0 && free[i] && !seen[i]; });
+}
+
 interface Try { x: number; y: number; w: number; h: number; a: number; score: number }
 class Room {
   readonly p: Plan; readonly s: Space; readonly doors: ReturnType<typeof doorways>; readonly windows: ReturnType<typeof windowsOf>; readonly mine: Item[] = []; readonly kept: Item[]; readonly need: Zone[] = []; readonly out: string[] = [];
@@ -161,6 +172,21 @@ function workplaces(r: Room, seats: number): void {
   const got = (best?.at.length ?? 0) * 2; if (got < seats) { for (let i = got; i < seats; i++) if (!r.wall('desk', (t) => r.light(t) / 5000 + corner(t) / 6, { quiet: true })) { r.out.push(`${seats - i} of ${seats} workstations`); break; } }
 }
 
+/** Nobody gets through any more: something smaller takes the place of the last piece, or that piece goes, and is named. */
+function clearWay(r: Room): void {
+  const stuck = () => blocked(r.p, r.s, [...r.kept, ...r.mine].map((i) => corners(i)));
+  const drop = (i: Item) => { r.p.items.splice(r.p.items.indexOf(i), 1); r.mine.splice(r.mine.indexOf(i), 1); }, back = (i: Item) => { r.p.items.push(i); r.mine.push(i); };
+  for (let round = 0; round < 6 && stuck(); round++) {
+    const less_ = [...r.mine].reverse().find((i) => { drop(i); const free = !stuck(); back(i); return free; }) ?? r.mine.at(-1);
+    if (!less_) return;
+    drop(less_);
+    const smaller = ({ dining8: 'dining6', dining6: 'dining', dining: 'round', meet8: 'meet', king: 'queen', sofa: 'sofa2' } as Record<string, string>)[less_.key];
+    const again = smaller ? (PIECES[smaller].stands === 'free' ? r.free(smaller, (t) => far(t, less_) / 1000, { quiet: true }) : r.wall(smaller, (t) => far(t, less_) / 1000, { quiet: true })) : null;
+    if (again && stuck()) drop(again);
+    if (!again || !r.mine.includes(again)) r.out.push(less_.name);
+  }
+}
+
 /** Furnishes one room, or all of them. What stands there already stays, unless it is to be replaced. */
 export function furnish(before: Plan, brief: Brief | null, only: string | null = null, replace = false): Furnished {
   const p = copy(before), out: Furnished['out'] = [];
@@ -170,7 +196,7 @@ export function furnish(before: Plan, brief: Brief | null, only: string | null =
     else if (!only && p.items.some((i) => inside(i, s.line) && !['stairs', 'lift'].includes(i.key))) continue;
     const fill = FILL[s.room.kind]; if (!fill || brief?.bare) continue;
     const r = new Room(p, s), wish = brief?.rooms.find((w) => w.name === s.room!.name), keys = (brief?.furniture ?? []).map((f) => f.words);
-    fill(r, { seats: wish?.seats, keys }); for (const n of r.out) out.push({ room: s.room.name, name: n });
+    fill(r, { seats: wish?.seats, keys }); clearWay(r); for (const n of r.out) out.push({ room: s.room.name, name: n });
   }
   // What was asked for by name and isn’t there yet goes to the room where it belongs.
   if (brief && !brief.bare) for (const f of brief.furniture) {

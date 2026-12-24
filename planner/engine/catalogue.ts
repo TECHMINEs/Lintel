@@ -73,7 +73,7 @@ add('circle', 'Other', 'Circle', 650, 650, 720, 0, 0, 'free', 'circle', oval(50,
 add('partition', 'Other', 'Partition', 1800, 100, 1800, 0, 0, 'free', 'partition', box(0, 0, 100, 100, 'dark'));
 
 export const PIECES: Readonly<Record<string, Piece>> = P;
-export const pieceOf = (key: string, own: Piece[] = []): Piece => own.find((p) => p.key === key) ?? P[key] ?? P.rect;
+export const pieceOf = (key: string, own: Piece[] = []): Piece => own.find((p) => p.key === key) ?? (Object.hasOwn(P, key) ? P[key] : P.rect);
 /** A shape of a piece on the plan, in millimetres. */
 export function shapeAt(s: Shape, i: { x: number; y: number; w: number; h: number; a: number; flip: boolean }): Point[] {
   const r = (i.a * Math.PI) / 180, c = Math.cos(r), d = Math.sin(r);

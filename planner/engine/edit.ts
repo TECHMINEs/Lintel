@@ -20,6 +20,18 @@ function done(before: Plan, change: (p: Plan) => void): Done {
   return { plan: x.plan, notes: say(before, x) };
 }
 
+/** After walls have moved, every room is where its walls are now, even if they went past the place where its name stood. */
+function follow(p: Plan, before: Space[]): void {
+  const now = spaces({ ...p, rooms: [] });
+  const taken = new Set<Space>();
+  for (const s of before) {
+    if (!s.room) continue;
+    const mine = new Set(s.walls.map((w) => w.id)), r = p.rooms.find((x) => x.id === s.room!.id);
+    const best = now.filter((x) => !taken.has(x)).map((x) => ({ x, n: x.walls.filter((w) => mine.has(w.id)).length })).sort((a, b) => b.n - a.n)[0];
+    if (r && best && best.n > 0) { r.at = { ...best.x.heart }; taken.add(best.x); }
+  }
+}
+
 /** All pieces of the straight line that a wall is part of, one after the other. */
 export function chain(p: Plan, id: string): Wall[] {
   const start = wallOf(p, id);
@@ -68,6 +80,7 @@ export function moveWall(before: Plan, id: string, by: number, whole = true, gap
   if (!w0) throw new Cannot('That wall isn’t there any more.');
   const [low, high] = reach(before, id, whole), to = clamp(by, low === -30000 ? low : low + gap, high === 30000 ? high : high - gap);
   if (Math.sign(to) !== Math.sign(by) && by) throw new Cannot('There is no room for it to go that way.');
+  const rooms = spaces(before);
   return done(before, (p) => {
     const mine = whole ? chain(p, id) : p.walls.filter((w) => w.id === id), [a, b] = ends(p, mine[0]), shift = times(turn(unit(less(b, a))), to);
     const own = new Set(mine.flatMap((w) => [w.a, w.b]));
@@ -86,6 +99,7 @@ export function moveWall(before: Plan, id: string, by: number, whole = true, gap
       }
     }
     for (const c of p.corners) if (own.has(c.id)) { c.x += shift.x; c.y += shift.y; }
+    follow(p, rooms);
   });
 }
 
@@ -114,7 +128,7 @@ export function lengthen(before: Plan, id: string, to: number, end: 'a' | 'b' = 
   if (Math.abs(by) < 0.5) return { plan: before, notes: [] };
   // What stands across the end of the wall moves as a whole, so that a square room stays square.
   const across = before.walls.find((x) => x.id !== id && (x.a === corner || x.b === corner) && Math.abs(dot(unit(less(...ends(before, x))), d)) < 0.02);
-  if (!across) return done(before, (p) => { const c = p.corners.find((x) => x.id === corner)!; c.x += d.x * by; c.y += d.y * by; });
+  if (!across) { const rooms = spaces(before); return done(before, (p) => { const c = p.corners.find((x) => x.id === corner)!; c.x += d.x * by; c.y += d.y * by; follow(p, rooms); }); }
   const [q, r] = ends(before, across), side = dot(turn(unit(less(r, q))), d);
   const x = moveWall(before, across.id, by * Math.sign(side));
   const now = wallOf(x.plan, id);
@@ -205,6 +219,13 @@ export function changeOpening(before: Plan, id: string, to: Partial<Opening>): D
   const p = copy(before);
   p.openings = p.openings.map((o) => (o.id === id ? next : o));
   return { plan: p, notes: [] };
+}
+
+/** Moves one corner freely, with the walls that end there. */
+export function moveCorner(before: Plan, id: string, to: Point): Done {
+  if (!before.corners.some((c) => c.id === id)) throw new Cannot('That corner isn’t there any more.');
+  const rooms = spaces(before);
+  return done(before, (p) => { const c = p.corners.find((x) => x.id === id)!; c.x = to.x; c.y = to.y; follow(p, rooms); });
 }
 
 /** A rectangle of walls: the beginning of most plans. */

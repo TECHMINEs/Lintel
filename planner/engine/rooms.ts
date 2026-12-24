@@ -58,4 +58,4 @@ export const ROOMS: Record<string, RoomKind> = {
   walk: { title: 'Passage', words: 'passages?|corridors?|hallways?', area: 6, least: 1, wide: 1000, zone: 'way', light: 0, through: true, slim: 20 },
   room: { title: 'Room', words: 'rooms?', area: 11, least: 6, wide: 2100, zone: 'private', light: 1, slim: 2 },
 };
-export const kindOf = (kind: string): RoomKind => ROOMS[kind] ?? ROOMS.room;
+export const kindOf = (kind: string): RoomKind => (Object.hasOwn(ROOMS, kind) ? ROOMS[kind] : ROOMS.room);

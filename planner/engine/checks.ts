@@ -1,6 +1,6 @@
 import { pieceOf } from './catalogue.ts';
-import { type Point, boxOf, corners, dot, far, inside, less, overlap, turn, unit } from './geometry.ts';
-import { doorways, frontOf, within } from './furnish.ts';
+import { type Point, boxOf, corners, far, inside, overlap } from './geometry.ts';
+import { blocked, doorways, frontOf, within } from './furnish.ts';
 import { type Plan, type Space, placeOf, spaces } from './plan.ts';
 import { kindOf } from './rooms.ts';
 
@@ -47,14 +47,3 @@ export function checks(p: Plan): Issue[] {
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s), dist = (a: { q: { mid: Point } }, b: { q: { mid: Point } }) => far(a.q.mid, b.q.mid);
 /** Where a piece would stand if it were pushed off the walls. */
 function centre(s: Space, i: { x: number; y: number }, body: Point[]): Point | null { const b = boxOf(body), r = boxOf(s.clear); if (b.w > r.w || b.h > r.h) return null; return { x: Math.round(Math.max(r.x + b.w / 2 + 5, Math.min(r.x + r.w - b.w / 2 - 5, i.x))), y: Math.round(Math.max(r.y + b.h / 2 + 5, Math.min(r.y + r.h - b.h / 2 - 5, i.y))) }; }
-/** Walks through a room on a net of ten centimetres, as somebody 60 cm wide. True when a door can’t be reached from another. */
-function blocked(p: Plan, s: Space, bodies: Point[][]): boolean {
-  const doors = doorways(p, s); if (doors.length < 2 || s.area > 4e8) return false;
-  const b = boxOf(s.clear), step = 100, W = Math.ceil(b.w / step) + 1, H = Math.ceil(b.h / step) + 1, free = new Uint8Array(W * H), near = 290;
-  const lines = [...s.clear.map((q, i): [Point, Point] => [q, s.clear[(i + 1) % s.clear.length]]), ...bodies.flatMap((x) => x.map((q, i): [Point, Point] => [q, x[(i + 1) % x.length]]))];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const q = { x: b.x + x * step, y: b.y + y * step }; if (!inside(q, s.clear) || bodies.some((z) => inside(q, z))) continue; const doorway = doors.some((d) => inside(q, d.zone)); if (doorway || lines.every(([u, v]) => { const d = less(v, u), n = dot(d, d) || 1, t = Math.max(0, Math.min(1, dot(less(q, u), d) / n)); return Math.hypot(u.x + d.x * t - q.x, u.y + d.y * t - q.y) >= near; })) free[y * W + x] = 1; }
-  const at = (q: Point) => { const x = Math.round((q.x - b.x) / step), y = Math.round((q.y - b.y) / step); return x >= 0 && y >= 0 && x < W && y < H ? y * W + x : -1; }, start = at(doors[0].at); if (start < 0 || !free[start]) return false;
-  const seen = new Uint8Array(W * H), line = [start]; seen[start] = 1; for (let i = 0; i < line.length; i++) for (const d of [1, -1, W, -W]) { const n = line[i] + d; if (n >= 0 && n < W * H && free[n] && !seen[n] && (Math.abs(d) === W || Math.floor(n / W) === Math.floor(line[i] / W))) { seen[n] = 1; line.push(n); } }
-  return doors.slice(1).some((d) => { const i = at(d.at); return i >= 0 && free[i] && !seen[i]; });
-}
-export { turn, unit };
