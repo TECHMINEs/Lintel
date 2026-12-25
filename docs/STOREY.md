@@ -2,7 +2,7 @@
 
 Storey plans rooms and floors. It opens the plan that a client already has, changes it, shows a few real options, and hands over a drawing with quantities. It is one page, and there are several ways to it: Storey.app on a Mac, Storey for Windows, the apps for iPad, iPhone and Android ([DEVICES.md](DEVICES.md)), and the file `Storey.html`, which opens in Chrome, Edge, Safari or Firefox on any computer, without an installation. None of them needs a network. Projects end in `.storey`.
 
-State: 24 December 2026. **Nobody has used it on a real job yet.** Everything below was tried with made-up plans.
+State: 25 December 2026, version 0.3.0. **Nobody has used it on a real job yet.** Everything below was tried with made-up plans.
 
 ## What works
 
@@ -17,7 +17,7 @@ State: 24 December 2026. **Nobody has used it on a real job yet.** Everything be
 | Checks | What is in the way is shown at its place, often with a button that puts it right. |
 | Handover | A sheet at a true 1:20 to 1:500 on A4, A3 or A2 with title block, measures, your own lines of measure, north, marks and a list of doors and windows. Against an earlier plan it shows what is pulled down and what is new. Up to three options on one sheet for the client. Quantities for Excel. DXF, SVG, PNG and GLB. |
 | Showing it | Options side by side, a model to turn round or stand in, saved views, and one file for the client that shows everything and changes nothing. Electrical points are hidden there until the client asks for them. |
-| On site | On a phone or tablet: look, measure, and write notes at their place. |
+| Tablet and phone | Everything above with fingers or a pencil, without a network, and with a library of projects that saves by itself. On site also for measuring and for notes at their place. See [DEVICES.md](DEVICES.md). |
 
 Everything can be taken back. Work is kept on the computer after every change. In a browser it is lost when somebody clears the browser or uses a private window, so save a file as well.
 
