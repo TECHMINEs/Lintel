@@ -30,4 +30,4 @@ if [[ ! -s "$K/android.keystore" ]]; then
 fi
 java -cp "$T/apksig.jar" android/tools/Sign.java "$work/app.apk" "$work/Storey.apk" "$K/android.keystore" "$K/android.word"
 mkdir "$work/zip"; cp "$work/Storey.apk" "$work/zip/"; cp "android/How to install.txt" "$work/zip/"; (cd "$work/zip" && zip -q "$work/Storey-Android.zip" *)
-mv -f "$work/Storey.apk" "$work/Storey-Android.zip" "$out/"; echo "Built $out/Storey.apk $version ($code), $(( $(stat -f %z "$out/Storey.apk" 2>/dev/null || stat -c %s "$out/Storey.apk") / 1024 )) KB, and $out/Storey-Android.zip"
+mv -f "$work/Storey.apk" "$work/Storey-Android.zip" "$out/"; echo "Built $out/Storey.apk $version ($code), $(( $(wc -c < "$out/Storey.apk") / 1024 )) KB, and $out/Storey-Android.zip"
