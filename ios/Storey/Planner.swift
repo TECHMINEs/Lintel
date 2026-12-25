@@ -60,11 +60,14 @@ final class PlannerController: UIViewController {
     override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); keepClear() }
     /// In a window of its own, an iPad puts the buttons of the window into the upper left corner. The head of the page begins beside them.
     private func keepClear() {
+        // An Xcode before 26 doesn't know these corners, and no iPad that it builds for has them.
+        #if compiler(>=6.2)
         guard #available(iOS 26.0, *) else { return }
         let free = view.layoutGuide(for: .safeArea(cornerAdaptation: .horizontal)).layoutFrame.minX - view.safeAreaInsets.left
         guard abs(free - corner) > 0.5 else { return }
         corner = free
         tellCorner()
+        #endif
     }
     private func tellCorner() { if corner > 0 { run("document.documentElement.style.setProperty('--corner', '\(Int(corner.rounded(.up)) + 6)px')") } else { run("document.documentElement.style.removeProperty('--corner')") } }
 
